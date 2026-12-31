@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version:  PartCAD\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-27 06:29+0000\n"
+"POT-Creation-Date: 2026-12-31 07:51+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: zh_CN\n"
@@ -578,11 +578,22 @@ msgstr ""
 
 #: ../../source/cli.rst:269
 msgid ""
+"A daemon runs one command at a time for each workspace. A command that is"
+" typed while another one runs there waits for it, and says so after three"
+" seconds, unless it was asked to be quiet. It waits for as long as the "
+"one ahead has a declared timeout open, or goes on saying what it does. "
+"Behind one that does neither it gives up after its own five minutes, even"
+" if the one ahead was started with ``PC_DAEMON_IDLE_TIMEOUT=0``: set that"
+" for the one that waits as well."
+msgstr ""
+
+#: ../../source/cli.rst:274
+msgid ""
 "Declaring a timeout is also saying the assembly is slow, and ``--fast-"
 "only`` (``-f``) leaves out every assembly and scene that says so::"
 msgstr "声明超时同时也等于声明该装配体很慢，而 ``--fast-only`` （ ``-f`` ）会跳过每一个这样声明的装配体和场景： ::"
 
-#: ../../source/cli.rst:275
+#: ../../source/cli.rst:280
 #, fuzzy
 msgid ""
 "It is read from the declaration alone, so leaving an object out builds "
@@ -604,11 +615,11 @@ msgstr ""
 "qual test --simulation`` 上只能写作 ``--fast-only`` ，因为 ``-f`` 在它们那里是 "
 "``--filter`` 。PartCAD 自己的 CI 中每一次对 ``//pub`` 的递归运行都会带上它。"
 
-#: ../../source/cli.rst:287
+#: ../../source/cli.rst:292
 msgid "When a sandbox process is killed"
 msgstr "沙箱进程被杀掉时"
 
-#: ../../source/cli.rst:289
+#: ../../source/cli.rst:294
 msgid ""
 "Every piece of geometry is computed in a sandbox process, and the "
 "operating system can end one -- on a large model, most often the out-of-"
@@ -619,7 +630,7 @@ msgstr ""
 "每一块几何都是在一个沙箱进程中计算的，而操作系统可能会终结其中一个 -- "
 "在大模型上，最常见的就是内存不足杀手。守护进程会在几秒之内察觉到，即使该进程启动的某些东西仍在运行，并会连同原因一起让依赖它的工作失败，而不是默不作声::"
 
-#: ../../source/cli.rst:297
+#: ../../source/cli.rst:302
 msgid ""
 "What was held for the process is let go -- its process slot, the "
 "sandbox's lock -- and whatever it left running is stopped, so the "
@@ -635,31 +646,31 @@ msgstr ""
 "沙箱中，停掉的容器会被明确说明，并在下一条命令时重新启动。如果这种情况反复出现，就同时少跑几个沙箱进程：``--threads-max`` （ "
 "``threadsMax`` ）限制同时并行运行多少个。"
 
-#: ../../source/cli.rst:305
+#: ../../source/cli.rst:310
 msgid "Host commands"
 msgstr "主机命令"
 
-#: ../../source/cli.rst:307
+#: ../../source/cli.rst:312
 msgid "``pc version``"
 msgstr "``pc version``"
 
-#: ../../source/cli.rst:308
+#: ../../source/cli.rst:313
 msgid "Display the versions of the PartCAD Python module and CLI, then exit."
 msgstr "显示 PartCAD Python 模块和 CLI 的版本，然后退出。"
 
-#: ../../source/cli.rst:310
+#: ../../source/cli.rst:315
 msgid "``pc config``"
 msgstr "``pc config``"
 
-#: ../../source/cli.rst:311
+#: ../../source/cli.rst:316
 msgid "Show the current user configuration."
 msgstr "显示当前的用户配置。"
 
-#: ../../source/cli.rst:313
+#: ../../source/cli.rst:318
 msgid "``pc login <package>:<plugin>``"
 msgstr "``pc login <package>:<plugin>``"
 
-#: ../../source/cli.rst:314
+#: ../../source/cli.rst:319
 msgid ""
 "Sign in to what a plugin is a client of -- a model site a repository "
 "plugin serves, a store a provider orders from -- and keep the "
@@ -682,7 +693,8 @@ msgstr ""
 "**Continue** 之后打开该站点的登录页。在那里登录：扩展会取走登录留下的东西 -- cookie、令牌、页面上的 API "
 "密钥，并按插件所指示的在何处点击来指向它 -- 把它交给 ``pc login`` 在 ``127.0.0.1`` 上运行的监听器，并关闭窗口。"
 
-#: ../../source/cli.rst:330
+#: ../../source/cli.rst:335
+#, fuzzy
 msgid ""
 "The credentials are saved in your configuration file "
 "(``~/.partcad/config.yaml``, made readable by you only) under "
@@ -696,7 +708,9 @@ msgid ""
 "``chromium``, ``firefox``), and ``--manual`` opens none: it prints the "
 "address of a page where what the site gave you is pasted by hand, which "
 "is also where a browser without the extension ends up. A default browser "
-"the extension cannot go into is passed over for an installed one it can."
+"the extension cannot go into is passed over for an installed one it can. "
+"A window ``pc supply open`` left open in that profile has to be closed "
+"first; ``pc login`` says so, and waits."
 msgstr ""
 "凭据会保存在你的配置文件（``~/.partcad/config.yaml`` ，仅你自己可读）的 ``parameters`` "
 "之下，作为你对插件参数的覆盖 -- 与 ``--extra-param`` 和手写覆盖所在的位置相同 -- "
@@ -707,7 +721,7 @@ msgstr ""
 "）选择另一个浏览器，而 ``--manual`` "
 "不打开任何浏览器：它打印一个页面的地址，站点给你的内容要手动粘贴到那里，没有安装扩展的浏览器最终也会来到这里。扩展无法进入的默认浏览器会被跳过，改用已安装的、扩展能进入的浏览器。"
 
-#: ../../source/cli.rst:340
+#: ../../source/cli.rst:346
 msgid ""
 "``--agent`` (or ``--non-interactive``; ``--interactive`` is the default) "
 "is for an AI agent or a script with nobody at the screen: no browser is "
@@ -724,7 +738,7 @@ msgstr ""
 "结束。``--set`` 在两种模式下都用于交回取值；插件会先向站点核对它们，然后才保存任何内容。``pc mcp`` 的 ``login`` "
 "工具默认就是这样工作的。"
 
-#: ../../source/cli.rst:346
+#: ../../source/cli.rst:352
 msgid ""
 "The browser, the listener and the configuration file are this machine's, "
 "so they are the client's; the plugin runs on the daemon, like every "
@@ -734,21 +748,21 @@ msgstr ""
 "浏览器、监听器和配置文件都属于这台机器，所以它们属于客户端；插件像所有插件一样运行在守护进程上，每次只被要求完成登录的一步（``plugin.login``"
 " ）。没有任何会打开浏览器的守护进程方法。"
 
-#: ../../source/cli.rst:350
+#: ../../source/cli.rst:356
 msgid "``pc system``"
 msgstr "``pc system``"
 
-#: ../../source/cli.rst:351
+#: ../../source/cli.rst:357
 msgid "Manage PartCAD's system-wide state and settings:"
 msgstr "管理 PartCAD 的系统级状态和设置："
 
-#: ../../source/cli.rst:353
+#: ../../source/cli.rst:359
 msgid ""
 "``pc system status`` — Display the state of the internal data used by "
 "PartCAD, including the location of the local cache."
 msgstr "``pc system status`` — 显示 PartCAD 所使用的内部数据的状态，包括本地缓存的位置。"
 
-#: ../../source/cli.rst:355
+#: ../../source/cli.rst:361
 msgid ""
 "``pc system status config`` — Dump the configuration this installation "
 "resolved, with the configuration file, the ``PC_*`` environment and the "
@@ -771,7 +785,7 @@ msgstr ""
 "``token``、``key``、``secret``、``password``、``session``、``cookie`` 之类结尾的参数 "
 "-- 而 ``user`` 小节只报告它的哪些字段已配置，绝不报告其中的姓名和地址。"
 
-#: ../../source/cli.rst:363
+#: ../../source/cli.rst:369
 msgid ""
 "``pc system status env`` — Dump the ``PC_*`` environment variables this "
 "``pc`` process was started with. Not the same thing as the report above: "
@@ -790,13 +804,13 @@ msgstr ""
 "``SECRET`` 、 ``PASSWORD`` 、 ``CREDENTIAL`` 、 ``AUTH`` 、 ``SESSION`` 或 "
 "``COOKIE`` 的其他任何变量——它仍会被列出，但打印为 ``<scrubbed>`` ，这样这份报告始终是可以直接粘进缺陷报告里的东西。"
 
-#: ../../source/cli.rst:370
+#: ../../source/cli.rst:376
 msgid ""
 "``pc system reset`` — Reset all internal state maintained by PartCAD, for"
 " example to clear a corrupted cache."
 msgstr "``pc system reset`` — 重置 PartCAD 维护的所有内部状态，例如用于清除已损坏的缓存。"
 
-#: ../../source/cli.rst:372
+#: ../../source/cli.rst:378
 msgid ""
 "``pc system prune`` — Remove the containers and images PartCAD created "
 "for the ``docker`` sandbox, and the records analyses and simulations left"
@@ -837,23 +851,40 @@ msgstr ""
 "作者未采用这一约定的第三方沙箱镜像也不会被碰，需要手动删除。``--stale`` 把范围缩小到过时的东西：为其他 PartCAD "
 "版本构建的镜像，以及没有任何东西在使用的容器。"
 
-#: ../../source/cli.rst:388
+#: ../../source/cli.rst:394
 msgid ""
 "``pc system set`` — Set system-wide settings, such as the telemetry type,"
 " environment, and Sentry DSN."
 msgstr "``pc system set`` — 设置系统级设置，例如遥测类型、环境和 Sentry DSN。"
 
-#: ../../source/cli.rst:389
+#: ../../source/cli.rst:395
+msgid ""
+"``pc system locale`` — Where you are, for ordering manufacturing or "
+"handling manufacturing orders (see :ref:`user-location-access`). ``show``"
+" prints the country, language, currency, address and location this "
+"computer's configuration says, and what PartCAD works out where it says "
+"nothing; ``set`` writes any of them (an empty value removes one) together"
+" with ``--manufacturing-orders`` and ``--location-access``; ``locate`` "
+"asks this computer's location service -- Windows' location service, Core "
+"Location, GeoClue -- and with ``--save`` keeps the answer, rounded to "
+"about a kilometre (``--if-allowed`` keeps it only while the configuration"
+" says ``locationAccess: true``, which is how the IDE's daily refresh runs"
+" it); ``settings`` opens the system's location privacy settings. Each "
+"takes ``--json``, which is how the PartCAD IDE and the VS Code extension "
+"run them."
+msgstr ""
+
+#: ../../source/cli.rst:403
 msgid ""
 "``pc system telemetry`` — Inspect or clear locally stored telemetry data "
 "(``info``, ``clear``)."
 msgstr "``pc system telemetry`` — 检查或清除本地存储的遥测数据（ ``info`` 、 ``clear`` ）。"
 
-#: ../../source/cli.rst:391
+#: ../../source/cli.rst:405
 msgid "``pc upgrade``"
 msgstr "``pc upgrade``"
 
-#: ../../source/cli.rst:392
+#: ../../source/cli.rst:406
 msgid ""
 "Upgrade PartCAD itself to the latest version. This upgrades the "
 "installation on this machine; the packages a package imports are ``pc ops"
@@ -862,7 +893,7 @@ msgstr ""
 "把 PartCAD 自身升级到最新版本。它升级的是这台机器上的安装；而一个包所导入的那些包用 ``pc ops deps update "
 "--all`` 更新。"
 
-#: ../../source/cli.rst:395
+#: ../../source/cli.rst:409
 msgid ""
 "PartCAD upgrades itself whichever way it was installed: the Python wheels"
 " are upgraded with ``pip``, and a standalone bundle downloads the "
@@ -882,7 +913,7 @@ msgstr ""
 "守护进程都会被要求停止并等待其退出，因为它们执行的文件都即将被替换。新版本安装在旧版本旁边，随后旧版本被删除——包括该命令自身正在运行的那份副本，它会在命令退出时立即消失。从源码检出运行的安装会被报告并跳过——那一种请用"
 " ``git`` 更新。"
 
-#: ../../source/cli.rst:404
+#: ../../source/cli.rst:418
 msgid ""
 "Use ``--check`` to report whether a newer PartCAD is available without "
 "installing anything, and ``--to-version`` to install a specific version "
@@ -892,37 +923,41 @@ msgstr ""
 "使用 ``--check`` 可以只报告是否有更新的 PartCAD 可用而不安装任何东西，使用 ``--to-version`` "
 "可以安装指定版本而不是最新版本。在全局 ``--offline`` 标志下，版本检查会被完全跳过。"
 
-#: ../../source/cli.rst:408
+#: ../../source/cli.rst:422
 msgid ""
 "The \"Update PartCAD\" command in the VS Code extension runs exactly "
 "this, so the two never drift apart."
 msgstr "VS Code 扩展中的“Update PartCAD”命令运行的正是这条命令，因此两者永远不会产生分歧。"
 
-#: ../../source/cli.rst:410
+#: ../../source/cli.rst:424
 msgid "``pc daemon``"
 msgstr "``pc daemon``"
 
-#: ../../source/cli.rst:411
+#: ../../source/cli.rst:425
 msgid ""
 "Manage the background daemon described above. There is one per workspace,"
 " it is started on demand by the first command that needs it, and it is "
 "not normally something to think about — these are here for when it is:"
 msgstr "管理上文所述的后台守护进程。每个工作区一个，由第一条需要它的命令按需启动，通常无需为它费心——下面这些命令是为需要费心的时候准备的："
 
-#: ../../source/cli.rst:415
+#: ../../source/cli.rst:429
+#, fuzzy
 msgid ""
 "``pc daemon start`` — Start this workspace's daemon if it is not already "
 "running, and print the endpoint it serves on — a socket path, or a named "
 "pipe on Windows. This is also how the VS Code extension finds the daemon,"
 " so that \"where is it\" has one implementation rather than one per "
 "language. The endpoint is printed once the daemon answers on it, so "
-"whoever reads it can connect straight away."
+"whoever reads it can connect straight away. With ``--json`` it prints an "
+"object: the ``endpoint``, and beside it the configuration of the "
+"workspace (``userConfig``), which an editor extension begins its session "
+"with. That can have credentials in it."
 msgstr ""
 "``pc daemon start`` — 如果本工作区的守护进程尚未运行则启动它，并打印它所服务的端点——一个套接字路径，在 Windows "
 "上则是一个命名管道。VS Code "
 "扩展也是这样找到守护进程的，这样“它在哪里”只有一种实现，而不是每种语言一种。端点是在守护进程已经能在上面应答之后才打印的，因此读到它的人可以立刻连接。"
 
-#: ../../source/cli.rst:419
+#: ../../source/cli.rst:435
 msgid ""
 "``pc daemon stop`` — Stop the daemon serving this workspace, and say "
 "whether one was running. ``--all`` stops every PartCAD daemon on this "
@@ -934,13 +969,22 @@ msgstr ""
 " PartCAD 守护进程并等待它们各自退出；IDE 的卸载程序和 ``install.sh --uninstall`` "
 "在删除守护进程所运行的文件之前，运行的正是这条命令。如果有某个没有停止，它会以非零状态退出。"
 
-#: ../../source/cli.rst:423
+#: ../../source/cli.rst:439
+msgid ""
+"``pc daemon restart`` — Have the daemon serving this workspace finish "
+"what it is doing and make way for a new one, which is started at once. "
+"Where a PartCAD server serves the workspace, it is the server that "
+"restarts, for everybody on it, and only its administrators may ask: see "
+":doc:`server/machine`."
+msgstr ""
+
+#: ../../source/cli.rst:442
 msgid ""
 "``pc daemon status`` — Display the state of the internal data the daemon "
 "holds."
 msgstr "``pc daemon status`` — 显示守护进程所持有的内部数据的状态。"
 
-#: ../../source/cli.rst:424
+#: ../../source/cli.rst:443
 msgid ""
 "``pc daemon status config`` — Dump the configuration the daemon itself "
 "resolved, the daemon-side counterpart of ``pc system status config``. The"
@@ -957,7 +1001,7 @@ msgstr ""
 " VS Code "
 "窗口。它并不是你的命令所运行的那份配置（如上文所述，那份配置随命令一起传递）；它是守护进程在客户端没有发送配置时所回落到的那一份。"
 
-#: ../../source/cli.rst:429
+#: ../../source/cli.rst:448
 msgid ""
 "``pc daemon status env`` — Dump the ``PC_*`` environment variables the "
 "daemon process is running with. This is the one report that cannot be "
@@ -974,7 +1018,7 @@ msgstr ""
 "会退回到一个作为自己子进程生成的一次性服务，此时答案与 ``pc system status env`` 相同 — "
 "它仍然是实际干活的那个进程的环境，只不过不是另一个进程的。凭据会在对端被擦除，因此其值从不会出现在传输中。"
 
-#: ../../source/cli.rst:435
+#: ../../source/cli.rst:454
 msgid ""
 "``pc daemon reset`` — Drop that state. ``--repo-only``, ``--sandbox-"
 "only`` and ``--cache-only`` narrow it to the cached dependencies, the "
@@ -984,7 +1028,7 @@ msgstr ""
 "``pc daemon reset`` — 丢弃上述状态。 ``--repo-only`` 、 ``--sandbox-only`` 和 "
 "``--cache-only`` 分别把范围收窄到缓存的依赖、沙箱化的运行时环境或文件系统缓存；不带这些选项时，全部都会被清除。"
 
-#: ../../source/cli.rst:438
+#: ../../source/cli.rst:457
 msgid ""
 "``pc daemon set telemetry`` — Set the daemon's telemetry settings "
 "(``type``, ``env``, ``sentryDsn``), the daemon-side counterpart of ``pc "
@@ -993,7 +1037,7 @@ msgstr ""
 "``pc daemon set telemetry`` — 设置守护进程的遥测设置（ ``type`` 、 ``env`` 、 "
 "``sentryDsn`` ），是 ``pc system set`` 在守护进程一侧的对应命令。"
 
-#: ../../source/cli.rst:441
+#: ../../source/cli.rst:460
 msgid ""
 "The three ``status`` reports reach the daemon serving this workspace and "
 "start one if none is answering yet — there is no reading the "
@@ -1005,14 +1049,14 @@ msgstr ""
 "报告都会访问为本工作区服务的守护进程，如果还没有守护进程在应答，就会启动一个——毕竟无法读取一个并不存在的进程的配置或环境。由这样一条命令启动的守护进程，继承的是"
 " *当前这个* shell，所以请在你所指的守护进程已经起来之后再去询问。"
 
-#: ../../source/cli.rst:445
+#: ../../source/cli.rst:464
 msgid ""
 "There is no daemon to restart after changing a setting: every command "
 "hands the daemon its own resolved user configuration, as explained above."
 " Stopping one is for upgrades and for clearing a wedged state."
 msgstr "更改设置之后不需要重启任何守护进程：如上文所述，每一条命令都会把它自己解析出的用户配置交给守护进程。停止守护进程是为了升级，以及为了清除卡住的状态。"
 
-#: ../../source/cli.rst:450
+#: ../../source/cli.rst:469
 msgid ""
 "On Windows the daemon serves a named pipe rather than a Unix socket, and "
 "it is started as a detached process rather than by forking; ``pc daemon "
@@ -1024,15 +1068,204 @@ msgstr ""
 "start`` / ``stop`` 的工作方式相同，打印的答案也是同一类，而其他每一条命令使用那个守护进程的方式与在别处一样 — "
 "就是编辑器扩展所享用的那个热上下文。"
 
-#: ../../source/cli.rst:457
+#: ../../source/cli.rst:474
+#, fuzzy
+msgid "``pc server``"
+msgstr "``pc search``"
+
+#: ../../source/cli.rst:475
+msgid ""
+"Run a PartCAD *server* on this machine: the same service the daemon is, "
+"for clients on other machines, or for other users of this one. It listens"
+" where its configuration says, asks who is calling, and serves every "
+"workspace it is configured with, side by side. ``partcad-json-rpc "
+"--http`` is the same program without ``pc``."
+msgstr ""
+
+#: ../../source/cli.rst:480
+msgid ""
+"``pc server run`` — Run one in the foreground, until it is interrupted. "
+"With no configuration it serves the package it is started in, on "
+"``127.0.0.1:8017``, to whoever has the token it prints the first time."
+msgstr ""
+
+#: ../../source/cli.rst:482
+msgid ""
+"``pc server check`` — Say whether a server would start with its "
+"configuration, and what is wrong with it if not. A listener that would "
+"serve the network without authenticating anybody, or be sent credentials "
+"in the clear, is refused rather than warned about."
+msgstr ""
+
+#: ../../source/cli.rst:485
+msgid ""
+"``pc server install`` — Have this machine keep one running: a systemd "
+"user unit or a LaunchAgent of yours, or with ``--system`` (and ``sudo``) "
+"a service of the whole machine, as a user of its own, configured by "
+"``/etc/partcad/server.yaml``. ``pc server status`` says whether it runs "
+"and whether it answers (exit status 3 where it does not), and ``pc server"
+" uninstall`` takes it back and leaves the machine as it was. ``systemctl "
+"reload``, or ``SIGHUP``, reads the configuration and the certificates "
+"again and keeps the connections."
+msgstr ""
+
+#: ../../source/cli.rst:490
+msgid ""
+"``pc server token add <name>`` — Make a token and print it, once. It is "
+"kept nowhere: the token file holds its hash. ``--expires 90d`` (or "
+"``12h``, ``30m``) makes one that ends. ``pc server token list`` shows the"
+" names and when they expire, and ``pc server token remove <name>`` takes "
+"one back at once. ``--file <path>`` names the token file itself, for a "
+"server elsewhere that is given it, such as a Secret of a cluster's."
+msgstr ""
+
+#: ../../source/cli.rst:495
+msgid ""
+"``pc server workspace list`` — The workspaces of the running server, "
+"where their files come from and how they stand. ``pc server workspace "
+"sync <name>`` fetches one the server cloned and moves it to its branch; "
+"one with changes of its own is left as it is, unless ``--discard`` throws"
+" them away. ``pc server workspace add <name>`` has the server serve one "
+"more, a ``--directory`` of its machine or a repository (``--git <url> "
+"--ref <branch>``), and ``pc server workspace remove <name>`` one fewer. "
+"With ``pc --remote <name>`` these ask that server instead of this "
+"machine's."
+msgstr ""
+
+#: ../../source/cli.rst:502
+msgid ""
+"Each takes ``--config <file>``; without it the configuration is "
+"``PC_SERVER_CONFIG``, else ``/etc/partcad/server.yaml``, else "
+"``server/server.yaml`` in the internal state directory. For example:"
+msgstr ""
+
+#: ../../source/cli.rst:524
+msgid ""
+"A private repository is read with the credentials of the server's own "
+"user: what ``git`` has on that machine, or ``git.auth`` in that user's "
+"PartCAD configuration. A client's are never sent to a server."
+msgstr ""
+
+#: ../../source/cli.rst:527
+msgid ""
+"Every key can also be set from the environment, as ``PC_SERVER_<KEY>`` "
+"with ``__`` between levels (``PC_SERVER_WORKERS__MAX=4``). Beside its own"
+" tokens a server takes those of an identity provider (``auth: [oidc]``), "
+"what an identity-aware proxy in front of it says (``proxy.jwt``, "
+"``proxy.headers``), and client certificates (``mtls``). Ten wrong "
+"credentials from one address turn it away for a minute; behind a load "
+"balancer, name it under the listener's ``trustedProxies``, or all of its "
+"clients are one address. A server runs on Linux and macOS. **Whoever may "
+"change a workspace runs code on the server**, since a workspace holds CAD"
+" scripts: serve two teams that must not see each other's work from two "
+"servers."
+msgstr ""
+
+#: ../../source/cli.rst:535
+#, fuzzy
+msgid "``pc remote``"
+msgstr "``pc import``"
+
+#: ../../source/cli.rst:536
+msgid ""
+"Have a PartCAD server on another machine do the work of this one's "
+"commands. A *remote* is a server with a name, in this user's "
+"configuration (``remotes``), and a command runs against one when "
+"``--remote <name>`` or ``PC_REMOTE`` says so, or when the workspace it "
+"runs in was given to one; otherwise against this machine's daemon, as "
+"always."
+msgstr ""
+
+#: ../../source/cli.rst:540
+msgid ""
+"``pc remote add <name> <url> --workspace <workspace>`` — Name a server "
+"and one of its workspaces. The URL is ``https://partcad.example.com``, "
+"``unix:///path/of/server.sock`` for a server on this machine, "
+"``http://localhost:<port>`` for one behind a tunnel, or "
+"``ssh://ana@host/srv/cad/robot``, which needs no server at all: PartCAD "
+"is run on that host over SSH, in that directory, for as long as the "
+"command runs. ``--ca-file`` names who signed the server's certificate "
+"where this machine does not know them, and ``--credential-command`` a "
+"command that prints a token, such as ``gcloud auth print-identity-"
+"token``. ``--cert-file`` and ``--key-file`` are the certificate to show a"
+" server that asks for one."
+msgstr ""
+
+#: ../../source/cli.rst:547
+msgid ""
+"``pc remote login <name>`` — Read a token from standard input, or ask for"
+" it, try it, and keep it for this user alone. For a remote added with "
+"``--auth oidc``, log in with the server's identity provider in a browser "
+"instead, or with ``--device-code`` by typing a code into a page on any "
+"machine; the login is renewed as it runs out. Behind a proxy that lets "
+"nobody past without a login, name the provider as well: ``--issuer``, "
+"``--client-id``, ``--login-token``. ``pc remote logout <name>`` forgets "
+"it. ``PC_REMOTE_TOKEN`` is a token for a script that logs in to nothing. "
+"It goes with ``PC_REMOTE`` (or ``--remote``), and is sent only to the "
+"remote those name: never to one that serves the directory a command "
+"happens to run in."
+msgstr ""
+
+#: ../../source/cli.rst:555
+msgid ""
+"``pc remote use <name>`` — Have that remote serve this workspace from now"
+" on, and no other: it is written into the checkout's own settings (see "
+":doc:`maintenance/automation`), so another workspace of yours can be "
+"served by this machine at the same time. A server with a cache in a "
+"bucket has what this machine does for the workspace read that too, and "
+"never write it. With ``--cache-only`` this machine goes on serving the "
+"workspace and reads that cache; with ``--no-cache`` the remote serves it "
+"and its cache is left alone. ``pc remote use --local`` uses no remote, "
+"whatever the repository says. ``--save`` writes it into the repository "
+"instead, into ``.partcad/config.yaml``, for everybody who checks it out; "
+"``pc remote use --local --save`` takes it out again. See "
+":doc:`server/clients` for what such a file may say."
+msgstr ""
+
+#: ../../source/cli.rst:563
+msgid ""
+"``pc remote status [<name>]`` — Ask the server who you are to it, what "
+"release it runs, and which workspaces it has for you and in which role; "
+"and where its cache is, how this workspace uses the two, and which file "
+"says so."
+msgstr ""
+
+#: ../../source/cli.rst:565
+msgid ""
+"``pc remote list`` — The remotes, and which of them serves this "
+"workspace. ``pc remote remove <name>`` forgets one."
+msgstr ""
+
+#: ../../source/cli.rst:576
+msgid ""
+"A server that cannot be reached is an error, and never this machine's "
+"daemon instead: the two hold different copies of the workspace, and what "
+"a command reads and writes is the server's. Paths in what it says are "
+"this machine's, so that a message still names a file you can open once "
+"you have both. ``pc daemon start`` in such a workspace prints an endpoint"
+" of this machine that leads to the server, which is how the editor "
+"extension and the FreeCAD addon work with one; ``pc daemon stop`` ends "
+"that and leaves the server alone."
+msgstr ""
+
+#: ../../source/cli.rst:582
+msgid ""
+"What needs this machine stays on it: ``pc adhoc`` works on files of "
+"yours, so it runs here unless ``--remote`` is given with it, and ``pc ide"
+" open`` starts the application here on a copy of the server's file. ``pc "
+"ide view`` has the server build the object and draws it in the editor on "
+"this machine."
+msgstr ""
+
+#: ../../source/cli.rst:588
 msgid "Package commands"
 msgstr "包命令"
 
-#: ../../source/cli.rst:459
+#: ../../source/cli.rst:590
 msgid "``pc init``"
 msgstr "``pc init``"
 
-#: ../../source/cli.rst:460
+#: ../../source/cli.rst:591
 msgid ""
 "Create a new PartCAD package (a ``partcad.yaml`` file) in the current "
 "directory. Use ``-i`` for interactive mode, and options such as "
@@ -1042,7 +1275,7 @@ msgstr ""
 "在当前目录中创建一个新的 PartCAD 包（一个 ``partcad.yaml`` 文件）。使用 ``-i`` 进入交互模式，并可使用 "
 "``--desc`` 、 ``--url`` 、 ``--manufacturable`` 等选项来预填充包的元数据。"
 
-#: ../../source/cli.rst:463
+#: ../../source/cli.rst:594
 msgid ""
 "Unless it is ``-p`` (private), the package depends on the public index as"
 " ``pub``, with ``track: main`` and ``revision:`` pinned to the commit "
@@ -1059,7 +1292,7 @@ msgstr ""
 ":ref:`pinning-dependencies` ）。加上 ``--offline`` ，或者当索引无法访问时，包仍然会被创建，只是没有 "
 "``revision:`` 那一行，并会有一条警告提示运行 ``pc ops deps update --all`` 。"
 
-#: ../../source/cli.rst:469
+#: ../../source/cli.rst:600
 msgid ""
 "It also sets up the folder your editor opens: a **Render** command in "
 "``.vscode/launch.json``, and the AI agent skills that teach a coding "
@@ -1073,7 +1306,7 @@ msgstr ""
 "插件，以及面向 Cursor 的、位于 ``.cursor/skills/`` 的 ``pc-`` 前缀技能。两者都来自已安装的 "
 "PartCAD，因此它们会声明是哪个版本写出了它们。两者都不构成该命令失败的理由。"
 
-#: ../../source/cli.rst:475
+#: ../../source/cli.rst:606
 msgid ""
 "That folder is ``--editor-folder DIR`` when given -- a folder holding "
 "several repositories, or one inside a repository, if that is what your "
@@ -1095,7 +1328,7 @@ msgstr ""
 "在该目录中创建包。每个包都有自己的 **Render** 命令，第一个名为 ``Render`` ，其余的名为 ``Render "
 "(<path>)`` 。"
 
-#: ../../source/cli.rst:483
+#: ../../source/cli.rst:614
 msgid ""
 "``--no-skills`` skips the skills. ``--skills-only`` installs *just* them "
 "and touches no package at all, which is how a repository that has a "
@@ -1112,7 +1345,7 @@ msgstr ""
 "``claude`` 和 ``cursor`` 组成的逗号分隔列表。PartCAD "
 "不认识的智能体会报错，因为一个什么也没装上的拼写错误，看起来与一个尚未被支持的智能体一模一样。"
 
-#: ../../source/cli.rst:490
+#: ../../source/cli.rst:621
 msgid ""
 "With the skills, each agent is also given the **MCP server**, ``pc mcp`` "
 "(see :doc:`/ai_agents/mcp`): an entry in its project configuration -- "
@@ -1142,7 +1375,7 @@ msgstr ""
 "PartCAD 根写入一个条目。``--mcp-via docker`` 让智能体启动 PartCAD 镜像而不是 ``pc`` （参见 :ref"
 ":`docker-image` ）。``--no-mcp`` 则不碰这些文件。"
 
-#: ../../source/cli.rst:502
+#: ../../source/cli.rst:633
 msgid ""
 "Installing again updates what is there and **removes the skills PartCAD "
 "has stopped shipping**: a retired skill left behind describes a CLI that "
@@ -1155,7 +1388,7 @@ msgstr ""
 "CLI，这比完全没有技能更糟，因为智能体还是会照着它做。只有 PartCAD 自己的技能会被删除——Cursor 的副本带有 "
 "``metadata.partcad`` 标记，说明是哪个发布版本写出了它们，而没有该标记的 ``pc-`` 技能属于别人，会被原样保留。"
 
-#: ../../source/cli.rst:507
+#: ../../source/cli.rst:638
 msgid ""
 "And it installs a git **pre-commit hook** into the repository holding the"
 " package's PartCAD root, which runs ``pc qual test --pre-commit`` on that"
@@ -1183,11 +1416,11 @@ msgstr ""
 "。``--no-pre-commit-hook`` 不安装它，而 ``--pre-commit-hook-only`` "
 "只安装钩子，用于已经存在的包。"
 
-#: ../../source/cli.rst:517
+#: ../../source/cli.rst:648
 msgid "``pc install``"
 msgstr "``pc install``"
 
-#: ../../source/cli.rst:518
+#: ../../source/cli.rst:649
 msgid ""
 "Download everything the current package needs to be built - the PartCAD "
 "counterpart of ``npm install``. It fetches all imported packages at the "
@@ -1210,11 +1443,11 @@ msgstr ""
 "可以安装当前包以外的包，写成 ``-P <package>...`` 则会连同其下层包中的对象一起准备（参见 :ref:`recursive-"
 "names` ）。"
 
-#: ../../source/cli.rst:528
+#: ../../source/cli.rst:659
 msgid "``pc update``"
 msgstr "``pc update``"
 
-#: ../../source/cli.rst:529
+#: ../../source/cli.rst:660
 msgid ""
 "The old name of ``pc ops deps update --all``: every tracked dependency of"
 " the workspace moved to the newest commit of its branch, then the "
@@ -1225,11 +1458,11 @@ msgstr ""
 "``pc ops deps update --all`` 的旧名称：把工作区中每个被跟踪的依赖移到其分支的最新提交，然后重新抓取工作区的依赖 --"
 " 加 ``-r`` 时还包括它们之下的一切，正如 ``pc update`` 一直以来所做的那样。保留它是为了让它继续可用。"
 
-#: ../../source/cli.rst:533
+#: ../../source/cli.rst:664
 msgid "``pc lint``"
 msgstr "``pc lint``"
 
-#: ../../source/cli.rst:534
+#: ../../source/cli.rst:665
 msgid ""
 "Run linting checks on the files within packages. Name the package as ``-P"
 " <package>...`` to check the packages below it too (see :ref:`recursive-"
@@ -1249,15 +1482,15 @@ msgstr ""
 "文件按哪个模式检查—— ``assembly`` 、 ``scene`` （与前者相同，但禁止 ``how:`` ），或者默认值 ``auto``"
 " ，它会从引用该文件的包中读取其声明。"
 
-#: ../../source/cli.rst:544
+#: ../../source/cli.rst:675
 msgid "Object commands"
 msgstr "对象命令"
 
-#: ../../source/cli.rst:546
+#: ../../source/cli.rst:677
 msgid "``pc list``"
 msgstr "``pc list``"
 
-#: ../../source/cli.rst:547
+#: ../../source/cli.rst:678
 msgid ""
 "List components. Subcommands select what to list: ``all``, ``parts``, "
 "``sketches``, ``assemblies``, ``scenes``, ``interfaces``, ``mates``, "
@@ -1267,7 +1500,7 @@ msgstr ""
 " ``scenes`` 、 ``interfaces`` 、 ``mates`` 、 ``providers`` 、 ``software`` 和"
 " ``packages`` 。"
 
-#: ../../source/cli.rst:550
+#: ../../source/cli.rst:681
 msgid ""
 "Each takes the package to list as its argument, the current one by "
 "default. Name it as ``<package>...`` to list the packages below it too — "
@@ -1276,7 +1509,7 @@ msgstr ""
 "每条子命令都以要列出的包作为参数，默认是当前包。把它写成 ``<package>...`` 可以同时列出其下层的包—— ``pc list "
 "parts //pub/examples...`` （参见 :ref:`recursive-names` ）。"
 
-#: ../../source/cli.rst:553
+#: ../../source/cli.rst:684
 msgid ""
 "``pc list packages <package>`` lists the **sub-packages** of the package,"
 " not the package itself: its folders and its dependencies, every one of "
@@ -1297,11 +1530,11 @@ msgstr ""
 "）列出它之下每个有内容的包：包含草图、零件、装配体或场景的，不论是列出的还是通过它自己的搜索找到的。``-a``/``--all`` "
 "则列出完整的子树 -- 该包以及它之下的每个包，空的也包括在内，按名称列出 -- 并隐含 ``-r`` 。"
 
-#: ../../source/cli.rst:562
+#: ../../source/cli.rst:693
 msgid "``pc add``"
 msgstr "``pc add``"
 
-#: ../../source/cli.rst:563
+#: ../../source/cli.rst:694
 msgid ""
 "Add an object to a package. Subcommands: ``sketch``, ``part``, "
 "``assembly``, ``scene``, and ``software``; and ``dep``, the old name of "
@@ -1310,7 +1543,7 @@ msgstr ""
 "向包中添加一个对象。子命令：``sketch``、``part``、``assembly``、``scene`` 和 ``software`` "
 "；以及 ``dep`` ，即 ``pc ops deps add`` 的旧名称。"
 
-#: ../../source/cli.rst:566
+#: ../../source/cli.rst:697
 msgid ""
 "Each object subcommand takes a file the package already has, **or an "
 "http(s) URL**. Given a URL, the file is fetched once so that the "
@@ -1327,7 +1560,7 @@ msgstr ""
 "添加的对象自诞生起就是被钉住的，因此也是可复现的（参见 :ref:`file-hash` ）。获取到的副本不会保留：包有意不携带该文件，而是由 "
 "``pc install`` 在首次需要时获取。获取失败则什么也不会添加，因为不带哈希写出的声明正是这套机制要避免的那种未钉住的声明。"
 
-#: ../../source/cli.rst:575
+#: ../../source/cli.rst:706
 msgid ""
 "A name the package declares already is **refused**, whatever kind of "
 "object has it -- a name is one object of a package (see :ref:`object-"
@@ -1363,7 +1596,7 @@ msgstr ""
 "、纹理）与包中已有的文件不同 -- 另一个零件可能也指名了那个文件。请在 ``.gltf`` "
 "中及其旁边重命名该伴随文件，或者把文件导入到另一个包中。"
 
-#: ../../source/cli.rst:589
+#: ../../source/cli.rst:720
 msgid ""
 "What the command says it added is the name it declared: the path in the "
 "package without the type's extension, so ``pc add part stl "
@@ -1372,7 +1605,7 @@ msgstr ""
 "命令所说的“已添加”内容，就是它声明的名称：包中的路径去掉该类型的扩展名，所以 ``pc add part stl "
 "cad/Bracket_v2.STL`` 会说 ``Part 'cad/Bracket_v2' added`` 。"
 
-#: ../../source/cli.rst:597
+#: ../../source/cli.rst:728
 msgid ""
 "``pc add part <type> <file>`` takes the part's type first: a script "
 "(``cadquery``, ``build123d``, ``sdf``, ``scad``, ``chili3d``), a file "
@@ -1413,11 +1646,11 @@ msgstr ""
 "``part.stp`` ，``gltf`` 用 ``model.glb`` ）。添加零件不会读取任何东西：不含其类型所说内容的文件 -- "
 "对于原生格式，指读不成完整实体的文件 -- 也会被添加，并在构建该零件时失败。"
 
-#: ../../source/cli.rst:618
+#: ../../source/cli.rst:749
 msgid "``pc import``"
 msgstr "``pc import``"
 
-#: ../../source/cli.rst:619
+#: ../../source/cli.rst:750
 msgid ""
 "Import an existing object into a package. Subcommands: ``part`` (import "
 "an existing part and optionally convert its format), ``assembly`` (import"
@@ -1452,7 +1685,7 @@ msgstr ""
 "类型的装配体，或声明为相应读取器类型的场景（参见 :ref:`assembly_step` 、:ref:`assembly-gltf` 、:ref"
 ":`assembly-ifc` 和 :ref:`scenes` ）。"
 
-#: ../../source/cli.rst:634
+#: ../../source/cli.rst:765
 msgid ""
 "``pc import part`` of an IFC file declares the part with the **ports** "
 "the file gives it (``ports:``), where the file puts them, and describes "
@@ -1466,7 +1699,7 @@ msgstr ""
 "info`` 会在 ``UndeclaredPorts`` 下列出其文件定义但它未声明的端口，与它声明的端口并列（参见 :ref:`IFC 文件 "
 "<ifc-files>` ）。"
 
-#: ../../source/cli.rst:639
+#: ../../source/cli.rst:770
 msgid ""
 "Like ``pc add``, an import refuses a name the package declares already --"
 " the assembly or the scene, or any part it would write -- and a different"
@@ -1481,7 +1714,7 @@ msgstr ""
 " ）。它会说出所声明的名称：``pc import assembly Arm.step`` 写入装配体 ``Arm/arm`` （即文件的根产品 "
 "``arm`` ，放在以文件命名的文件夹中），并如实说明。"
 
-#: ../../source/cli.rst:645
+#: ../../source/cli.rst:776
 msgid ""
 "``pc import assembly --compound`` imports the assembly as **one part** "
 "instead: its compound, every item in one shape, in the colours and "
@@ -1496,7 +1729,7 @@ msgstr ""
 " 文件作为零件读取时本来就是如此，所以会原样复制并声明为 ``step``、``gltf`` 或 ``ifc`` 零件；URDF "
 "没有零件类型，会按它本来的机器人读取，并把它的复合体作为 ``step`` 零件写入包中。"
 
-#: ../../source/cli.rst:651
+#: ../../source/cli.rst:782
 msgid ""
 "``pc import part`` refuses a file that holds an **assembly** rather than "
 "a part, because reading it as one throws away what it is made of: a STEP "
@@ -1515,18 +1748,29 @@ msgstr ""
 "--compound`` 生成的零件相同，如果给了 ``-t <format>`` 就转换为该格式 -- 而 ``pc import "
 "assembly`` 则保留它的各项及各自的放置位置。``pc add part`` 像一直以来那样，原地声明文件，不论其中是什么。"
 
-#: ../../source/cli.rst:661
+#: ../../source/cli.rst:792
 msgid "``pc req list``, ``pc req add``, ``pc req remove`` and ``pc req test``"
 msgstr "``pc req list``、``pc req add``、``pc req remove`` 和 ``pc req test``"
 
-#: ../../source/cli.rst:662
+#: ../../source/cli.rst:793
 msgid ""
 "What an object is required to be: its ``requirements:`` section (see "
 ":ref:`requirements`), listed, changed one requirement at a time, and "
-"tested."
-msgstr "对象被要求成为什么样：它的 ``requirements:`` 小节（参见 :ref:`requirements` ），可以列出、逐条修改和测试。"
+"tested. Of a part, an assembly, a scene, a sketch or a software object, "
+"found by its name. Each kind may require only what means something of it "
+"(see :ref:`requirements-by-kind`), and ``pc req add`` refuses the rest, "
+"saying why: a sketch has no ``match`` and no ``price`` and of ``physics``"
+" its ``dimensions`` alone, a scene has no ``match``, and software, a "
+"file, has its features and nothing else -- which nothing is run to check,"
+" so ``pc req test`` has nothing to say of one."
+msgstr ""
+"对象被要求成为什么：它的 ``requirements:`` 部分（参见 :ref:`requirements` "
+"），可以列出、逐项更改并测试。适用于零件、装配体、场景、草图或软件对象，按名称查找。每个种类只能要求对它有意义的内容（参见 :ref"
+":`requirements-by-kind` ）， ``pc req add`` 会拒绝其余的并说明原因：草图没有 ``match`` ，没有 "
+"``price`` ，在 ``physics`` 中只有它的 ``dimensions`` ；场景没有 ``match`` "
+"；而软件是一个文件，只有它的特性，别无其他 -- 这些特性不靠运行任何东西来检查，所以 ``pc req test`` 对它无话可说。"
 
-#: ../../source/cli.rst:665
+#: ../../source/cli.rst:800
 #, fuzzy
 msgid ""
 "``pc req list <object>`` prints the section as PartCAD reads it, as YAML "
@@ -1550,7 +1794,7 @@ msgstr ""
 " ``-p <name>=<value>`` 所指的那个实例；所要求的内容是声明的，每个实例都相同。别名的需求就是它的来源的需求，由 "
 "``from:`` 指明。它打印的内容可以读回：其中任何一部分都是 ``pc req add --stdin`` 所接受的。"
 
-#: ../../source/cli.rst:675
+#: ../../source/cli.rst:810
 msgid ""
 "``pc req add <kind> <object> <name>`` writes one requirement into the "
 "object's package, a command per kind since each is written differently::"
@@ -1558,7 +1802,7 @@ msgstr ""
 "``pc req add <kind> <object> <name>`` "
 "把一条需求写入对象所在的包，每种类型各有一条命令，因为它们的写法各不相同："
 
-#: ../../source/cli.rst:698
+#: ../../source/cli.rst:833
 msgid ""
 "Everything can be said with options, and each value given on the command "
 "line is one word, read as the same text is read in ``partcad.yaml`` -- "
@@ -1575,7 +1819,7 @@ msgstr ""
 "则从标准输入读取需求，内容是它在该小节中所处位置所含内容的 YAML（或在加 ``--json`` 时是 JSON），使用 YAML "
 "的引号规则（参见 :ref:`引用比较式 <requirements-quoting>` ）："
 
-#: ../../source/cli.rst:708
+#: ../../source/cli.rst:843
 msgid ""
 "A requirement that is there already is refused unless ``--replace``. An "
 "interface is looked up, and the object of a ``match`` found, before "
@@ -1588,7 +1832,7 @@ msgstr ""
 "的对象，不存在的会被拒绝；PartCAD 读不懂的取值同样如此，并且文件保持原样。某一类型的选项可以出现在该类型之后的任何位置：``pc req "
 "add port --replace bracket top --direction 0 0 -1`` 。"
 
-#: ../../source/cli.rst:713
+#: ../../source/cli.rst:848
 msgid ""
 "A feature given a ``--condition`` or an ``--expect`` is checked rather "
 "than read: one of the scenarios naming it has to be asked under those "
@@ -1602,7 +1846,7 @@ msgid ""
 " expectation there were, and ``--stdin`` is the whole feature."
 msgstr ""
 
-#: ../../source/cli.rst:721
+#: ../../source/cli.rst:856
 msgid ""
 "A parameter's ``--type``, ``--min``, ``--max`` and ``--default`` are each"
 " a value its declaration's field of that name has to be -- ``--min 30`` a"
@@ -1622,7 +1866,7 @@ msgstr ""
 "它的默认值，或某个实例自己的值 -- 重复使用时则是构建 ``array`` 时所用的列表。无论怎么说明，``pc qual test`` "
 "还会检查设计是否使用了该参数。"
 
-#: ../../source/cli.rst:729
+#: ../../source/cli.rst:864
 #, python-format
 msgid ""
 "Any value may be a constraint: ``%...%`` expressions worked out over the "
@@ -1640,7 +1884,7 @@ msgstr ""
 "``%%`` 。``pc req add price <object> <currency>`` 以货币的 ISO 4217 "
 "代码作为价格的键，无论输入时如何书写，都会写成大写。"
 
-#: ../../source/cli.rst:736
+#: ../../source/cli.rst:871
 msgid ""
 "``pc req remove <kind> <object> <name>`` (or ``pc req rm``) takes one "
 "out: ``--instance`` only that instance of an interface, ``--volume``, "
@@ -1656,7 +1900,7 @@ msgstr ""
 " 移除该货币的价格。被仿真或分析场景指名的特性（``feature:`` ）会被拒绝，除非加 ``--with-references`` "
 "，它会把该特性也从那些地方移除。"
 
-#: ../../source/cli.rst:742
+#: ../../source/cli.rst:877
 msgid ""
 "``pc req test`` is ``pc qual test --basic --filter requirements``: the "
 "``requirements`` check alone, with every option of ``pc qual test`` that "
@@ -1665,7 +1909,7 @@ msgstr ""
 "``pc req test`` 就是 ``pc qual test --basic --filter requirements`` ：只做 "
 "``requirements`` 检查，并带有 ``pc qual test`` 中所有不用于选择测试的选项。"
 
-#: ../../source/cli.rst:745
+#: ../../source/cli.rst:880
 msgid ""
 "An alias or an enrich is refused: its requirements are read off what it "
 "points at, so they are changed there. So is an object its package's "
@@ -1681,11 +1925,11 @@ msgstr ""
 "``<<:`` 合并键与另一个对象共享的需求，因为修改其中一个会同时改动两处。文件的其余部分保持写下时的样子，而写入的内容在 PartCAD "
 "否则会把它读成别的东西的地方会加上引号（比如名为 ``off`` 的特性）。"
 
-#: ../../source/cli.rst:752
+#: ../../source/cli.rst:887
 msgid "``pc qual test``"
 msgstr "``pc qual test``"
 
-#: ../../source/cli.rst:753
+#: ../../source/cli.rst:888
 #, fuzzy
 msgid ""
 "Run the qualification tests of a part, an assembly, a scene or a sketch "
@@ -1714,7 +1958,7 @@ msgstr ""
 "qual test`` 相同。内置测试总是适用；插件的测试只在声明了它的对象上运行。各项测试及其所需内容列在 "
 ":doc:`/digital_thread/lifecycle/qualification_tests` 中。"
 
-#: ../../source/cli.rst:764
+#: ../../source/cli.rst:899
 #, fuzzy
 msgid ""
 "Name the package as ``-P <package>...`` to test the packages below it "
@@ -1768,7 +2012,7 @@ msgstr ""
 "会判该需求失败，而不是让它通过，并且会对每一项未满足的需求说明它实际发现了什么。某个小节列出的那些特性是散文，交由 ``/pc:qual-"
 "test`` 智能体技能来判定。"
 
-#: ../../source/cli.rst:785
+#: ../../source/cli.rst:920
 #, fuzzy
 msgid ""
 "``manufacturability`` answered to the name ``cam`` until :ref:`pc design "
@@ -1786,7 +2030,7 @@ msgstr ""
 "是按名称 *前缀* 过滤的：``-f manufacturability`` 会选中该检查及其七个针对具体工艺方法的同族检查，而 ``-f "
 "cam`` 只会选中加工路径这一项检查。"
 
-#: ../../source/cli.rst:792
+#: ../../source/cli.rst:927
 msgid ""
 "Three of them ask something else: not whether the object built, but "
 "whether what was built is what somebody meant. ``shell`` fails a part "
@@ -1812,7 +2056,7 @@ msgstr ""
 "。这三项针对的都是在图片里看起来完全正确的对象，正因如此才必须主动去问，而不能指望被发现；而且它们都不需要求解器。 ``shell`` "
 "更是什么都不需要：它的答案直接从对象已经产出的几何中读出，因此对每一个零件都会询问。"
 
-#: ../../source/cli.rst:803
+#: ../../source/cli.rst:938
 msgid ""
 "None of the three can be turned off on an object. A part that is a "
 "surface, or has collapsed in one direction, or is inside out, is a part "
@@ -1825,7 +2069,7 @@ msgstr ""
 "这三项检查都不能在对象上关闭。一个是曲面的零件、一个在某个方向上塌陷的零件，或者一个里外翻转的零件，都是下游无法用它进行任何计算的零件——无论它本来想做成什么——而一项对象可以把自己排除在外的检查，最终只会去报告那些本来就不需要检查的对象。某一类对象豁免，是基于它"
 " *是什么* ：草图不会被要求在每个方向上都有尺寸，而装配体则通过它的零件来检查。"
 
-#: ../../source/cli.rst:809
+#: ../../source/cli.rst:944
 msgid ""
 "The manufacturability test asks for exactly what ``pc supply`` would "
 "order. An assembly that is sold assembled (see :ref:`procurement`) passes"
@@ -1837,7 +2081,7 @@ msgstr ""
 "可制造性测试所要求的，恰好就是 ``pc supply`` 会去订购的东西。按整件出售的装配体（参见 :ref:`procurement` "
 "）只要有供应商在售就算通过，并且不会被拆开：它内部的零件是卖方的问题。其他每一个装配体都必须声明它是如何装配起来的，而它所采购的一切——它的零件，以及按整件订购的子装配体——都必须能够单独获得。"
 
-#: ../../source/cli.rst:815
+#: ../../source/cli.rst:950
 msgid ""
 "It also requires what is to be made to be *reproducible*: an object read "
 "from a file the package fetches rather than carries has to pin it with "
@@ -1853,7 +2097,7 @@ msgstr ""
 "）。对象所声明的 :ref:`software` "
 "也有同样的要求——每一处引用都必须能够解析，解析到的文件必须能够获得，并且必须就是本来想要的那一个。没有人能烧录的电路板，也就不是任何人能制造的电路板。"
 
-#: ../../source/cli.rst:821
+#: ../../source/cli.rst:956
 #, fuzzy
 msgid ""
 "Every run leaves a **qualification receipt** in each package of the "
@@ -1881,7 +2125,7 @@ msgstr ""
 "钩子所做的那次运行：它像任何运行一样退出，并在标准输出上逐行打印它留下的每份回执所在位置（相对于当前目录），让钩子去问 git 提交是否带上了它 "
 "-- 因此请配合 ``--no-ansi`` 传入，这样日志不会出现在标准输出上。"
 
-#: ../../source/cli.rst:832
+#: ../../source/cli.rst:967
 #, fuzzy
 msgid ""
 "``--simulation``, or ``--multibody``, on its own runs the simulations a "
@@ -1910,7 +2154,7 @@ msgstr ""
 "它还会说明这两张图片被写到了哪里，以及它从同一视角录制的整段运行视频写到了哪里（参见 :ref:`sim-video` "
 "）；不绘制图片的插件并不算失败。"
 
-#: ../../source/cli.rst:843
+#: ../../source/cli.rst:978
 msgid ""
 "``--plugin <package>:<name>`` runs with another simulation plugin than "
 "the one each declaration names, such as "
@@ -1934,7 +2178,7 @@ msgstr ""
 "JSON。它们只保存一个仿真的状态，因此请指名对象，并在它声明了多个仿真时用 ``-f`` 指名是哪一个。``--video <path>`` "
 "以同样的方式、在同样的条件下保存插件录制的该次运行视频，那是一个 WebM 文件。这些文件写在运行该命令的机器上，无论仿真是在哪台机器上运行的。"
 
-#: ../../source/cli.rst:852
+#: ../../source/cli.rst:987
 msgid ""
 "It asks whether an object *works*: it places the object in the scene the "
 "declaration names, at the ``offset:`` the declaration states, runs the "
@@ -1948,7 +2192,7 @@ msgstr ""
 "``validation:`` 表达式的值。运行一次仿真不需要安装任何东西 -- 插件在 PartCAD "
 "沙箱中运行，沙箱会自行安装它所需要的一切。"
 
-#: ../../source/cli.rst:857
+#: ../../source/cli.rst:992
 #, fuzzy
 msgid ""
 "``pc qual test`` asks the same thing every time it runs, as its "
@@ -1972,7 +2216,7 @@ msgstr ""
 "运行：测试一个包时它被跳过，而按名称测试该对象时它判失败。本命令是用来有意提问的：按名称运行某一个仿真，并看到插件报告的全部内容，这也正是它确实会运行这样的声明并说明它运行过的原因。参见"
 " :doc:`/digital_thread/lifecycle/simulation` 中的“Running a simulation”。"
 
-#: ../../source/cli.rst:866
+#: ../../source/cli.rst:1001
 #, fuzzy
 msgid ""
 "PartCAD implements no simulator: a package that provides one declares it "
@@ -1995,11 +2239,11 @@ msgstr ""
 ":doc:`/digital_thread/lifecycle/simulation` 和 "
 "``examples/feature_simulate`` 。"
 
-#: ../../source/cli.rst:874
+#: ../../source/cli.rst:1009
 msgid "``pc qual sim export``"
 msgstr "``pc qual sim export``"
 
-#: ../../source/cli.rst:875
+#: ../../source/cli.rst:1010
 #, fuzzy
 msgid ""
 "Write what a simulation's run kept, of one type, or the state it started "
@@ -2027,7 +2271,7 @@ msgstr ""
 "``-p`` ，外加用于本次运行中插件参数的 ``-I <name>=<value>`` （ ``pc sim params`` "
 "会列出它们；未知名称会在运行任何东西之前被拒绝），并运行仿真中尚未缓存的部分::"
 
-#: ../../source/cli.rst:891
+#: ../../source/cli.rst:1026
 #, fuzzy
 msgid ""
 "``-t csv`` is **the trajectory**, which no plugin writes: PartCAD writes "
@@ -2054,7 +2298,7 @@ msgstr ""
 "``//builtin/render`` 的 ``simulation: export:`` 之下（ ``trajectory.py`` "
 "），不交出位姿 -- 也不保留自己的 ``csv`` -- 的插件会在运行任何东西之前被拒绝。"
 
-#: ../../source/cli.rst:901
+#: ../../source/cli.rst:1036
 #, fuzzy
 msgid ""
 "A kept file is written as ``<object>.<simulation>.<extension>``, several "
@@ -2078,11 +2322,11 @@ msgstr ""
 "也会被拒绝。导出不做任何判定：``validation:`` "
 "不成立不会使它以非零码退出，它也不写回执。无法运行的仿真会导致非零退出（在其他仿真保留的内容写出之后），没有保留所请求类型的仿真也是如此；每种情况说一次，并说明原因。"
 
-#: ../../source/cli.rst:912
+#: ../../source/cli.rst:1047
 msgid "``pc qual sim render``"
 msgstr "``pc qual sim render``"
 
-#: ../../source/cli.rst:913
+#: ../../source/cli.rst:1048
 #, fuzzy
 msgid ""
 "Draw a simulation's run from what it left -- the render ``pc cae render``"
@@ -2097,7 +2341,7 @@ msgstr ""
 "<cae-render>` ）。绘制的运行就是 ``pc qual test --simulation`` "
 "所做的那次，当它依赖的一切都没有变化时从缓存读回，绝不会为了绘图而重新仿真：绘制的依据是插件在任何东西移动之前和结束时拍下的图片，以及整个运行的录像::"
 
-#: ../../source/cli.rst:925
+#: ../../source/cli.rst:1060
 msgid ""
 "A ``png`` or a ``jpeg`` with no ``--at`` is **the sheet** of the run: the"
 " simulation's ``desc`` across the top, the picture before on the left and"
@@ -2131,7 +2375,7 @@ msgstr ""
 "VP9）。每张图片和每一帧都带有“Rendered by PartCAD”，除非使用 ``--no-credit`` "
 "；插件交回的图片不会加盖，PartCAD 根据它们绘制的内容则会。"
 
-#: ../../source/cli.rst:939
+#: ../../source/cli.rst:1074
 msgid ""
 "**A recording is from one viewpoint, at one size**, fixed when the run "
 "was asked for (by the scene's own ``render: png:`` -- see "
@@ -2150,7 +2394,7 @@ msgstr ""
 "在运行任何东西之前就会被拒绝，并说明录像来自哪个视点；``--size`` 缩放录下的内容。``output.formats`` "
 "给出同样的说法：录下运行的类型不读取视点。"
 
-#: ../../source/cli.rst:946
+#: ../../source/cli.rst:1081
 #, fuzzy
 msgid ""
 "**A run whose plugin writes its poses** (``feed: poses`` on its "
@@ -2166,7 +2410,7 @@ msgstr ""
 "自己根据每个体逐帧所在位置来绘制，因此上述限制都不适用：任何视点、任何尺寸、任何时刻、任何时间段，以及 ``-t glb`` -- "
 "把运行写成带动画的 glTF，几何体只写一次，每个体按其位姿移动，没有署名行也没有图例::"
 
-#: ../../source/cli.rst:956
+#: ../../source/cli.rst:1091
 msgid ""
 "``-t glb --at before`` and ``--at after`` are **the scene with every body"
 " where that state puts it**, a node for each named as the state names it,"
@@ -2176,7 +2420,7 @@ msgid ""
 "goes with ``--from`` or ``--to``, nor with a run that handed over a mesh."
 msgstr ""
 
-#: ../../source/cli.rst:961
+#: ../../source/cli.rst:1096
 msgid ""
 "A run whose plugin writes a mesh (``feed: mesh`` -- what deforms: a soft "
 "body, a free surface; see :ref:`sim-feeds`) is drawn the same way from "
@@ -2197,7 +2441,7 @@ msgstr ""
 " mesh`` 的包提供类型会直接拿到这些帧 -- 就像 ``pc cae render`` 把分析的步或摆动的振型做成帧交给这类类型一样（参见 "
 ":ref:`接收帧的类型 <output-frames>` ）。"
 
-#: ../../source/cli.rst:970
+#: ../../source/cli.rst:1105
 #, fuzzy
 msgid ""
 "The frames are kept in the cache under the run's key, so another look at "
@@ -2274,11 +2518,11 @@ msgstr ""
 "或当前目录下：守护进程发送字节，不发送任何它自己的路径。渲染不做任何判定：验证不成立是总览页上写明的内容，不算命令失败。无法运行或无法绘制的仿真会说明一次，并在其他内容写出之后使命令以"
 " 1 退出。运行图片如何配置见 :ref:`运行结果如何绘制 <record-render-config>` 。"
 
-#: ../../source/cli.rst:1004
+#: ../../source/cli.rst:1139
 msgid "``pc qual add``"
 msgstr "``pc qual add``"
 
-#: ../../source/cli.rst:1005
+#: ../../source/cli.rst:1140
 #, fuzzy
 msgid ""
 "Declare a qualification test of an object, writing "
@@ -2304,11 +2548,11 @@ msgstr ""
 "中读取同样文本的方式来读取（YAML 在那里会拒绝或误读的取值，如 ``>5`` ，就按文本本身处理）。对象已在该名称下声明的测试会被拒绝，除非加"
 " ``--replace`` 。"
 
-#: ../../source/cli.rst:1016
+#: ../../source/cli.rst:1151
 msgid "``pc sim info``"
 msgstr "``pc sim info``"
 
-#: ../../source/cli.rst:1017
+#: ../../source/cli.rst:1152
 #, fuzzy
 msgid ""
 "Show everything about a simulation engine -- the plugin a ``multibody:`` "
@@ -2329,11 +2573,11 @@ msgstr ""
 "指名的对象仿真（或其第一个仿真）中读取引擎，并额外列出该对象声明的每个仿真：它的描述、特性、场景、偏移、引擎、验证和 ``params:`` "
 "。``--json`` 以 JSON 对象打印答案::"
 
-#: ../../source/cli.rst:1028
+#: ../../source/cli.rst:1163
 msgid "``pc sim params``"
 msgstr "``pc sim params``"
 
-#: ../../source/cli.rst:1029
+#: ../../source/cli.rst:1164
 msgid ""
 "List the parameters a simulation engine declares -- what a simulation's "
 "``params:`` sets -- as ``pc cae params`` lists an analysis "
@@ -2345,11 +2589,11 @@ msgstr ""
 "列出分析实现的参数，针对的是 ``pc sim info`` 会描述的那个引擎，选项也相同。包声明它们的方式与分析实现相同（参见 :ref"
 ":`cae-section` ）::"
 
-#: ../../source/cli.rst:1035
+#: ../../source/cli.rst:1170
 msgid "``pc comment add``"
 msgstr "``pc comment add``"
 
-#: ../../source/cli.rst:1036
+#: ../../source/cli.rst:1171
 msgid ""
 "Write a comment on an object -- or, with no object named, on the package "
 "-- into its ``partcad.yaml`` (see :ref:`comments`). ``pc comment add "
@@ -2383,11 +2627,11 @@ msgstr ""
 "Jinja2 模板渲染的文本（``{{``、``{%``、``{#`` ）会被拒绝，被 YAML "
 "锚点与另一个对象共享的声明同样如此：这些请手动编写。"
 
-#: ../../source/cli.rst:1049
+#: ../../source/cli.rst:1184
 msgid "``pc comment list``"
 msgstr "``pc comment list``"
 
-#: ../../source/cli.rst:1050
+#: ../../source/cli.rst:1185
 msgid ""
 "The threads of comments on an object -- or, with no object named, on the "
 "package -- each with the index ``pc comment add --reply`` answers it by, "
@@ -2397,11 +2641,11 @@ msgstr ""
 "对象 -- 或在没有指名对象时，包 -- 上的评论串，每个都带有用于 ``pc comment add --reply`` "
 "回复它的序号、它所针对的内容，以及其中的每条评论，最早的在前。``--json`` 按守护进程回答的原样打印它们。"
 
-#: ../../source/cli.rst:1056
+#: ../../source/cli.rst:1191
 msgid "``pc info``"
 msgstr "``pc info``"
 
-#: ../../source/cli.rst:1057
+#: ../../source/cli.rst:1192
 msgid ""
 "Show detailed information about a part, assembly, scene, or software, "
 "including its parameters -- or about a colour, a material or a finish. "
@@ -2413,13 +2657,13 @@ msgstr ""
 "可以报告从这里往下所有同名的对象，或者把包写成 ``<package>...`` 而完全不给出对象，以报告整个子树中的每一个包（参见 :ref"
 ":`recursive-names` ）。"
 
-#: ../../source/cli.rst:1062
+#: ../../source/cli.rst:1197
 msgid ""
 "A **colour, material or finish** (see :ref:`cmf`) is named the way an "
 "object is::"
 msgstr "**颜色、材料或表面处理** （参见 :ref:`cmf` ）的指名方式与对象相同："
 
-#: ../../source/cli.rst:1069
+#: ../../source/cli.rst:1204
 msgid ""
 "It prints the declaration's configuration -- an instance of a parametric "
 "one with the values it was named with, and its fields rendered with them "
@@ -2444,7 +2688,7 @@ msgstr ""
 "-- 它的名称、按所写形式给出它所指名的 ``Alias of`` ，以及链条末端那个声明的 ``Resolves to`` -- "
 "并带有该声明的各项事实，也就是它所具有的那些；解析不到任何东西的别名会说明原因。"
 
-#: ../../source/cli.rst:1078
+#: ../../source/cli.rst:1213
 msgid ""
 "A name is looked for among the package's **objects first**, as every "
 "command looks for one, so a name an object has is that object, as it "
@@ -2466,7 +2710,7 @@ msgstr ""
 "``--finish`` 说明该名称是哪一种类型。它们会跳过查找，并且是用来触及与某个对象同名的声明的方式：当包中同时有一个名为 ``bolt``"
 " 的零件时，``pc info -m bolt`` 就是那个材料。什么都不是的名称，会以报告缺失对象时所用的措辞报告为缺失。"
 
-#: ../../source/cli.rst:1087
+#: ../../source/cli.rst:1222
 msgid ""
 "Where the object says what it is made of, the material it names is "
 "resolved and reported as ``Material`` — the formal and full names, the "
@@ -2480,7 +2724,7 @@ msgstr ""
 "为单位的密度、摩擦系数，以及材料目录所声明的标签——而不是旁边的配置本就已经显示出来的那个裸引用。无法解析的引用会按原样报告，并附上错误信息，这也解释了为什么由它得不到质量和摩擦数据。参见"
 " :ref:`materials` 。"
 
-#: ../../source/cli.rst:1093
+#: ../../source/cli.rst:1228
 msgid ""
 "A part or an assembly with a solid in it also gets ``MassProperties``: "
 "its ``volume``, ``density``, ``mass``, ``centerOfMass`` and ``inertia``, "
@@ -2506,7 +2750,7 @@ msgstr ""
 "（URDF，以及各插件所写的仿真格式），交给它的正是这些值，因此 ``pc info`` 所说的零件重量就是仿真中它的重量。参见 "
 ":ref:`properties` 。"
 
-#: ../../source/cli.rst:1104
+#: ../../source/cli.rst:1239
 msgid ""
 "For anything with geometry it also reports what PartCAD **measured** when"
 " it built it: ``BoundingBox`` as ``min``, ``max`` and ``size`` in "
@@ -2523,7 +2767,7 @@ msgstr ""
 "``Solids`` "
 "说明这是多少个实体的体积。这两者都无法从声明中读出：零件可能是一个脚本、一个文件，或者另外两个零件的布尔运算结果，而要知道它有多大，唯一的办法就是把它构建出来。草图、壳体或线框有包围盒而没有体积；体积为负意味着面的朝向是向内的，这一点会按实际情况如实报告。"
 
-#: ../../source/cli.rst:1111
+#: ../../source/cli.rst:1246
 msgid ""
 "For an object read from a **file**, it also reports what the file itself "
 "states -- a STEP part or assembly (and a ``kicad`` part, which produces "
@@ -2541,7 +2785,7 @@ msgstr ""
 " :ref:`sheet-metal` "
 "。两种格式报告这些键值对的方式是一致的：键一律小写，值按文件中声明的原样给出，因此读取它们的一方无需知道是哪种格式作出的回答。"
 
-#: ../../source/cli.rst:1118
+#: ../../source/cli.rst:1253
 msgid ""
 "Reporting every layer rather than only the ones a sketch reads is "
 "deliberate: a layer filter that matched nothing and a layer that is not "
@@ -2549,7 +2793,7 @@ msgid ""
 "tells them apart."
 msgstr "报告全部图层而不是只报告草图实际读取的图层，是有意为之：一个什么都没匹配上的图层过滤器，和一个根本不在文件中的图层，产生的都是一个空空如也的草图，而这份报告正是用来区分这两种情况的。"
 
-#: ../../source/cli.rst:1122
+#: ../../source/cli.rst:1257
 msgid ""
 "An **IFC** part reports what the file says of itself (``IFC``: its "
 "schema, the application that wrote it, the project and its length unit) "
@@ -2564,7 +2808,7 @@ msgstr ""
 "以及它的属性集和数量）；IFC 装配体报告文件及其内容（ ``IfcElements`` ：每个类有多少个，以及有多少个端口连接）。参见 "
 ":ref:`IFC 文件 <ifc-files>` 。"
 
-#: ../../source/cli.rst:1128
+#: ../../source/cli.rst:1263
 msgid ""
 "Every object reports the ports it declares under ``Ports``, each with its"
 " ``location``. A part whose file defines ports of its own -- an IFC "
@@ -2586,11 +2830,11 @@ msgstr ""
 "``pc add part`` 添加的零件 -- 它不声明任何端口 -- 就能说明它可以在哪里连接，以及应把什么复制到它的 ``ports:`` "
 "中；``pc import part`` 则全部声明它们。"
 
-#: ../../source/cli.rst:1137
+#: ../../source/cli.rst:1272
 msgid "``pc params``"
 msgstr "``pc params``"
 
-#: ../../source/cli.rst:1138
+#: ../../source/cli.rst:1273
 msgid ""
 "List the parameters an object declares -- what ``-p <name>=<value>`` and "
 "``<object>;<name>=<value>`` set -- one line each: its name, type, "
@@ -2606,11 +2850,11 @@ msgstr ""
 "``-i``/``-a``/``-s``/``-S`` 指定；``--json`` 以 JSON 对象打印该列表。关于对象的其他一切由 ``pc "
 "info`` 说明::"
 
-#: ../../source/cli.rst:1149
+#: ../../source/cli.rst:1284
 msgid "``pc compare <reference> <current>``"
 msgstr "``pc compare <reference> <current>``"
 
-#: ../../source/cli.rst:1150
+#: ../../source/cli.rst:1285
 msgid ""
 "Read one part or assembly against another: the second, the *current* "
 "object, against the first, the *reference* it is held to -- a redesign "
@@ -2625,19 +2869,19 @@ msgstr ""
 "文件、打印出的零件的扫描对照它的模型。每个名称都按任何对象的名称那样解析（``-P`` "
 "选择不带包名的名称所在的包），带参数的对象则连同取值一起指名，``'bolt;length=10'`` ："
 
-#: ../../source/cli.rst:1161
+#: ../../source/cli.rst:1296
 msgid ""
 "It reports, for each of the two and then the difference (the current "
 "one's less the reference's, and as a percentage of the reference's):"
 msgstr "它先报告两者各自的情况，然后是差值（当前对象减去参照对象，以及占参照对象的百分比）："
 
-#: ../../source/cli.rst:1164
+#: ../../source/cli.rst:1299
 msgid ""
 "the **volume**, in mm³ -- a part's measured solid, an assembly's parts "
 "added up, as ``pc info`` reports it;"
 msgstr "**体积** ，单位 mm³ -- 零件是测得的实体体积，装配体是各零件相加，与 ``pc info`` 报告的一致；"
 
-#: ../../source/cli.rst:1165
+#: ../../source/cli.rst:1300
 msgid ""
 "with ``--displacement``, the **displacement**, in mm³ -- what the object "
 "would push aside if it were submerged: its volume and every void sealed "
@@ -2656,7 +2900,7 @@ msgstr ""
 "只有其中几个合起来才封闭的空间，不属于其中任何一个。材料相同而空腔不同的两个对象，体积相同而排水量不同，而说明一个能否放进另一个原来位置的是排水量。它是在沙箱中测量的，所以只在被要求时才测；JSON"
 " 会说明每个对象有多少个封闭空腔（``cavities`` ）；"
 
-#: ../../source/cli.rst:1172
+#: ../../source/cli.rst:1307
 msgid ""
 "the **mass**, in kg -- stated, or worked out from the volume and the "
 "material's density (see :ref:`properties`). A mass that cannot be known "
@@ -2668,7 +2912,7 @@ msgstr ""
 "**质量** ，单位 kg -- 已声明的，或由体积和材料密度算出的（参见 :ref:`properties` "
 "）。无法得知的质量会被说明为无法得知并给出原因，而不是随便给一个；某些零件重量未知的装配体在这里没有质量，因为其余部分的总和与另一个对象相比会得出一个并不存在的差值；"
 
-#: ../../source/cli.rst:1176
+#: ../../source/cli.rst:1311
 msgid ""
 "the **tolerance** each is to be made to (its ``tolerance:``, or what its "
 "STEP file states), and the two added up: the **allowance**, how far apart"
@@ -2680,7 +2924,7 @@ msgstr ""
 "：各自在自己公差内制成的两个表面最多可以相距多远。没人声明的公差按零计；对每个特征公差各不相同的 STEP "
 "文件不声明任何单一数字，这时就没有容差。"
 
-#: ../../source/cli.rst:1181
+#: ../../source/cli.rst:1316
 msgid ""
 "``--surface-distance <mm>`` also measures how far the current object's "
 "**surface** is from the reference's. Points are chosen on the reference "
@@ -2709,7 +2953,7 @@ msgstr ""
 "则改为测量到它最近的点，并单独计数。报告会给出在哪里测了多少个点、带符号的最小值和最大值、均值和均方根、距离的中位数、第 95 和第 99 "
 "百分位数、有多少点相距超过容差，以及距离最远的 ``--worst`` 个点在哪里（默认十个）。"
 
-#: ../../source/cli.rst:1194
+#: ../../source/cli.rst:1329
 msgid ""
 "Choosing the points is linear in the number of candidates (a spatial hash"
 " answers \"is anything closer than the spacing\" for each), and every "
@@ -2724,7 +2968,7 @@ msgstr ""
 " 200,000 "
 "个点的间距会被拒绝，并且提示信息会说明哪个间距可行。两个对象就在它们所在的位置进行比较：没有任何东西会把一个移到另一个上，所以两个原点不同的同样形状，相距的距离就是它们原点之间的距离。"
 
-#: ../../source/cli.rst:1201
+#: ../../source/cli.rst:1336
 msgid ""
 "It exits non-zero when something it was held to does not hold: the "
 "surface, whenever it was measured, against the allowance -- every point "
@@ -2746,12 +2990,61 @@ msgstr ""
 " req add match <current> <reference> --mass 5 --volume 10`` 会写入一条（参见 :ref"
 ":`pc-req` 和 :ref:`requirements` ）。"
 
-#: ../../source/cli.rst:1212
+#: ../../source/cli.rst:1347
 #, fuzzy
-msgid "``pc bvb``"
+msgid "``pc manuf``"
+msgstr "``pc info``"
+
+#: ../../source/cli.rst:1348
+msgid ""
+"What you make things with, and what you make rather than buy: ``pc manuf "
+"shops``, ``pc manuf tools`` and ``pc manuf bvb``. All three are about "
+"your own machine, in its internal state directory, and change no package."
+msgstr ""
+
+#: ../../source/cli.rst:1353
+#, fuzzy
+msgid "``pc manuf shops``"
+msgstr "``pc ops``"
+
+#: ../../source/cli.rst:1354
+msgid ""
+"List, make, change and remove your shops: where your tools and your Build"
+" vs Buy choices are kept (see :ref:`tools-shop`). A shop is referred to "
+"by its *alias*; its *name* is what it is called, for people."
+msgstr ""
+
+#: ../../source/cli.rst:1365
+msgid ""
+"``default`` (\"My garage\", until you call it something else) is always "
+"there: it is neither removed nor given another alias. Which shop is in "
+"use is the ``shop`` option of the user configuration, or ``PC_SHOP``."
+msgstr ""
+
+#: ../../source/cli.rst:1370
+#, fuzzy
+msgid "``pc manuf tools``"
+msgstr "``pc info``"
+
+#: ../../source/cli.rst:1371
+msgid ""
+"Find tools, and list, add, change and remove the ones in a shop: ``--shop"
+" <alias>``, or the one in use (see :ref:`tools-list`)."
+msgstr ""
+
+#: ../../source/cli.rst:1383
+msgid ""
+"A tool is a part or an assembly with a ``tool:`` section. ``add`` asks "
+"the daemon what it says, keeps its full path and its type, and refuses "
+"one that is no tool. ``update`` reads the type again."
+msgstr ""
+
+#: ../../source/cli.rst:1388
+#, fuzzy
+msgid "``pc manuf bvb``"
 msgstr "``pc bom``"
 
-#: ../../source/cli.rst:1213
+#: ../../source/cli.rst:1389
 msgid ""
 "Show what of a part or an assembly is built and what is bought, and "
 "choose. Every line is an object it is made of -- a part, a stock or a "
@@ -2759,7 +3052,7 @@ msgid ""
 "and, where only one of the two is possible, why."
 msgstr ""
 
-#: ../../source/cli.rst:1224
+#: ../../source/cli.rst:1400
 msgid ""
 "These are the choices of the IDE's **Build vs Buy** tab (see :ref:`dt-"
 "manufacturing-bvb`): kept on this machine, for this object and no other, "
@@ -2770,7 +3063,7 @@ msgid ""
 "one has it."
 msgstr ""
 
-#: ../../source/cli.rst:1229
+#: ../../source/cli.rst:1405
 msgid ""
 "A choice that would not be followed is refused and nothing is saved: the "
 "other one of a line that can only be one of the two, either of one that "
@@ -2782,28 +3075,30 @@ msgid ""
 "contents after it, since ``pc bom`` lists those in its place."
 msgstr ""
 
-#: ../../source/cli.rst:1235
+#: ../../source/cli.rst:1411
 msgid ""
 "An assembly that is sold itself is a line of its own table. Until "
 "``--build`` is given for it, ``pc supply`` buys it whole, whatever is "
 "chosen for what it is made of, and the table says so; ``pc bom`` and ``pc"
 " instructions`` are always about what it is made of. Use ``-P`` to name "
 "the package, ``-p <name>=<value>`` to set parameters, and "
-"``-j``/``--json`` for JSON on standard output."
+"``-j``/``--json`` for JSON on standard output. ``--shop <alias>`` makes "
+"the choices in another shop than the one in use. ``pc bvb`` is this "
+"command under the name it had first, and still works."
 msgstr ""
 
-#: ../../source/cli.rst:1240
+#: ../../source/cli.rst:1417
 msgid "``pc bom``"
 msgstr "``pc bom``"
 
-#: ../../source/cli.rst:1241
+#: ../../source/cli.rst:1418
 msgid ""
 "Print the bill of materials of a part, an assembly or a scene: what has "
 "to be procured to have it, with how many of each are needed and, where "
 "the object says so, the vendor and the SKU to order it by."
 msgstr "打印零件、装配体或场景的物料清单：要拥有它必须采购些什么、每样各需要多少，以及在对象有所说明时，按什么供应商和 SKU 下单。"
 
-#: ../../source/cli.rst:1244
+#: ../../source/cli.rst:1421
 msgid ""
 "A part is what one of it is procured as: the part itself when it declares"
 " a ``vendor`` and an ``sku``, or says neither how it is bought nor how it"
@@ -2817,7 +3112,7 @@ msgstr ""
 "说明时，采购的是它所用的原材料——并且会顺着这些说明一路往下，直到找到真正被购买的东西为止，列出时标以 ``kind: stock`` "
 "；而当它由任何未被指名的东西制成（打印、成型）时，则什么也不采购。"
 
-#: ../../source/cli.rst:1248
+#: ../../source/cli.rst:1425
 msgid ""
 "A sub-assembly that declares a ``vendor`` and an ``sku`` is one line "
 "item, ordered whole, and its own contents are left out. Any other sub-"
@@ -2826,12 +3121,12 @@ msgstr ""
 "声明了 ``vendor`` 和 ``sku`` "
 "的子装配体算作一个条目，按整件订购，它自己的内容不再列出。其他任何子装配体都会按同样这些规则展开成它自己的物料清单。"
 
-#: ../../source/cli.rst:1252
+#: ../../source/cli.rst:1429
 #, fuzzy
 msgid ""
-"What is built and what is bought is also what was chosen with ``pc bvb``,"
-" or in the IDE's **Build vs Buy** tab, for this object, kept on this "
-"machine under ``~/.partcad/garage/default/bvb/`` and sent with the "
+"What is built and what is bought is also what was chosen with ``pc manuf "
+"bvb``, or in the IDE's **Build vs Buy** tab, for this object, kept on "
+"this machine under ``~/.partcad/shops/<shop>/bvb/`` and sent with the "
 "request, as ``pc instructions`` sends it: a part chosen to be built is "
 "listed as its stock although it declares an ``sku``, and a sub-assembly "
 "chosen to be built as what it is made of although it is sold assembled. "
@@ -2843,7 +3138,7 @@ msgstr ""
 "的做法相同：被选为自制的零件即使声明了 ``sku`` "
 "也按其坯料列出，被选为自制的子装配体即使以成品形式出售，也按其构成列出。没有做任何选择的地方，适用上述规则，也就是“能买的全部购买”。"
 
-#: ../../source/cli.rst:1258
+#: ../../source/cli.rst:1435
 #, fuzzy
 msgid ""
 "This is the rule ``pc supply`` fills its cart by, so the two agree on "
@@ -2863,7 +3158,7 @@ msgstr ""
 "在标准输出上生成 JSON 而不是表格。 ``-s`` / ``--stop-at-purchasable`` "
 "仍然被接受，但不再产生任何影响：现在只要子装配体声明了供应商和 SKU，就一定按整件订购。"
 
-#: ../../source/cli.rst:1267
+#: ../../source/cli.rst:1444
 msgid ""
 "The :ref:`software` the parts and the assembly ship with is listed under "
 "a heading of its own, counted apart from the hardware. Each software line"
@@ -2874,11 +3169,11 @@ msgstr ""
 "零件和装配体所附带的 :ref:`software` "
 "会列在它自己的标题之下，与硬件分开计数。每一行软件都会写明它来自哪个包，以及那个包的修订版本，因为固件镜像不像支架——它所属的包一旦再次发布，它就是另一个文件了。"
 
-#: ../../source/cli.rst:1274
+#: ../../source/cli.rst:1451
 msgid "``pc cae``"
 msgstr "``pc cae``"
 
-#: ../../source/cli.rst:1275
+#: ../../source/cli.rst:1452
 #, fuzzy
 msgid ""
 "Run the scenarios of an engineering analysis of a part -- or, for a flow,"
@@ -2886,32 +3181,32 @@ msgid ""
 "own question:"
 msgstr "运行某个零件的某项工程分析的各个场景，并报告每一个场景的发现。各子命令，每一个都是它自己的问题："
 
-#: ../../source/cli.rst:1278
+#: ../../source/cli.rst:1455
 msgid ""
 "``fea`` — finite element analysis: does the part hold up under what it "
 "carries;"
 msgstr "``fea`` — 有限元分析：零件在它所承载的东西下能否撑得住；"
 
-#: ../../source/cli.rst:1279
+#: ../../source/cli.rst:1456
 msgid ""
 "``dynamic`` — dynamic (modal) finite element analysis: at which "
 "frequencies does it ring, held as it is;"
 msgstr "``dynamic`` — 动力学（模态）有限元分析：按它当前的固定方式，它在哪些频率上共振；"
 
-#: ../../source/cli.rst:1280
+#: ../../source/cli.rst:1457
 msgid ""
 "``thermal`` — heat transfer: how hot does it get, heated and cooled as it"
 " is;"
 msgstr "``thermal`` — 传热：按它当前的加热和冷却方式，它会热到什么程度；"
 
-#: ../../source/cli.rst:1281
+#: ../../source/cli.rst:1458
 #, fuzzy
 msgid ""
 "``cfd`` — computational fluid dynamics: how does a fluid flow through it,"
 " or around it;"
 msgstr "``cfd`` — 计算流体动力学：流体如何从它内部流过；"
 
-#: ../../source/cli.rst:1282
+#: ../../source/cli.rst:1459
 msgid ""
 "``multibody`` — what does it do once it is placed in a world and the "
 "world is switched on: does it stand, does it stay stacked, where does it "
@@ -2919,7 +3214,7 @@ msgid ""
 "model, and is asked of a part, an assembly or a scene);"
 msgstr ""
 
-#: ../../source/cli.rst:1285
+#: ../../source/cli.rst:1462
 #, fuzzy
 msgid ""
 "``warpage`` — how far does a print come out from its design (see "
@@ -2928,11 +3223,11 @@ msgstr ""
 "``warpage`` — 打印出来的东西与设计相差多远（参见 :ref:`下文 <cae-warpage>` "
 "：它不声明场景，下面的大部分内容讲的是另外四种）。"
 
-#: ../../source/cli.rst:1288
+#: ../../source/cli.rst:1465
 msgid "Most of what follows is about the first four."
 msgstr ""
 
-#: ../../source/cli.rst:1290
+#: ../../source/cli.rst:1467
 #, fuzzy
 msgid ""
 "Each takes one object, and runs every scenario of the analysis it "
@@ -2942,7 +3237,7 @@ msgstr ""
 "每个子命令都接受一个零件，并依次运行该零件所声明的那项分析的每一个场景 -- 或者用 ``-f <scenario>`` "
 "只运行那个名称的场景，就像 ``pc qual test --simulation -f`` 运行某一个仿真那样："
 
-#: ../../source/cli.rst:1304
+#: ../../source/cli.rst:1481
 #, fuzzy
 msgid ""
 "The part declares its boundary conditions in a section named after the "
@@ -2964,7 +3259,7 @@ msgstr ""
 "``load:``、``temperature:``、``heat:``、``convection:`` — "
 "是一个从接口类型到适用于其所有实例的单一取值的映射，或者一个指名实例的嵌套映射："
 
-#: ../../source/cli.rst:1347
+#: ../../source/cli.rst:1524
 #, python-brace-format
 msgid ""
 "A condition is applied to the ports of the instances it names. A part "
@@ -2980,7 +3275,7 @@ msgstr ""
 "会给出警告，而不是一声不响地把它施加在另一个的位置上。为实例命名（ ``implements: {left: one, right: two}``"
 " ）可以区分它们的端口（ ``one-p`` 、``two-p`` ）。"
 
-#: ../../source/cli.rst:1353
+#: ../../source/cli.rst:1530
 #, python-brace-format
 msgid ""
 "Beside its conditions, every scenario takes ``desc:``; ``feature:``, the "
@@ -3009,77 +3304,77 @@ msgstr ""
 "``fea: {fix: [...], load: {...}}`` -- 仍然会被读取，视为一个名为 ``default`` "
 "的场景，其模型沿用它一直以来的名字，同时 PartCAD 会警告一次说它已被废弃。"
 
-#: ../../source/cli.rst:1367
+#: ../../source/cli.rst:1544
 msgid "section"
 msgstr "小节"
 
-#: ../../source/cli.rst:1368
+#: ../../source/cli.rst:1545
 msgid "keys"
 msgstr "键"
 
-#: ../../source/cli.rst:1369
+#: ../../source/cli.rst:1546
 msgid "meaning"
 msgstr "含义"
 
-#: ../../source/cli.rst:1370
+#: ../../source/cli.rst:1547
 msgid "``fea:``"
 msgstr "``fea:``"
 
-#: ../../source/cli.rst:1371
+#: ../../source/cli.rst:1548
 msgid "``fix:``, ``load:``"
 msgstr "``fix:``、``load:``"
 
-#: ../../source/cli.rst:1372
+#: ../../source/cli.rst:1549
 msgid "held still; pulled on"
 msgstr "被固定住；被施力拉拽"
 
-#: ../../source/cli.rst:1373
+#: ../../source/cli.rst:1550
 msgid "``dynamic:``"
 msgstr "``dynamic:``"
 
-#: ../../source/cli.rst:1374
+#: ../../source/cli.rst:1551
 msgid "``fix:``"
 msgstr "``fix:``"
 
-#: ../../source/cli.rst:1375
+#: ../../source/cli.rst:1552
 msgid "held still; the natural frequencies of the rest are found"
 msgstr "被固定住；其余部分的固有频率会被求出"
 
-#: ../../source/cli.rst:1376
+#: ../../source/cli.rst:1553
 msgid "``thermal:``"
 msgstr "``thermal:``"
 
-#: ../../source/cli.rst:1377
+#: ../../source/cli.rst:1554
 msgid "``temperature:``, ``heat:``, ``convection:``"
 msgstr "``temperature:``、``heat:``、``convection:``"
 
-#: ../../source/cli.rst:1378
+#: ../../source/cli.rst:1555
 msgid ""
 "held at a temperature; a power put in; cooled by a film coefficient "
 "against the ambient. Every other surface is insulated"
 msgstr "被维持在某个温度；输入某个功率；以表面换热系数对环境散热。其他所有表面都是绝热的"
 
-#: ../../source/cli.rst:1380
+#: ../../source/cli.rst:1557
 msgid "``cfd:``"
 msgstr "``cfd:``"
 
-#: ../../source/cli.rst:1381
+#: ../../source/cli.rst:1558
 msgid "``load:``, ``outlet:``, ``fix:``"
 msgstr "``load:``、``outlet:``、``fix:``"
 
-#: ../../source/cli.rst:1382
+#: ../../source/cli.rst:1559
 msgid ""
 "where the flow is driven in; where it leaves, at the reference pressure; "
 "walls. The part is the fluid volume, and every surface that is neither an"
 " inlet nor an outlet is a wall"
 msgstr "流动从哪里被驱入；它从哪里离开，离开处取参考压力；壁面。零件就是流体体积，而既不是入口也不是出口的每一个表面都是壁面"
 
-#: ../../source/cli.rst:1385
+#: ../../source/cli.rst:1562
 #, fuzzy
 msgid "``domain:``"
 msgstr "``fix:``"
 
-#: ../../source/cli.rst:1386
+#: ../../source/cli.rst:1563
 msgid ""
 "where the fluid is: ``self``, the part itself, which is what a scenario "
 "means that does not say; ``inside``, the cavity the solids enclose; or "
@@ -3087,12 +3382,12 @@ msgid ""
 "keys above. An assembly states ``inside`` or ``around``"
 msgstr ""
 
-#: ../../source/cli.rst:1390
+#: ../../source/cli.rst:1567
 #, fuzzy
 msgid "``scene:``, ``medium:``"
 msgstr "``fix:``、``load:``"
 
-#: ../../source/cli.rst:1391
+#: ../../source/cli.rst:1568
 msgid ""
 "with ``domain: around``, the world the object is in: a :ref:`scene "
 "<scenes>`, with its gravity, its medium, its surface and its ground; and "
@@ -3102,11 +3397,11 @@ msgid ""
 " :ref:`cfd-around`)"
 msgstr ""
 
-#: ../../source/cli.rst:1396
+#: ../../source/cli.rst:1573
 msgid "``stream:``, ``ground:``, ``reference:``, ``offset:``, ``disk:``"
 msgstr ""
 
-#: ../../source/cli.rst:1397
+#: ../../source/cli.rst:1574
 msgid ""
 "with ``domain: around``, how fast the fluid goes and which way; the floor"
 " under the object; what the coefficients are made with; where the object "
@@ -3114,7 +3409,7 @@ msgid ""
 ":ref:`cfd-around`"
 msgstr ""
 
-#: ../../source/cli.rst:1401
+#: ../../source/cli.rst:1578
 msgid ""
 "**A sweep.** ``speed``, ``yaw`` and ``pitch`` under ``stream:`` may each "
 "be a list. The scenario is then run at each combination of them, a "
@@ -3126,7 +3421,7 @@ msgid ""
 "write a file for each, or, with ``--point yaw=45``, for that one alone."
 msgstr ""
 
-#: ../../source/cli.rst:1407
+#: ../../source/cli.rst:1584
 msgid ""
 "**What each is asked of.** ``fea``, ``dynamic``, ``thermal`` and "
 "``warpage`` are a part's: a load on the whole of an assembly says nothing"
@@ -3138,7 +3433,7 @@ msgid ""
 "not for is refused, by PartCAD and by ``pc lint`` alike."
 msgstr ""
 
-#: ../../source/cli.rst:1416
+#: ../../source/cli.rst:1593
 msgid ""
 "``pc cae multibody`` **places the object in a world, switches the world "
 "on, and says what became of it.** Its scenarios are the object's "
@@ -3148,7 +3443,7 @@ msgid ""
 "knows of the object (see :doc:`/digital_thread/lifecycle/simulation`)::"
 msgstr ""
 
-#: ../../source/cli.rst:1428
+#: ../../source/cli.rst:1605
 msgid ""
 "It prints, for each criterion, whether it held, and what PartCAD measured"
 " for the ones that did not; it exits non-zero when one does not hold or a"
@@ -3158,13 +3453,13 @@ msgid ""
 "qual test -f multibody`` holds the object to the same scenarios."
 msgstr ""
 
-#: ../../source/cli.rst:1433
+#: ../../source/cli.rst:1610
 msgid ""
 "Which frequencies a part rings at is another analysis: ``pc cae "
 "dynamic``, Dynamic FEA."
 msgstr ""
 
-#: ../../source/cli.rst:1435
+#: ../../source/cli.rst:1612
 msgid ""
 "What a run left is handed out by the same commands as any analysis's, "
 "``pc cae export --multibody`` and ``pc cae render --multibody``, asked "
@@ -3179,7 +3474,7 @@ msgid ""
 "multibody`` the engine's parameters."
 msgstr ""
 
-#: ../../source/cli.rst:1445
+#: ../../source/cli.rst:1622
 msgid ""
 "``pc cae warpage`` **is asked of a part printed on a filament printer**, "
 "one whose ``manufacturing:`` has an ``fff:`` section, and it needs "
@@ -3197,7 +3492,7 @@ msgstr ""
 "，也不做重新划分网格。它打印超差的面和边（超得最远的排在前面），以及其余各项接近超差的程度；当有超差项或无法判定的项时以非零状态退出；``--json``"
 " 打印全部::"
 
-#: ../../source/cli.rst:1455
+#: ../../source/cli.rst:1632
 msgid ""
 "A figure nothing states is an error that names it and where it goes. A "
 "``warpage:`` section is what makes ``pc qual test`` check it, and may "
@@ -3210,14 +3505,14 @@ msgstr ""
 "``-I`` 都不说明零件按什么参数打印。参见 :doc:`/digital_thread/lifecycle/analysis_warpage`"
 " 。"
 
-#: ../../source/cli.rst:1460
+#: ../../source/cli.rst:1637
 msgid ""
 "An analysis refuses a key it does not read: ``outlet:`` on a stress "
 "analysis, or ``fix:`` on a heat one, would read as a boundary condition "
 "and not be one."
 msgstr "分析会拒绝它不读取的键：应力分析上的 ``outlet:`` ，或者传热分析上的 ``fix:`` ，看起来像边界条件而其实不是。"
 
-#: ../../source/cli.rst:1463
+#: ../../source/cli.rst:1640
 msgid ""
 "A ``load`` value is a **force**. It may be written as a number and a unit"
 " — ``n``, ``nm``, ``mn``, ``kn`` or ``newton`` for force, ``mg``, ``g``, "
@@ -3232,7 +3527,7 @@ msgstr ""
 "``pound`` — 匹配时不区分大小写，单位前可以有空格也可以没有，可以带复数 ``s`` 也可以不带。只写一个数字表示 "
 "**以千克为单位的质量**，这也正是“这块搁板承载 5”的含义。质量按 9.8 N/kg 换算成力，因此存储下来并交给求解器的始终是牛顿。"
 
-#: ../../source/cli.rst:1469
+#: ../../source/cli.rst:1646
 msgid ""
 "A force so written is a magnitude, and the implementation applies it the "
 "way it always has — CalculiX straight down, along -Z, which is where a "
@@ -3251,7 +3546,7 @@ msgstr ""
 "，即分析该零件时所处的自由落体加速度，单位 m/s²，在零件自身坐标系中 — "
 "用于仿真发现它上下颠倒、或者正在加速的零件，此时它的重量是它的质量乘以 ``g - a``。不写它时，实现方按它自身的重力来计算零件的重量::"
 
-#: ../../source/cli.rst:1486
+#: ../../source/cli.rst:1663
 msgid ""
 "A name under an interface is one of its instances, or one of their "
 "**ports**: a gear draws each tooth as a port of one instance, so a tooth "
@@ -3266,7 +3561,7 @@ msgstr ""
 "``examples/feature_simulate_fea`` 中：机器人手臂膝关节里的那个齿轮，承受着手臂仿真结束时蜗杆把它固定住所用的力 "
 "-- 也就是 ``/pc:cae-fea-from-sim`` 技能添加的那个场景，以它所来自的那个仿真命名。"
 
-#: ../../source/cli.rst:1492
+#: ../../source/cli.rst:1669
 msgid ""
 "Both have to be *read* by the implementation, and one that does not would"
 " answer as if they had not been written. So an implementation says which "
@@ -3285,7 +3580,7 @@ msgstr ""
 " 是一个 **功率**，单位为瓦（ ``mW`` 和 ``kW`` 也能看懂），它是通过端口的整个表面输入的；``convection`` 是一个"
 " **表面换热系数**，单位 W/(m²·K)。"
 
-#: ../../source/cli.rst:1500
+#: ../../source/cli.rst:1677
 msgid ""
 "**Where a condition lands** is the surface its port stands for. A port is"
 " a coordinate frame; when its interface draws it with a sketch — "
@@ -3301,7 +3596,7 @@ msgstr ""
 "，常常是一个 ``basic`` 的 ``circle:`` — 那个按端口坐标系（Z 轴指向表面外侧）放置的草图就是那个表面。PartCAD "
 "会在实现方运行之前把每个端口的草图印到零件上，并把每个端口所覆盖的那些面交给它，而这些面的面积就是力或功率被分摊到的面积：画成孔的那个圆的入口，正好就是那个孔。没有草图的端口覆盖它所在的那个面，前提是它确实落在某个面上。"
 
-#: ../../source/cli.rst:1507
+#: ../../source/cli.rst:1684
 #, python-format
 msgid ""
 "A sketch that lies on no surface — a gear tooth's cross-section at its "
@@ -3321,7 +3616,7 @@ msgstr ""
 "以内的所有部分（它是零件最大尺寸的一个比例，除实现方另有说明外为 5 %，与那些会加载端口附近网格节点的实现方所取的邻域相同）。PartCAD "
 "会在那个邻域的边界处切分平面、圆柱面、圆锥面、球面或圆环面，而对于靠得那么近的自由曲面则整个取用，因为画在自由曲面上的曲线正是网格器会失败的地方。无论哪种情况，分析都会给出警告，并指出端口以及它所加载的面积：端口的坐标系仍然值得去修正。"
 
-#: ../../source/cli.rst:1515
+#: ../../source/cli.rst:1692
 #, fuzzy
 msgid ""
 "The model each scenario produces is written to "
@@ -3348,7 +3643,7 @@ msgstr ""
 "数组，内容是该分析对这个零件有什么要说的，按它所属的场景以表格形式打印出来，或者加上 ``--json`` "
 "时打印为一个汇总所有场景发现的数组，其中每一条都带着它所属的 ``scenario``。"
 
-#: ../../source/cli.rst:1528
+#: ../../source/cli.rst:1705
 #, fuzzy
 msgid ""
 "**What the answer has to be** is the part's to say, beside the load it is"
@@ -3369,170 +3664,170 @@ msgstr ""
 "的数值上，当零件达到应有状态时为真。于是限值与零件放在一起，而求解器保持中立 -- 它测量，零件评判。表达式读取的名称是 PartCAD 的，使用"
 " PartCAD 的单位，因此无论 ``-i`` 选中哪个实现，含义都相同。它们是索引中每个实现对该分析都能算出的数值："
 
-#: ../../source/cli.rst:1538
+#: ../../source/cli.rst:1715
 msgid "Analysis"
 msgstr "分析"
 
-#: ../../source/cli.rst:1538
+#: ../../source/cli.rst:1715
 msgid "Name"
 msgstr "名称"
 
-#: ../../source/cli.rst:1538
+#: ../../source/cli.rst:1715
 msgid "Unit"
 msgstr "单位"
 
-#: ../../source/cli.rst:1538
+#: ../../source/cli.rst:1715
 msgid "What it is"
 msgstr "含义"
 
-#: ../../source/cli.rst:1540 ../../source/cli.rst:1541
-#: ../../source/cli.rst:1542
+#: ../../source/cli.rst:1717 ../../source/cli.rst:1718
+#: ../../source/cli.rst:1719
 msgid "``fea``"
 msgstr "``fea``"
 
-#: ../../source/cli.rst:1540
+#: ../../source/cli.rst:1717
 msgid "``peak_von_mises``"
 msgstr "``peak_von_mises``"
 
-#: ../../source/cli.rst:1540
+#: ../../source/cli.rst:1717
 msgid "MPa"
 msgstr "MPa"
 
-#: ../../source/cli.rst:1540
+#: ../../source/cli.rst:1717
 msgid "the highest von Mises stress anywhere in the part"
 msgstr "零件中任意位置的最高 von Mises 应力"
 
-#: ../../source/cli.rst:1541
+#: ../../source/cli.rst:1718
 msgid "``peak_displacement``"
 msgstr "``peak_displacement``"
 
-#: ../../source/cli.rst:1541
+#: ../../source/cli.rst:1718
 msgid "mm"
 msgstr "mm"
 
-#: ../../source/cli.rst:1541
+#: ../../source/cli.rst:1718
 msgid "the furthest any point of the part moves"
 msgstr "零件任意一点移动的最大距离"
 
-#: ../../source/cli.rst:1542
+#: ../../source/cli.rst:1719
 msgid "``reaction``"
 msgstr "``reaction``"
 
-#: ../../source/cli.rst:1542
+#: ../../source/cli.rst:1719
 msgid "N"
 msgstr "N"
 
-#: ../../source/cli.rst:1542
+#: ../../source/cli.rst:1719
 msgid "the magnitude of the total force the fixtures hold the part with"
 msgstr "夹具固定零件所施加合力的大小"
 
-#: ../../source/cli.rst:1543 ../../source/cli.rst:1544
+#: ../../source/cli.rst:1720 ../../source/cli.rst:1721
 msgid "``dynamic``"
 msgstr "``dynamic``"
 
-#: ../../source/cli.rst:1543
+#: ../../source/cli.rst:1720
 msgid "``first_frequency``"
 msgstr "``first_frequency``"
 
-#: ../../source/cli.rst:1543 ../../source/cli.rst:1544
+#: ../../source/cli.rst:1720 ../../source/cli.rst:1721
 msgid "Hz"
 msgstr "Hz"
 
-#: ../../source/cli.rst:1543
+#: ../../source/cli.rst:1720
 msgid "the lowest natural frequency of the part, held as it is"
 msgstr "零件在当前约束下的最低固有频率"
 
-#: ../../source/cli.rst:1544
+#: ../../source/cli.rst:1721
 msgid "``frequencies``"
 msgstr "``frequencies``"
 
-#: ../../source/cli.rst:1544
+#: ../../source/cli.rst:1721
 msgid "the natural frequencies found, lowest first, as a list"
 msgstr "求得的各阶固有频率，从低到高排列的列表"
 
-#: ../../source/cli.rst:1545 ../../source/cli.rst:1546
+#: ../../source/cli.rst:1722 ../../source/cli.rst:1723
 msgid "``thermal``"
 msgstr "``thermal``"
 
-#: ../../source/cli.rst:1545
+#: ../../source/cli.rst:1722
 msgid "``peak_temperature``"
 msgstr "``peak_temperature``"
 
-#: ../../source/cli.rst:1545 ../../source/cli.rst:1546
+#: ../../source/cli.rst:1722 ../../source/cli.rst:1723
 msgid "°C"
 msgstr "°C"
 
-#: ../../source/cli.rst:1545
+#: ../../source/cli.rst:1722
 msgid "the highest temperature anywhere in the part"
 msgstr "零件中任意位置的最高温度"
 
-#: ../../source/cli.rst:1546
+#: ../../source/cli.rst:1723
 msgid "``min_temperature``"
 msgstr "``min_temperature``"
 
-#: ../../source/cli.rst:1546
+#: ../../source/cli.rst:1723
 msgid "the lowest temperature anywhere in the part"
 msgstr "零件中任意位置的最低温度"
 
-#: ../../source/cli.rst:1547 ../../source/cli.rst:1548
-#: ../../source/cli.rst:1549 ../../source/cli.rst:1550
-#: ../../source/cli.rst:1551
+#: ../../source/cli.rst:1724 ../../source/cli.rst:1725
+#: ../../source/cli.rst:1726 ../../source/cli.rst:1727
+#: ../../source/cli.rst:1728
 msgid "``cfd``"
 msgstr "``cfd``"
 
-#: ../../source/cli.rst:1547
+#: ../../source/cli.rst:1724
 msgid "``flow_rate``"
 msgstr "``flow_rate``"
 
-#: ../../source/cli.rst:1547
+#: ../../source/cli.rst:1724
 msgid "m³/s"
 msgstr "m³/s"
 
-#: ../../source/cli.rst:1547
+#: ../../source/cli.rst:1724
 msgid "the volume of fluid leaving through the outlets each second"
 msgstr "每秒经出口流出的流体体积"
 
-#: ../../source/cli.rst:1548
+#: ../../source/cli.rst:1725
 msgid "``peak_speed``"
 msgstr "``peak_speed``"
 
-#: ../../source/cli.rst:1548 ../../source/cli.rst:1549
+#: ../../source/cli.rst:1725 ../../source/cli.rst:1726
 msgid "m/s"
 msgstr "m/s"
 
-#: ../../source/cli.rst:1548
+#: ../../source/cli.rst:1725
 msgid "the highest speed of the fluid anywhere"
 msgstr "任意位置流体的最高速度"
 
-#: ../../source/cli.rst:1549
+#: ../../source/cli.rst:1726
 msgid "``mean_speed``"
 msgstr "``mean_speed``"
 
-#: ../../source/cli.rst:1549
+#: ../../source/cli.rst:1726
 msgid "the flow rate over the outlets' area"
 msgstr "流量除以出口面积"
 
-#: ../../source/cli.rst:1550
+#: ../../source/cli.rst:1727
 msgid "``pressure_drop``"
 msgstr "``pressure_drop``"
 
-#: ../../source/cli.rst:1550
+#: ../../source/cli.rst:1727
 msgid "Pa"
 msgstr "Pa"
 
-#: ../../source/cli.rst:1550
+#: ../../source/cli.rst:1727
 msgid "the static pressure the flow is driven across, inlets to outlets"
 msgstr "驱动流动的静压差（从入口到出口）"
 
-#: ../../source/cli.rst:1551
+#: ../../source/cli.rst:1728
 msgid "``reynolds``"
 msgstr "``reynolds``"
 
-#: ../../source/cli.rst:1551
+#: ../../source/cli.rst:1728
 msgid "the Reynolds number at the outlets: laminar below about 2300"
 msgstr "出口处的雷诺数：约 2300 以下为层流"
 
-#: ../../source/cli.rst:1554
+#: ../../source/cli.rst:1731
 #, fuzzy
 msgid ""
 "A structural analysis is in N, mm and MPa -- one consistent set, since a "
@@ -3567,7 +3862,7 @@ msgstr ""
 "列出这些名称；运行会打印表达式、它是否成立，以及评判所依据的每个测量值。验证不属于向实现提出的要求，因此编辑它会重新评判上一次求解结果而无需重新求解；不是"
 " Python 表达式的验证会在任何求解开始之前被拒绝。"
 
-#: ../../source/cli.rst:1569
+#: ../../source/cli.rst:1746
 msgid ""
 "A scenario that states a validation is judged by it **and** by every "
 "finding the validation does not replace. A finding made by one of the "
@@ -3586,7 +3881,7 @@ msgstr ""
 "：它不起决定作用。其他任何发现仍使场景失败，因为它说的是数值不可信，而不是数值过高 -- 端口没有接触到任何材料、流动没有收敛 -- "
 "用限值去约束这样的数值毫无意义。没有对任何发现做标记的实现，由其全部发现来评判。"
 
-#: ../../source/cli.rst:1577
+#: ../../source/cli.rst:1754
 msgid ""
 "``pc cae`` exits non-zero when a scenario fails by that rule -- its "
 "validation does not hold, or it found something its validation does not "
@@ -3600,7 +3895,7 @@ msgstr ""
 "cae`` 以非零状态退出：每一种都会在日志中说明原因，其他场景照样运行，因此它可以用作一道关卡。不成立的验证是 ``--json`` "
 "打印的发现之一，带有 ``where: validation`` 。"
 
-#: ../../source/cli.rst:1583
+#: ../../source/cli.rst:1760
 #, fuzzy
 msgid ""
 "Who runs the analysis is ``<package>:<file type>``. It defaults to the "
@@ -3630,7 +3925,7 @@ msgstr ""
 "不提供任何求解器：实现方就是一个和其他包一样的包，在 ``cae:`` 小节中声明，方式与导出或渲染的实现在各自小节中的声明完全相同（参见 "
 ":ref:`output-files` ），并作为依赖安装。"
 
-#: ../../source/cli.rst:1596
+#: ../../source/cli.rst:1773
 #, fuzzy
 msgid ""
 "**What a run kept** is ``pc cae export``. Beside its model, a run leaves "
@@ -3654,7 +3949,7 @@ msgstr ""
 "``--fea``、``--dynamic``、``--thermal``、``--cfd``、``--warpage`` "
 "；不给则是零件声明的每一项分析，对打印翘曲而言即 ``warpage:`` 小节），并运行分析中尚未缓存的部分::"
 
-#: ../../source/cli.rst:1609
+#: ../../source/cli.rst:1786
 msgid ""
 "One file is written as ``<part>.<analysis>.<scenario>.<extension>``; "
 "several, or a directory, under ``<part>.<analysis>.<scenario>.<type>/`` "
@@ -3707,7 +4002,7 @@ msgstr ""
 "``quantities`` 和 ``units`` ，以及每一步的编号（ ``step`` ），结果给出时还有其 "
 "``time_s``、``mode`` 和 ``frequency_Hz``::"
 
-#: ../../source/cli.rst:1633
+#: ../../source/cli.rst:1810
 msgid ""
 "An export judges nothing, so a finding of the analysis does not make it "
 "exit non-zero; a scenario that could not be run does, once what the "
@@ -3726,7 +4021,7 @@ msgstr ""
 "``exportMaxSize`` （ ``PC_EXPORT_MAX_SIZE`` ，未设置时为 2 "
 "GB）限制：超过它的请求按大小被拒绝，大小在读取任何内容之前向文件系统查询，并说明大小和设置项。"
 
-#: ../../source/cli.rst:1642
+#: ../../source/cli.rst:1819
 msgid ""
 "A run's result is at most ``resultMaxSize`` (``PC_RESULT_MAX_SIZE``, 1 GB"
 " unless set -- a run of a million points over ten steps). One larger is "
@@ -3818,7 +4113,7 @@ msgstr ""
 "八倍的，仅凭大小即可知道放不下，既不打包也不缓存。无法写入任何内容的缓存目录 -- 已满或只读 -- "
 "在每条命令中说明一次及原因：所要求的内容仍会生成，并且在有空间之前每次都重新生成。"
 
-#: ../../source/cli.rst:1683
+#: ../../source/cli.rst:1860
 #, fuzzy
 msgid ""
 "**A picture of a result** is ``pc cae render``. It is drawn from the "
@@ -3847,7 +4142,7 @@ msgstr ""
 "）、``--background``、``--size``、``--quality``、``--no-credit`` 和 ``--no-"
 "legend`` -- 还有着色内容："
 
-#: ../../source/cli.rst:1694
+#: ../../source/cli.rst:1871
 msgid ""
 "``--field <name>`` -- which field (``von_mises``, ``displacement``, "
 "``temperature``); what the result says to show when not given. A vector "
@@ -3857,7 +4152,7 @@ msgstr ""
 "``--field <name>`` -- 哪个场（ ``von_mises``、``displacement``、``temperature``"
 " ）；不给出时用结果指定要显示的场。向量按其模长着色，张量按其 von Mises 等效值着色。结果中没有的场会被拒绝，并指出它有哪些场。"
 
-#: ../../source/cli.rst:1697
+#: ../../source/cli.rst:1874
 msgid ""
 "``--range auto|allowable|<low>:<high>`` -- the values the colours span: "
 "the field's own (``auto``), from nought to the limit it was judged "
@@ -3869,13 +4164,13 @@ msgstr ""
 "）、从零到评判所用限值（ ``allowable`` ：屈服强度除以安全系数处为红色），或以该场单位给出的两个数。对没有限值可评判的场使用 "
 "``allowable`` 时，按其自身范围绘制，并说明。"
 
-#: ../../source/cli.rst:1701
+#: ../../source/cli.rst:1878
 msgid ""
 "``--deformation <factor>`` -- the surface moved by its displacement times"
 " the factor, which the legend says."
 msgstr "``--deformation <factor>`` -- 表面按其位移乘以该系数移动，图例会说明这一点。"
 
-#: ../../source/cli.rst:1702
+#: ../../source/cli.rst:1879
 msgid ""
 "``--step <n>`` -- the step drawn, or a mode by its number; its frequency "
 "is in the legend. A video of a mode is that mode swinging. A result of "
@@ -3884,7 +4179,7 @@ msgstr ""
 "``--step <n>`` -- "
 "绘制的步，或按编号指定的振型；其频率写在图例中。振型的视频就是该振型在摆动。只有一个静力解的结果没有可指定的步，并会说明。"
 
-#: ../../source/cli.rst:1704
+#: ../../source/cli.rst:1881
 msgid ""
 "``--fps``, ``--duration``, ``--preset``, ``--codec`` -- a video's frames "
 "a second (25 by default), its length in seconds (4 by default: a mode "
@@ -3898,7 +4193,7 @@ msgstr ""
 "4：振型每秒摆动一次，瞬态的各步在整个时长内播放，单步旋转一圈）、编码器预设，以及容器支持多种编解码器时使用的编解码器（WebM 中默认 "
 "``vp9`` ，或 ``vp8`` -- Digital Thread 的 **Play** 请求 VP8，因为它的播放器播放 VP8）。"
 
-#: ../../source/cli.rst:1720
+#: ../../source/cli.rst:1897
 msgid ""
 "``png`` and ``jpeg`` are **the result with its legend** beside it (5.1 of"
 " the design record): what it is of -- the part, the scenario and its "
@@ -3971,7 +4266,7 @@ msgstr ""
 " 是按所要求范围对所要求的场着色的 3D 文件，没有图例和署名。``--section`` 先剖切结果（在结果保留体积时穿过其体积），与 "
 "Analysis 标签页的剖切滑块一样。"
 
-#: ../../source/cli.rst:1750
+#: ../../source/cli.rst:1927
 msgid ""
 "**A video of a result** (``webm``, ``mp4``, ``mkv``, ``mov`` and the "
 "other containers ``pc design render`` writes) moves as the result does: a"
@@ -3991,7 +4286,7 @@ msgstr ""
 "未指定时选取能显示出形状的变形量，图例会说明是哪一个；多步的场按顺序播放各步，各步使用同一色标；单步结果则绕竖直轴转一圈。每一帧都带有图片的图例，步或振型随变化而更新。求解器未交回数值的结果不能做视频，会被拒绝，对它使用"
 " ``--section`` 也一样。"
 
-#: ../../source/cli.rst:1758
+#: ../../source/cli.rst:1935
 msgid ""
 "**A type a package supplies that says** ``frames: mesh`` (``-t "
 "<package>:<type>``) is handed the result made into mesh frames, as a run "
@@ -4006,7 +4301,7 @@ msgstr ""
 "``--duration`` ，并按所要求的 ``--field`` 和 ``--deformation`` -- 由 PartCAD "
 "的结果读取器在该类型自己的沙箱中生成，因此两者对结果的读取方式一致（参见 :ref:`接收帧的类型 <output-frames>` ）::"
 
-#: ../../source/cli.rst:1766
+#: ../../source/cli.rst:1943
 msgid ""
 "Each is written as ``<part>.<analysis>.<scenario>.<extension>`` under "
 "``-O`` or the current directory, the daemon sending the bytes and no path"
@@ -4019,7 +4314,7 @@ msgstr ""
 "，守护进程发送字节，不发送任何它自己的路径。渲染不做任何判定：发现是图例上写明的内容，不算命令失败；无法运行或无法绘制的场景会说明一次，并在其他内容写出后使命令以"
 " 1 退出。``--at``、``--from`` 和 ``--to`` 属于仿真，在这里会被拒绝。"
 
-#: ../../source/cli.rst:1773
+#: ../../source/cli.rst:1950
 msgid ""
 "**Everything about an analysis** is ``pc cae info <analysis>``: which "
 "implementation runs it and why that one -- ``-i``, a scenario's own "
@@ -4043,7 +4338,7 @@ msgstr ""
 "``validation:`` ，并在零件所在包重新调整了某个参数时，在参数表中增加 ``VALUE`` 列。``-f <scenario>`` "
 "指定读取谁的 ``implementation:`` ，``--json`` 以 JSON 对象打印答案::"
 
-#: ../../source/cli.rst:1786
+#: ../../source/cli.rst:1963
 msgid ""
 "**The implementation's parameters** -- how fine the mesh is, the solver's"
 " settings, what counts as a finding -- are the ones its package declares "
@@ -4060,7 +4355,7 @@ msgstr ""
 "会描述的同一实现，选项也相同。每行是一个参数的名称、类型、默认值、取值范围（ ``min``/``max`` ）或允许值（ ``enum`` "
 "）以及描述，后三项仅在包声明时给出。``pc info -P <package>`` 也会列出它们，涵盖包实现的每一项分析和仿真引擎::"
 
-#: ../../source/cli.rst:1798
+#: ../../source/cli.rst:1975
 #, fuzzy
 msgid ""
 "The default listed is the implementation's own; an ``analysis:`` section "
@@ -4070,7 +4365,7 @@ msgstr ""
 "列出的默认值是实现自身的默认值；被分析包的 ``cae:`` 小节可以对其重新调整（对零件执行 ``pc cae info`` "
 "可看到最终结果），场景的 ``params:`` 又可再次调整。"
 
-#: ../../source/cli.rst:1801
+#: ../../source/cli.rst:1978
 #, fuzzy
 msgid ""
 "``-I``/``--impl-param <name>=<value>`` sets one of them for one run, over"
@@ -4095,7 +4390,7 @@ msgstr ""
 "拒绝用于其他分析的值，而运行全部分析的 ``pc qual test`` 只把针对某项的值和不带范围的值交给它的 "
 "``fea``、``dynamic``、``thermal``、``cfd`` 和 ``warpage`` 各项检查::"
 
-#: ../../source/cli.rst:1815
+#: ../../source/cli.rst:1992
 msgid ""
 "An analysis that produces no answer is reported the same way by ``pc "
 "cae`` and by ``pc qual test``: which implementation was asked, what it "
@@ -4110,7 +4405,7 @@ msgstr ""
 "的报告方式完全一致：询问的是哪个实现、它说了什么、以及它在哪个平台上无法工作。补救办法各不相同 — 安装求解器、换一台机器、修正零件 — "
 "而只有实现方自己给出的那句话才能说明该用哪一种，因此这句话会被原样转述，而不会被归类。命令和检查说法完全一致是有意为之：先后运行过这两者的用户，不应该就同一台机器得到两种不同的说法。"
 
-#: ../../source/cli.rst:1821
+#: ../../source/cli.rst:1998
 msgid ""
 "``pc qual test`` runs the same analyses. Its ``fea``, ``dynamic``, "
 "``thermal``, ``cfd`` and ``warpage`` tests apply to a part that declares "
@@ -4148,7 +4443,7 @@ msgstr ""
 "这正是声明它的含义，而不愿对读者提出这种要求的包就不应该声明这个小节。它也是 ``pc qual test`` 唯一不会记住的判定结果 — "
 "安装求解器并不会改变任何参与缓存键计算的内容，于是一个被记住的失败结果会让一个如今完全能分析通过的零件继续失败下去。"
 
-#: ../../source/cli.rst:1836
+#: ../../source/cli.rst:2013
 msgid ""
 "**A machine with no container runtime is the one excuse.** An "
 "implementation naming a ``container:`` or a ``dockerImage`` (see "
@@ -4172,11 +4467,11 @@ msgstr ""
 "有容器运行时，指名了镜像的实现也就失去了这项例外 — 拉不下来的镜像或缺少求解器的镜像，是有人可以修好的问题。运行 Windows 容器的 "
 "Docker 守护进程不属于这里所说的运行时：PartCAD 使用的每一个镜像都是 Linux 镜像。"
 
-#: ../../source/cli.rst:1848
+#: ../../source/cli.rst:2025
 msgid "``pc design cam``"
 msgstr "``pc design cam``"
 
-#: ../../source/cli.rst:1849
+#: ../../source/cli.rst:2026
 msgid ""
 "Produce the route files of the objects that declare one: the program a "
 "machine cuts them with. It takes the object's own outline, offsets it by "
@@ -4187,7 +4482,7 @@ msgstr ""
 "为声明了加工路径的对象生成路径文件：也就是机器切削它们所用的程序。它取对象自身的轮廓，按刀具半径做偏置，然后在一系列深度上逐层切削——这是一条 "
 "2.5D 的加工路径，正是 CNC 雕刻机加工板材、铣床加工平板时所做的事： ::"
 
-#: ../../source/cli.rst:1861
+#: ../../source/cli.rst:2038
 msgid ""
 "Unlike ``pc cae``, this is a **package-level** command. An analysis is "
 "asked of one part; a route is what a package's cut list is made of, so "
@@ -4208,14 +4503,14 @@ msgstr ""
 " *就是* "
 "错误：指名它就是在询问它，而什么也不返回，看起来会和一条写到了用户没注意到的地方的路径一模一样。装配体和场景完全不生成路径——装配体是拼装起来的而不是切削出来的，而场景是一组各自单独切削出来的东西的布置。"
 
-#: ../../source/cli.rst:1870
+#: ../../source/cli.rst:2047
 msgid ""
 "The object says what is cut out of it, and how, in the ``manufacturing:``"
 " section that already says how it is made -- beside the machine it "
 "belongs to::"
 msgstr "对象在那个本就说明了它如何制造的 ``manufacturing:`` 小节中，说明从它身上切出什么、以及怎么切——就写在它所属的机器旁边： ::"
 
-#: ../../source/cli.rst:1891
+#: ../../source/cli.rst:2068
 msgid ""
 "A key written directly under ``manufacturing:`` is shared by every "
 "machine the part names; one written inside a machine's own subsection is "
@@ -4233,13 +4528,13 @@ msgstr ""
 "选择为哪一台生成程序，而生成的程序会并排落在一起，比如 ``panel.laser.nc`` 和 ``panel.cnc.nc`` "
 "。真正要分多道工序加工的零件，应当写成一串零件，每一个都把前一个指定为自己的 ``source`` 。"
 
-#: ../../source/cli.rst:1900
+#: ../../source/cli.rst:2077
 msgid ""
 "A *sketch* has one of these sections too, with no ``method:`` in it: a "
 "drawing is not made from anything, it is a path a machine follows."
 msgstr "*草图* 也有这样一个小节，只是其中没有 ``method:`` ：图样不是由任何东西制成的，它就是一条机器要走的路径。"
 
-#: ../../source/cli.rst:1903
+#: ../../source/cli.rst:2080
 msgid ""
 "``operation:`` says which side of the outline the tool runs on. "
 "``profile`` goes around the outside of the material and around the inside"
@@ -4258,7 +4553,7 @@ msgstr ""
 "清除轮廓以内的材料，一圈一圈地来，从最内圈开始，这样壁面是最后被切的，刀具只有一侧参与切削，而不是整个埋在槽里；型腔中间的凸岛会被拒绝，而不是被直接切掉。"
 " ``engrave`` 则沿轮廓本身走刀，不做任何偏置，这正是 V 型刀或拖刀所需要的。"
 
-#: ../../source/cli.rst:1911
+#: ../../source/cli.rst:2088
 msgid ""
 "A length may be written as a number and a unit -- ``mm``, ``cm``, ``m``, "
 "``um``, ``in``, ``inch``, ``\"``, ``ft``, ``mil`` or ``thou`` -- matched "
@@ -4279,14 +4574,14 @@ msgstr ""
 "本身用什么单位书写是另一个问题，由该文件类型的 ``units:`` 参数决定：一个 18 mm 厚的零件，无论程序里写的是 ``G21`` 还是"
 " ``G20`` ，切深都是 18 mm。"
 
-#: ../../source/cli.rst:1919
+#: ../../source/cli.rst:2096
 msgid ""
 "``safe_z:`` is a **clearance above the top of the object** rather than an"
 " absolute height, so it means the same thing wherever the object sits in "
 "Z."
 msgstr "``safe_z:`` 是 **相对于对象顶面的安全高度** ，而不是一个绝对高度，因此无论对象在 Z 方向上处于什么位置，它的含义都相同。"
 
-#: ../../source/cli.rst:1922
+#: ../../source/cli.rst:2099
 msgid ""
 "``depth:`` is the one key with a conditional default. An object that does"
 " not say is cut **through**, from the top of its bounding box to the "
@@ -4301,7 +4596,7 @@ msgstr ""
 "，从其包围盒的顶面一直切到底面。草图没有可供切穿的厚度，因此没有说明切多深的草图会被拒绝。 ``diameter:`` "
 "则完全没有默认值，而且绝不能给它加一个：其他每一个参数都有站得住脚的默认值，而刀具直径是唯一一个无法从零件推断出来的数字——按一个没人选过的直径生成的加工路径，其错误量恰恰就是没人注意到的那个量。"
 
-#: ../../source/cli.rst:1929
+#: ../../source/cli.rst:2106
 msgid ""
 "Every key of that section is also a parameter of the ``cam:`` file type "
 "that produces the route, which is what makes it three layers of one "
@@ -4317,7 +4612,7 @@ msgstr ""
 "。于是，一个要从同一张板材上切出二十个零件的包只需设置一次刀具，而唯一需要更小刀具的那个零件自己说明即可。上面所说的换算在每一层都会发生——包里写的"
 " ``mm/min`` 和写在对象上的一样能被正确理解。"
 
-#: ../../source/cli.rst:1935
+#: ../../source/cli.rst:2112
 msgid ""
 "The route is written to ``<object>.<extension>`` -- ``panel.nc`` -- "
 "beside the package, or wherever ``-O`` says. ``--json`` prints what was "
@@ -4334,7 +4629,7 @@ msgstr ""
 "``pc design cam`` "
 "就会以非零状态退出，并且会把它们全部报告出来，而不是在第一个失败处停下：加工路径就是文件，而一个小节写错了的对象，不该让另外十九个对象失去它们的文件。"
 
-#: ../../source/cli.rst:1941
+#: ../../source/cli.rst:2118
 msgid ""
 "Who produces it is ``<package>:<file type>``. Unlike an analysis, PartCAD"
 " **ships one** -- a route is arithmetic on the object's own outline "
@@ -4356,7 +4651,7 @@ msgstr ""
 "），可以由该选项指定、由对象自己 ``manufacturing:`` 小节中的 ``implementation:`` 指定，或者由 "
 "``-i`` 为单次运行指定——优先级依次递增，最具体的排在最后。"
 
-#: ../../source/cli.rst:1950
+#: ../../source/cli.rst:2127
 msgid ""
 "What the built-in one writes is plain RS-274 with every curve linearized "
 "to within ``tolerance:`` of the true curve: an arc word is only an arc "
@@ -4369,7 +4664,7 @@ msgstr ""
 "内置实现写出的是纯粹的 RS-274，其中每一条曲线都被线性化到与真实曲线相差不超过 ``tolerance:`` "
 "：圆弧指令只有在它所在的平面能挺过后处理器时才还是圆弧，而一个公差值恰好说明了这种近似的代价有多大，换成圆弧加公差反而说得更少。文件中没有任何时间戳、主机名或版本号，因此同一个对象、同一组参数，在任何机器上都会产生完全相同的字节。"
 
-#: ../../source/cli.rst:1956
+#: ../../source/cli.rst:2133
 msgid ""
 "``pc qual test`` runs this as its ``cam`` check, and it is the same code:"
 " the check produces the route and passes the object only if one came "
@@ -4391,7 +4686,7 @@ msgstr ""
 " -- "
 "刀具比要切的孔还大、轮廓被偏置吃掉了、沙箱构建不起来。唯一不会算到对象头上的，是机器根本无法准备沙箱这一种情况：那里从来没有提出过任何问题，因此它会跳过，而且会大声地跳过，并且不会记住这次跳过。"
 
-#: ../../source/cli.rst:1965
+#: ../../source/cli.rst:2142
 msgid ""
 "**What the route makes.** ``--materialize`` writes, beside each route, "
 "what the machine makes by following it into the file of the part it makes"
@@ -4414,14 +4709,29 @@ msgstr ""
 "而不写其他任何零件；指名类型本身就是文件的零件会被拒绝，而不是被覆盖。从此以后，该文件就是这个零件，而 ``pc qual test`` 的 "
 "``materialize`` 检查会说明它是否仍然是机器所制成的东西："
 
-#: ../../source/cli.rst:1976
+#: ../../source/cli.rst:2153
 msgid ""
 "A printer's route is written like a router's (see :ref:`additive`); ``-m "
 "fff`` routes a printed part that names no printer, with the usual "
 "settings."
 msgstr "打印机的路径写法与铣床的相同（参见 :ref:`additive` ）；``-m fff`` 用通常的设置为没有指名打印机的打印零件生成路径。"
 
-#: ../../source/cli.rst:1979
+#: ../../source/cli.rst:2156
+msgid ""
+"**A printed part is routed for the printer it is printed on**, where "
+"there is one: the default ``3d-printer`` of your shop for a part you "
+"build, and the printer of the service for one you buy (see :ref:`tools-"
+"which`). The log says which. The program is then that printer's own -- "
+"``<part>.gcode``, starting and ending as the printer says, at its speeds "
+"and temperatures, with the print in the middle of its bed -- and ``pc "
+"cae`` and ``pc qual test`` ask what they ask of that same route. ``-i`` "
+"still names another implementation to write it. ``--materialize`` is the "
+"exception: the part's file is the same on every machine, whatever is in "
+"your shop, so the file and the route written with it are of the part as "
+"it is declared, and not of a printer. It warns so where there is one."
+msgstr ""
+
+#: ../../source/cli.rst:2164
 msgid ""
 "Unlike the analyses, the check does **not** keep what it produced. An "
 "analysis writes its model beside the package because the model is the "
@@ -4434,7 +4744,7 @@ msgstr ""
 "与各项分析不同，该检查 **不会** "
 "保留它所生成的东西。分析之所以把模型写在包旁边，是因为那个模型正是有人要的答案；而检查生成的加工路径只是副产品，一份留在包旁边的副产品会与这条命令写出的那一份难以区分——可能被意外提交进版本库，也可能在零件早已变化之后仍被当作最新的来读。因此该检查把路径生成到一个临时目录中，随后删除它。"
 
-#: ../../source/cli.rst:1985
+#: ../../source/cli.rst:2170
 msgid ""
 "**The check that used to be called ``cam`` is ``manufacturability`` "
 "now.** It asks whether an object *can* be made or bought at all -- "
@@ -4447,7 +4757,7 @@ msgstr ""
 "**原先叫做 ``cam`` 的那项检查现在叫 ``manufacturability`` 。** 它问的是一个对象究竟 *能不能* "
 "被制造出来或买到——几何形状是否适合它所声明的工艺方法、它所用的材料是否可复现、是否能找到供应商——这与后处理器能否为它生成程序是两个不同的问题。两者都属于计算机辅助制造，这也正是在这条命令出现之前，一个词同时回答了两件事的原因。"
 
-#: ../../source/cli.rst:1991
+#: ../../source/cli.rst:2176
 msgid ""
 "**The outline is a section taken at the bottom of the cut**, and that is "
 "the limit worth knowing. For a prismatic object -- a panel, a plate, a "
@@ -4463,11 +4773,11 @@ msgstr ""
 "**轮廓取的是切削底面处的那个截面** "
 "，而这正是值得了解的限制所在。对于棱柱形的对象——面板、平板、垫片，以及任何从等厚原材料上切出来的东西——每一个深度上的轮廓都是同一个。而对于截面在切削过程中会变化的对象，并不存在唯一正确的答案，于是加工路径以底面为准，并明确说明这一点：给出一条警告，指出两端相差多少。因为由用户没有料到的轮廓生成出来的路径，正是那种一路到机床上都看起来像成功了的失败。此外也没有引入线、没有连接片、没有斜向下刀——刀具在每条轮廓的起点直接扎刀，而在最后一刀走完时零件就自由了。"
 
-#: ../../source/cli.rst:1999
+#: ../../source/cli.rst:2184
 msgid "``pc convert``"
 msgstr "``pc convert``"
 
-#: ../../source/cli.rst:2000
+#: ../../source/cli.rst:2185
 msgid ""
 "Convert parts, sketches, assemblies or scenes to another format and "
 "update their type in the package. Subcommands: ``part``, ``sketch``, "
@@ -4495,17 +4805,17 @@ msgstr ""
 "。具体有哪些格式并不是一份固定的清单——凡是依赖图在 ``import:`` 下声明、且 ``kinds`` 中含有 ``scene`` "
 "的都算——因此，一个教会 PartCAD 认识某种布置格式的包，也就同时支持与该格式之间的互转。"
 
-#: ../../source/cli.rst:2011
+#: ../../source/cli.rst:2196
 msgid "``pc filter``"
 msgstr "``pc filter``"
 
-#: ../../source/cli.rst:2012
+#: ../../source/cli.rst:2197
 msgid ""
 "Declare a second assembly (or scene) made of some of the links of an "
 "existing one::"
 msgstr "声明第二个装配体（或场景），它由某个已有装配体的部分链接组成： ::"
 
-#: ../../source/cli.rst:2016
+#: ../../source/cli.rst:2201
 msgid ""
 "``FILTER`` names the links to keep -- a JSON or YAML file, or the same "
 "written out on the command line -- and ``DST`` is the new object: the "
@@ -4522,7 +4832,7 @@ msgstr ""
 "就是场景；``-a``/``-S`` 可以直接说明是哪一种，从而省掉查找。已存在的 ``DST`` 会被覆盖，而 ``--dry-run`` "
 "只说明会写出什么而不真正写出。"
 
-#: ../../source/cli.rst:2028
+#: ../../source/cli.rst:2213
 msgid ""
 "What a filter is, and what naming a link with and without children means,"
 " is the same everywhere it is accepted -- see :ref:`assy-filter`, which "
@@ -4535,7 +4845,7 @@ msgstr ""
 "，那里也涵盖了下面两条命令的 ``--filter`` 以及 VS Code "
 "查看器中的等价功能。简而言之：过滤器指定的链接会被保留，没有指定的链接会被丢弃，而指定时带上了子链接的链接则只保留那些子链接。"
 
-#: ../../source/cli.rst:2033
+#: ../../source/cli.rst:2218
 msgid ""
 "The **file** is filtered rather than the built assembly, so every link "
 "kept keeps its ``connect:``, its ``how:``, its parameters and its "
@@ -4549,7 +4859,7 @@ msgstr ""
 "文件作为出发点：以外来格式保存的装配体没有自己的链接，而 ``pc convert assembly -t assy`` "
 "正是把它变成一个有链接的文件的办法。"
 
-#: ../../source/cli.rst:2038
+#: ../../source/cli.rst:2223
 msgid ""
 "Dropping a link that another link was connected to is the one thing "
 "filtering can break, and it is checked: every ``connect:`` left pointing "
@@ -4559,15 +4869,15 @@ msgstr ""
 "丢掉一个本来被其他链接连接着的链接，是过滤唯一可能破坏的东西，而这一点是会被检查的：每一条指向空处的 ``connect:`` "
 "都会被报告并指明所在行，本命令会报告，之后的 ``pc lint`` 也会报告。"
 
-#: ../../source/cli.rst:2042
+#: ../../source/cli.rst:2227
 msgid "``pc copy``"
 msgstr "``pc copy``"
 
-#: ../../source/cli.rst:2043
+#: ../../source/cli.rst:2228
 msgid "Declare a second object as a copy of the first::"
 msgstr "把第二个对象声明为第一个的副本："
 
-#: ../../source/cli.rst:2047
+#: ../../source/cli.rst:2232
 msgid ""
 "The declaration written is ``OBJECT_FROM`` **as PartCAD read it**, not "
 "the text of the ``partcad.yaml`` it came from: rendered (an object a "
@@ -4589,7 +4899,7 @@ msgstr ""
 "。键按它们被声明的顺序排列。副本引用原件所引用的东西，并读取原件所读取的文件：复制到另一个包时，相对引用会被完整写出，而 ``path`` "
 "则从副本所在的位置指名原件的文件。"
 
-#: ../../source/cli.rst:2057
+#: ../../source/cli.rst:2242
 msgid ""
 "``OBJECT_FROM`` may be in any package, a revision of one included (see "
 ":ref:`package-revisions`), which is how an object is brought back from an"
@@ -4615,7 +4925,7 @@ msgstr ""
 "bolt。从某个修订复制时，只有该文件没有指名该修订自己的包的任何东西才会被复制，因为在修订内部，``//pkg:bolt`` 是该修订的 "
 "bolt，而在副本中它会是今天的 bolt。"
 
-#: ../../source/cli.rst:2073
+#: ../../source/cli.rst:2258
 msgid ""
 "The Digital Thread's Revisions tab writes both sides of a comparison the "
 "same way, which is why it shows what changed in what an object *means* "
@@ -4624,11 +4934,11 @@ msgstr ""
 "Digital Thread 的 Revisions 标签页以同样的方式写出比较的两侧，这就是它显示的是对象 *含义* "
 "上的变化而不是写法上的变化的原因。"
 
-#: ../../source/cli.rst:2076
+#: ../../source/cli.rst:2261
 msgid "``pc ops``"
 msgstr "``pc ops``"
 
-#: ../../source/cli.rst:2077
+#: ../../source/cli.rst:2262
 msgid ""
 "The Digital Thread's Operations tabs on the command line -- Revisions, "
 "Dependencies, Used By and Impact (see "
@@ -4663,17 +4973,17 @@ msgstr ""
 "。它们回答的是对象的声明和文件，与参数取值无关；``rev list``、``rev diff``、``deps list`` 和 ``used-"
 "by`` 仍然接受 ``-p <name>=<value>`` ，这样指名某个实例的命令行不会被拒绝。"
 
-#: ../../source/cli.rst:2106
+#: ../../source/cli.rst:2291
 msgid "``pc ops hash``"
 msgstr "``pc ops hash``"
 
-#: ../../source/cli.rst:2107
+#: ../../source/cli.rst:2292
 msgid ""
 "Print the hash of an object, and nothing else on standard output with "
 "``--no-ansi``::"
 msgstr "打印对象的哈希，配合 ``--no-ansi`` 时标准输出上没有别的内容::"
 
-#: ../../source/cli.rst:2111
+#: ../../source/cli.rst:2296
 msgid ""
 "An object has one hash, which changes when anything it is made of does "
 "and is the same on every machine: its declaration, less what only "
@@ -4695,7 +5005,7 @@ msgstr ""
 "，它们按内容而非名称计入。它就是对象缓存条目所用的哈希，也是包的 :ref:`校验回执 <qualification-receipt>` "
 "记录结论时所用的哈希，因此比较二者即可知道那些结论是否仍针对对象的当前状态："
 
-#: ../../source/cli.rst:2124
+#: ../../source/cli.rst:2309
 msgid ""
 "``--json`` adds what kind of object it is, and ``dependencies``, the hash"
 " of each object it uses, less what it is only drawn as (``visual:``) or "
@@ -4712,11 +5022,11 @@ msgstr ""
 "没有哈希，这是错误。不构建任何东西，只有一个例外：文件清单只有自身读取器才能列出的零件（由 layer 构成的 OpenUSD "
 "stage）会读取一次以找出它们。"
 
-#: ../../source/cli.rst:2130
+#: ../../source/cli.rst:2315
 msgid "``pc ops summary``"
 msgstr "``pc ops summary``"
 
-#: ../../source/cli.rst:2131
+#: ../../source/cli.rst:2316
 msgid ""
 "Say which Operations views ``OBJECT`` -- or a package -- has, the "
 "commands of each that apply to it, and one line from each: how many "
@@ -4726,17 +5036,17 @@ msgstr ""
 "说明 ``OBJECT`` -- 或某个包 -- 有哪些 Operations "
 "视图，每个视图中适用于它的命令，以及每个视图的一行摘要：有多少修订、已暂存和未暂存的内容、有多少依赖和使用者："
 
-#: ../../source/cli.rst:2136
+#: ../../source/cli.rst:2321
 msgid "``pc ops rev list``"
 msgstr "``pc ops rev list``"
 
-#: ../../source/cli.rst:2137
+#: ../../source/cli.rst:2322
 msgid ""
 "List the revisions of the subject, newest first, ``*`` marking the one "
 "checked out -- what the Revisions tab lists::"
 msgstr "列出主体的修订，最新的在前，用 ``*`` 标出当前检出的那个 -- 也就是 Revisions 标签页所列出的内容："
 
-#: ../../source/cli.rst:2142
+#: ../../source/cli.rst:2327
 msgid ""
 "A package lists every commit that changed its directory, the one that "
 "deleted it included; a commit that changed only sub-packages of it says "
@@ -4753,17 +5063,17 @@ msgstr ""
 "个修订（``--limit`` ）；不是最后一页的那一页会以 ``--after <sha>`` 结尾，用它可以从那里接着往下。不在任何 git "
 "仓库中、或没有任何内容被提交的包，是 *尚未发布* 的。"
 
-#: ../../source/cli.rst:2148
+#: ../../source/cli.rst:2333
 msgid "``pc ops rev diff``"
 msgstr "``pc ops rev diff``"
 
-#: ../../source/cli.rst:2149
+#: ../../source/cli.rst:2334
 msgid ""
 "Show what changed in the subject between two states, as a unified diff --"
 " what the Revisions tab draws side by side::"
 msgstr "以统一差异显示主体在两个状态之间发生了什么变化 -- 也就是 Revisions 标签页并排绘制的内容："
 
-#: ../../source/cli.rst:2154
+#: ../../source/cli.rst:2339
 msgid ""
 "Everything not committed by default (``HEAD`` to ``WORKTREE``). Both "
 "sides are ``OBJECT`` written out as ``pc copy`` writes one -- rendered, "
@@ -4784,11 +5094,11 @@ msgstr ""
 "；``--exit-code`` 在有改动时以 1 退出，与 ``git diff --exit-code`` 相同，而 "
 "``-U``/``--context`` 设置每处改动周围保留多少行未改动的内容。"
 
-#: ../../source/cli.rst:2170
+#: ../../source/cli.rst:2355
 msgid "``pc ops rev status``"
 msgstr "``pc ops rev status``"
 
-#: ../../source/cli.rst:2171
+#: ../../source/cli.rst:2356
 msgid ""
 "Say what of the subject is staged -- in a new revision -- and what is "
 "not, object by object, the files of the package no object is built from, "
@@ -4798,11 +5108,11 @@ msgstr ""
 "说明主体的哪些已暂存 -- 进入新的修订 -- "
 "哪些没有，逐个对象列出，还有没有任何对象由其构建的包文件，以及仓库中其他已暂存或已改动的内容。当主体有任何内容未暂存时，它会以一句可以交给智能体的话结尾："
 
-#: ../../source/cli.rst:2177
+#: ../../source/cli.rst:2362
 msgid "``pc ops rev stage``"
 msgstr "``pc ops rev stage``"
 
-#: ../../source/cli.rst:2178
+#: ../../source/cli.rst:2363
 msgid ""
 "Stage every change of the subject that is not staged yet: a package's own"
 " files, untracked ones included, and none of its sub-packages'; an "
@@ -4812,15 +5122,15 @@ msgstr ""
 "暂存主体所有尚未暂存的改动：包自己的文件，包括未跟踪的，而不包括它的任何子包的；对象的文件以及它自己在 ``partcad.yaml`` 中的声明"
 " -- 只包括其中它自己的那些行，所以同一文件中另一个对象的编辑不会被暂存："
 
-#: ../../source/cli.rst:2184
+#: ../../source/cli.rst:2369
 msgid "``pc ops rev new``"
 msgstr "``pc ops rev new``"
 
-#: ../../source/cli.rst:2185
+#: ../../source/cli.rst:2370
 msgid "Commit what is staged as a new revision of the subject::"
 msgstr "把已暂存的内容提交为主体的一个新修订："
 
-#: ../../source/cli.rst:2189
+#: ../../source/cli.rst:2374
 msgid ""
 "Only what is staged is committed, as the user git on this machine names. "
 "Before it is, PartCAD checks that something of the subject is staged, "
@@ -4846,15 +5156,15 @@ msgstr ""
 "``user.email`` ，它会被拒绝，而不是以运行守护进程的人的身份署名。在安装了 git "
 "的地方，提交由它来做，所以仓库的钩子和签名都会生效。"
 
-#: ../../source/cli.rst:2199
+#: ../../source/cli.rst:2384
 msgid "``pc ops deps list``"
 msgstr "``pc ops deps list``"
 
-#: ../../source/cli.rst:2200
+#: ../../source/cli.rst:2385
 msgid "List what the subject depends on -- the Dependencies tab::"
 msgstr "列出主体所依赖的内容 -- 即 Dependencies 标签页："
 
-#: ../../source/cli.rst:2204
+#: ../../source/cli.rst:2389
 msgid ""
 "A package: the dependencies it declares, each with what its declaration "
 "says and the commit it is at; the packages its objects use without "
@@ -4868,21 +5178,21 @@ msgstr ""
 " -- ``placed``、``source (alias)``、``sketch``、``implements`` -- "
 "和次数。在某个修订（``//pkg@v1.2`` ）上与在工作树上相同；询问时可能会下载依赖。"
 
-#: ../../source/cli.rst:2210
+#: ../../source/cli.rst:2395
 msgid "``pc ops deps add``"
 msgstr "``pc ops deps add``"
 
-#: ../../source/cli.rst:2211
+#: ../../source/cli.rst:2396
 msgid "Declare a dependency of a package::"
 msgstr "声明包的一个依赖："
 
-#: ../../source/cli.rst:2215
+#: ../../source/cli.rst:2400
 msgid ""
 "``LOCATION`` is read as one of three things, and written as that "
 "``type:``:"
 msgstr "``LOCATION`` 会被读作以下三种之一，并以相应的 ``type:`` 写入："
 
-#: ../../source/cli.rst:2217
+#: ../../source/cli.rst:2402
 msgid ""
 "a URL -- ``https://``, ``http://``, ``file://`` -- whose path ends in "
 "``.tar.gz`` or ``.tgz`` is a ``tar`` dependency. Those are the archives "
@@ -4894,7 +5204,7 @@ msgstr ""
 "``file://`` ）是 ``tar`` 依赖。这些是 tar 包导入能够解压的归档（gzip 压缩的 tar 包）；以其他归档后缀结尾的 "
 "URL（ ``.tar.xz`` 、 ``.tar.bz2`` 、 ``.zip`` 等）会被拒绝，而不是交给 git；"
 
-#: ../../source/cli.rst:2220
+#: ../../source/cli.rst:2405
 msgid ""
 "any other URL (``https://``, ``ssh://``, ``git://``, ``file://``) and the"
 " scp-like spelling ``git@host:org/repo.git`` are a ``git`` dependency;"
@@ -4902,7 +5212,7 @@ msgstr ""
 "其他任何 URL（ ``https://`` 、 ``ssh://`` 、 ``git://`` 、 ``file://`` ）以及类 scp "
 "写法 ``git@host:org/repo.git`` 都是 ``git`` 依赖；"
 
-#: ../../source/cli.rst:2222
+#: ../../source/cli.rst:2407
 msgid ""
 "anything else is a ``local`` path, relative to the package's directory "
 "unless it is absolute -- a Windows path with a drive letter "
@@ -4915,13 +5225,13 @@ msgstr ""
 "``C:\\pkgs\\std`` 、 ``C:/pkgs/std`` ）也包括在内。它必须已经是一个 PartCAD 包：一个包含 "
 "``partcad.yaml`` 的目录，或者这个文件本身。不存在的路径或不是包的路径会被拒绝，因为包中之后的每条命令都会因它而失败。"
 
-#: ../../source/cli.rst:2227
+#: ../../source/cli.rst:2412
 msgid ""
 "``--rel-path`` is the ``relPath:`` of a ``git`` or ``tar`` dependency: "
 "the directory within the repository or archive that holds the package."
 msgstr "``--rel-path`` 是 ``git`` 或 ``tar`` 依赖的 ``relPath:`` ：仓库或归档中存放该包的目录。"
 
-#: ../../source/cli.rst:2230
+#: ../../source/cli.rst:2415
 msgid ""
 "A ``git`` dependency is added pinned: tracking the branch the repository "
 "calls its default (``--track`` names another), at the commit that branch "
@@ -4931,7 +5241,7 @@ msgstr ""
 "``git`` 依赖会以固定的形式添加：跟踪仓库自称的默认分支（ ``--track`` "
 "可以指名另一个），固定到该分支当前所处的那个提交。查出那个提交需要访问仓库，而查不到提交的依赖不会被添加。"
 
-#: ../../source/cli.rst:2234
+#: ../../source/cli.rst:2419
 msgid ""
 "A dependency the package declares under ``NAME`` already is refused, "
 "saying where it is, unless ``--replace`` -- before the repository is "
@@ -4942,21 +5252,21 @@ msgstr ""
 "这发生在向仓库询问任何事情之前（参见 :ref:`替换声明 <pc-add-replace>` ）。``pc add dep`` "
 "是它的旧名称，仍然可用。"
 
-#: ../../source/cli.rst:2238
+#: ../../source/cli.rst:2423
 msgid "``pc ops deps remove``"
 msgstr "``pc ops deps remove``"
 
-#: ../../source/cli.rst:2239
+#: ../../source/cli.rst:2424
 msgid ""
 "Take a dependency out of a package's declaration, naming the objects of "
 "it that still use it::"
 msgstr "把一个依赖从包的声明中移除，并指出仍在使用它的对象："
 
-#: ../../source/cli.rst:2243
+#: ../../source/cli.rst:2428
 msgid "``pc ops deps update``"
 msgstr "``pc ops deps update``"
 
-#: ../../source/cli.rst:2244
+#: ../../source/cli.rst:2429
 msgid ""
 "Move each ``git`` dependency that has ``track: <branch>`` to the newest "
 "commit of that branch, by rewriting its ``revision:`` in "
@@ -4965,7 +5275,7 @@ msgstr ""
 "把每一个带有 ``track: <branch>`` 的 ``git`` 依赖移动到该分支最新的提交上，做法是改写它在 "
 "``partcad.yaml`` 中的 ``revision:`` ，然后重新抓取依赖::"
 
-#: ../../source/cli.rst:2249
+#: ../../source/cli.rst:2434
 msgid ""
 "Of the package ``-P`` selects -- only the dependencies named, when any "
 "are -- or, with ``--all``, of every package of the workspace. It is the "
@@ -4981,7 +5291,7 @@ msgstr ""
 "）。只有本工作区的包会被改动 -- 根包以及它下面的 ``local`` 包 -- "
 "绝不会改动导入进来的包。一个什么都不跟踪但指名了分支、或者完全没有修订版本的依赖，会被抓取到那个分支最新的提交，并且什么都不写下来。"
 
-#: ../../source/cli.rst:2255
+#: ../../source/cli.rst:2440
 msgid ""
 "What is fetched again is those dependencies -- the first level -- and "
 "nothing below them: what they import in turn stays as it was downloaded, "
@@ -5002,15 +5312,15 @@ msgstr ""
 "<package> -r`` （参见 :ref:`recursive-names` ）。各远端的分支是一次性同时查询的，依赖也并行抓取。``pc "
 "update`` 是它对应 ``--all`` 的旧名称，仍然可用。要升级 PartCAD 安装本身，请使用 ``pc upgrade`` 。"
 
-#: ../../source/cli.rst:2263
+#: ../../source/cli.rst:2448
 msgid "``pc ops used-by``"
 msgstr "``pc ops used-by``"
 
-#: ../../source/cli.rst:2264
+#: ../../source/cli.rst:2449
 msgid "List what uses the subject -- the Used By tab::"
 msgstr "列出使用主体的内容 -- 即 Used By 标签页："
 
-#: ../../source/cli.rst:2268
+#: ../../source/cli.rst:2453
 msgid ""
 "An object: the objects PartCAD has loaded that use it, each with how and "
 "how many times; an assembly that places a bolt four times uses it four "
@@ -5026,17 +5336,17 @@ msgstr ""
 " ）的包：在那个修订上什么在使用它。只会查看已加载的内容，所以 ``--load`` "
 "会先加载工作区的每个包：此检出中的包、子文件夹和本地依赖，而不包括它下载的任何包。"
 
-#: ../../source/cli.rst:2274
+#: ../../source/cli.rst:2459
 msgid "``pc ops impact``"
 msgstr "``pc ops impact``"
 
-#: ../../source/cli.rst:2275
+#: ../../source/cli.rst:2460
 msgid ""
 "Say what a change reaches, and what each object it reaches now risks -- "
 "the Impact tab::"
 msgstr "说明一项改动波及什么，以及它所波及的每个对象现在面临什么风险 -- 即 Impact 标签页："
 
-#: ../../source/cli.rst:2279
+#: ../../source/cli.rst:2464
 msgid ""
 "The objects that changed between the two states -- everything not "
 "committed by default -- then everything that uses them, each reached as "
@@ -5060,11 +5370,11 @@ msgstr ""
 " ``pc ops used-by`` 相同；``--measure`` 测量每个改动的零件移动了多少，``--test`` "
 "对每个被波及的对象运行验证测试，两者都会构建形状。``--exit-code`` 在有任何 breaking 时以 1 退出。"
 
-#: ../../source/cli.rst:2291
+#: ../../source/cli.rst:2476
 msgid "``pc design export``"
 msgstr "``pc design export``"
 
-#: ../../source/cli.rst:2292
+#: ../../source/cli.rst:2477
 msgid ""
 "Export parts, assemblies, scenes or sketches as **data for the next "
 "tool**: a file another tool reads back in and goes on working with. The "
@@ -5093,7 +5403,15 @@ msgstr ""
 "``-O`` 设置输出目录，用 ``-P <package>...`` 或 ``...:<name>`` 可一并导出其下层的包（参见 :ref"
 ":`recursive-names` ）。``urdf`` 会写出一个 ``.urdf`` 文件，外加一个存放它所引用的网格文件的目录。"
 
-#: ../../source/cli.rst:2303
+#: ../../source/cli.rst:2488
+msgid ""
+"``--build-only`` builds everything the files are made from and writes "
+"none of them, which leaves it in the cache for the next command, or in a "
+"cache that is shared for somebody else's (see :doc:`server/clients`). "
+"``pc design render`` has it too."
+msgstr ""
+
+#: ../../source/cli.rst:2491
 msgid ""
 "``pc design export`` and ``pc design render`` are the Design phase of the"
 " Digital Thread on the command line, with ``pc design cam`` beside them, "
@@ -5109,7 +5427,7 @@ msgstr ""
 "：导出（export）是给下一个工具的数据，不带视点、尺寸和颜色，因为没有人在看；渲染（render）是给人看的视图。每条命令都坚守自己的动词。当要求它写另一个动词的文件类型时，它对任何对象都不写，而一次运行中没有任何内容属于其动词时会被拒绝，并指出写它的命令"
 " -- 对单个指名对象和 PartCAD 自己的类型，这发生在构建任何东西之前::"
 
-#: ../../source/cli.rst:2313
+#: ../../source/cli.rst:2501
 msgid ""
 "Which verb a type is of is the section that owns it (see :ref:`output-"
 "files`): a built-in type is its package's wherever another package lists "
@@ -5118,7 +5436,7 @@ msgstr ""
 "某个类型属于哪个动词，取决于拥有它的小节（参见 :ref:`output-files` "
 "）：内置类型在任何其他包列出它的地方都属于其自身所在的包，包自己的类型则属于声明它的小节。"
 
-#: ../../source/cli.rst:2316
+#: ../../source/cli.rst:2504
 msgid ""
 "``--filter`` exports a *part* of one assembly or scene: the links it "
 "names, where the assembly put them, without writing anything into the "
@@ -5131,7 +5449,7 @@ msgstr ""
 " :ref:`assy-filter` ）。它只适用于一个具名的装配体或场景，所以对零件、对整个包以及对 ``...`` "
 "子树都会被拒绝。``export:`` 文件类型上的 ``filter:`` 是在按文件类型永久性地提出同样的要求，而这个选项会为单次运行覆盖它。"
 
-#: ../../source/cli.rst:2322
+#: ../../source/cli.rst:2510
 msgid ""
 "``--compound`` exports every assembly and scene as its **compound**: one "
 "part, every item it places in it, in the colours and materials each "
@@ -5150,7 +5468,7 @@ msgstr ""
 "``--filter`` 时，它是过滤器所保留内容的复合体。实现是为单个形状编写的文件类型会改为声明 ``compound: true`` （参见"
 " :ref:`output-files` ），这样不论运行是否要求，它都会拿到装配体的复合体。"
 
-#: ../../source/cli.rst:2330
+#: ../../source/cli.rst:2518
 msgid ""
 "``-t`` also takes a full path, ``-t sim-gazebo:world``, which names the "
 "package the implementation lives in. That is how a format PartCAD ships "
@@ -5177,11 +5495,11 @@ msgstr ""
 "选项和实现，这样就能把一个包的导出器应用到另一个包的对象上——它一次性为所有文件类型给出同一个答案，而 ``-t "
 "<package>:<type>`` 只为某一种文件类型给出答案。"
 
-#: ../../source/cli.rst:2342
+#: ../../source/cli.rst:2530
 msgid "``pc design render``"
 msgstr "``pc design render``"
 
-#: ../../source/cli.rst:2343
+#: ../../source/cli.rst:2531
 msgid ""
 "Render parts, assemblies, scenes or sketches as **a view for a person**: "
 "a 2D projection (``svg``, ``dxf``), a picture (``png``, ``jpeg``), a "
@@ -5219,7 +5537,7 @@ msgstr ""
 "<name>=<value>`` 以某个参数的该取值渲染对象，等同于把它指名为 ``<name>;<parameter>=<value>`` "
 "（参见 :ref:`parameter-values` ）。"
 
-#: ../../source/cli.rst:2359
+#: ../../source/cli.rst:2547
 msgid ""
 "Its options are grouped as ``--help`` lists them, and every command that "
 "draws something takes the groups that apply to it under the same names: "
@@ -5257,7 +5575,7 @@ msgstr ""
 "时，只有当本次运行写出的类型都不读取某个选项时才会说明。文件类型读取什么，由选定其脚本的声明决定 -- 用自己的脚本替换 PartCAD 的 "
 "``dxf`` 的包或对象需要重新声明，否则就没有任何说法。"
 
-#: ../../source/cli.rst:2373
+#: ../../source/cli.rst:2561
 msgid ""
 "Which of the two commands writes a file type is each object's to say, by "
 "the configuration it is written with: the object's own, then its "
@@ -5273,7 +5591,7 @@ msgstr ""
 "design export -t sheet -r`` 为每个把 ``sheet`` "
 "当作导出的对象写出它，并且每个包说一次略过了哪些对象、写它们的命令是什么；一次运行中没有任何内容是导出时会被拒绝，并指出该命令。"
 
-#: ../../source/cli.rst:2379
+#: ../../source/cli.rst:2567
 msgid ""
 "``--section AXIS=FROM:TO`` cuts the object to a box before it is drawn, "
 "in millimetres in the frame of its root -- ``--section z=0:10`` keeps "
@@ -5286,19 +5604,19 @@ msgstr ""
 "z=0:10`` 保留那两个平面之间的部分 -- 重复使用或用逗号分隔（ ``z=0:10,x=-5:5`` "
 "）得到一个长方体；省略的轴不切。它就是 Digital Thread 剖切滑块所请求的内容，会切割本次运行写出的每个文件："
 
-#: ../../source/cli.rst:2389
+#: ../../source/cli.rst:2577
 msgid ""
 "``--compound`` draws every assembly and scene as its compound, as it "
 "exports one (see ``pc design export``)."
 msgstr "``--compound`` 把每个装配体和场景绘制为它的复合体，与导出复合体时一样（参见 ``pc design export`` ）。"
 
-#: ../../source/cli.rst:2391
+#: ../../source/cli.rst:2579
 msgid ""
 "``--filter`` renders a *part* of one assembly or scene, exactly as it "
 "does for ``pc design export`` above:"
 msgstr "``--filter`` 渲染一个装配体或场景的 *一部分* ，用法与它在上面的 ``pc design export`` 中完全相同："
 
-#: ../../source/cli.rst:2398
+#: ../../source/cli.rst:2586
 msgid ""
 "The file it writes is the one an unfiltered render would have written, "
 "under the object's own name, so two filters of one object overwrite each "
@@ -5311,7 +5629,7 @@ msgstr ""
 "把它们分别送进各自的目录。与 ``pc filter`` "
 "不同，这条命令完全不改动包，并且可以在一个放置了其他包装配体的链接内部进行选择，因为被过滤的是已经构建出来的装配体，而不是任何文件。"
 
-#: ../../source/cli.rst:2403
+#: ../../source/cli.rst:2591
 msgid ""
 "A ``filter:`` on a ``render:`` file type says the same thing permanently "
 "and **per file type**, so one object can have a picture of one sub-"
@@ -5326,7 +5644,7 @@ msgstr ""
 "``render:`` 小节和对象自己的小节——都会读取它，而 ``--filter`` 会为单次运行覆盖它，就像 ``--view`` "
 "覆盖已配置的视口那样。参见 :ref:`assy-filter` 。"
 
-#: ../../source/cli.rst:2409
+#: ../../source/cli.rst:2597
 msgid ""
 "``--port`` draws one named port rather than every one of them, and is "
 "repeated for several. A port is named the way the log names it -- its own"
@@ -5341,7 +5659,7 @@ msgstr ""
 " ``head/head_half_1`` 写作 ``head:head_half_1:TL-m3`` ——这也正是 VS Code "
 "查看器以行的形式显示的那个路径。它说明的是绘制 *哪些* 端口，而不是要不要绘制端口，因此需要与下面三个选项之一一起使用："
 
-#: ../../source/cli.rst:2419
+#: ../../source/cli.rst:2607
 msgid ""
 "``--with-ports`` draws every port of the object on the projection: a "
 "coordinate frame at each, with the long arrow along ``+Z`` — the "
@@ -5359,14 +5677,14 @@ msgstr ""
 "各标注一次名称，从该名称向属于它的每一个端口各画一条引线，并在端口所在处画出该端口的边界草图。 ``--with-all`` "
 "两者都画。每一个被绘制的端口也会在日志中列出，并给出在 Assembly YAML 文件中应当书写的确切名称。"
 
-#: ../../source/cli.rst:2426
+#: ../../source/cli.rst:2614
 msgid ""
 "The names are written around the object rather than on it: spread evenly "
 "around it, each on the side its port is on, and with its line made as "
 "long as it takes for no name to land on the object or on another name."
 msgstr "这些名称写在对象周围而不是写在对象上：均匀地分布在它四周，各自位于其端口所在的那一侧，并且引线会被拉到足够长，以保证没有任何名称落在对象上或落在另一个名称上。"
 
-#: ../../source/cli.rst:2429
+#: ../../source/cli.rst:2617
 msgid ""
 "An assembly is taken at its word: what is drawn is what it says its ports"
 " are -- the ones its ``map:`` externalizes and the ones it declares (see "
@@ -5383,7 +5701,7 @@ msgstr ""
 "所看到的边界是同一个，一个把它所包含的四十个端口中的三个对外暴露的装配体，指的就是那三个。 ``--with-internals`` "
 "则会把内部的内容也画出来，每个子对象的端口都画在装配体安置该子对象的位置上，出错的连接正是这样被找出来的：两个本该相遇却没有相遇的坐标系。它本身不要求绘制任何东西；它说明的是上面三个选项要深入到哪一层。"
 
-#: ../../source/cli.rst:2437
+#: ../../source/cli.rst:2625
 msgid ""
 "``--with-component-names`` and ``--with-component-prices`` put a callout "
 "on every *component* -- every part, wherever the object places it -- "
@@ -5414,7 +5732,7 @@ msgstr ""
 "）。没有人报价的组件没有价格，而不是价格为零，日志会列出所绘制的每个价格，各带其货币代码。要求价格就是向每个供应商询价，所以耗时与 ``pc "
 "supply quote`` 相同。"
 
-#: ../../source/cli.rst:2455
+#: ../../source/cli.rst:2643
 msgid ""
 "``--with-materials`` puts a callout on every *cluster* of a material, "
 "naming it: the faces of one material, of one part or of several, each of "
@@ -5436,7 +5754,7 @@ msgstr ""
 " CMF 所说的内容（参见 :doc:`/config_cmf` ）- 它的实体的材料，否则是它自己的（墙是没有实体的薄片）- "
 "没有声明任何材料的面不属于任何一团。"
 
-#: ../../source/cli.rst:2467
+#: ../../source/cli.rst:2655
 msgid ""
 "``--without-port-names`` and ``--without-interface-names`` draw the ports"
 " and the interfaces without their names, for a picture that has too many "
@@ -5447,7 +5765,7 @@ msgstr ""
 "绘制端口和接口时不带它们的名称，用于它们太多而无法阅读的图片；默认会写出名称。使用 ``--filter`` "
 "时，每个标注都只针对过滤器所保留的内容，不涉及其他任何东西。"
 
-#: ../../source/cli.rst:2471
+#: ../../source/cli.rst:2659
 msgid ""
 "The options apply to whichever format is being written — the projection "
 "is the same one underneath ``svg``, ``png``, ``jpeg`` and ``dxf`` — and a"
@@ -5464,7 +5782,7 @@ msgstr ""
 "``examples/feature_interface`` ，那里有四张这样的图提交在版本库中）。 ``port_marker_size`` 和"
 " ``port_label_size`` 设定标记和名称的大小，取值是投影最大尺寸的一个比例。"
 
-#: ../../source/cli.rst:2479
+#: ../../source/cli.rst:2667
 msgid ""
 "A port is a coordinate frame rather than geometry, but it is projected "
 "like everything else: the axis it is offset along is the one a given "
@@ -5476,7 +5794,7 @@ msgstr ""
 "端口是一个坐标系而不是几何体，但它和其他一切一样会被投影：它所沿着偏移的那根轴，正是某个投影所压缩掉的那根轴，因此沿视线方向相距一毫米的两个坐标系会被画成上下重叠的样子。出现歧义的端口，和出现歧义的特征一样，值得用下面所说的第二个、第三个"
 " ``--view`` 再看一遍。"
 
-#: ../../source/cli.rst:2484
+#: ../../source/cli.rst:2672
 msgid ""
 "``--view`` picks the direction the object is looked at from for this one "
 "run: ``front``, ``back``, ``left``, ``right``, ``top``, ``bottom`` or "
@@ -5495,7 +5813,7 @@ msgstr ""
 "就是任何对象的正面，不管它摆在哪里），后者是最终画面中哪个方向朝上。两者中的任何一个都会替换掉名字所解析出的那个向量，因此 ``--view "
 "top --viewport-up 0,1,0.5`` 可以在不把其余部分全部写出来的情况下，把俯视图倾斜一点："
 
-#: ../../source/cli.rst:2497
+#: ../../source/cli.rst:2685
 msgid ""
 "All three are the ``viewport_origin`` and ``viewport_up`` of a render "
 "file type in ``partcad.yaml`` (see :ref:`output-files`), passed for one "
@@ -5511,7 +5829,7 @@ msgstr ""
 "``readme`` 、装配说明书）则从不读取它们。PartCAD 采用 Z 轴朝上， ``+Y`` 指向远离主视图的方向，这也正是 ``+X``"
 " 位于主视图右侧的原因。"
 
-#: ../../source/cli.rst:2503
+#: ../../source/cli.rst:2691
 msgid ""
 "``--turn`` turns the object in front of that camera instead of moving the"
 " camera: by ``X,Y,Z`` degrees about the object's own axes, through its "
@@ -5522,7 +5840,7 @@ msgstr ""
 "``--turn`` 让对象在那台相机前转动，而不是移动相机：绕对象自己的轴、穿过它的中心转动 ``X,Y,Z`` 度，或者用一个数字绕 Z "
 "轴转动 -- 与 3D 视图的 Animate 转动它的方式相同。它可以与上述三者中的任何一个一起使用，并且就是文件类型的 ``turn`` ："
 
-#: ../../source/cli.rst:2511
+#: ../../source/cli.rst:2699
 msgid ""
 "``--style shaded`` draws a ``png`` or a ``jpeg`` lit and in perspective, "
 "as the Digital Thread's 3D view draws it, instead of as the projection's "
@@ -5536,7 +5854,7 @@ msgstr ""
 " 之类的名称）和 ``--background`` 与它配合使用。视频的每一帧也是这样绘制的，所以每一帧都是一张独立的图片 -- 参见 :ref"
 ":`shaded-pictures` 和 :ref:`videos` 。"
 
-#: ../../source/cli.rst:2516
+#: ../../source/cli.rst:2704
 msgid ""
 "``--reproducible`` and ``--no-reproducible`` are the file type's "
 "``reproducible`` passed the same way: which hidden-line algorithm draws "
@@ -5555,7 +5873,7 @@ msgstr ""
 "基于三角剖分工作，把曲线绘制成一串短线，在精确算法要花几分钟的模型上只需几秒。不指定时由文件类型决定。两者会把同一个几何体画成不同的形状、不同的数量，这就是要测量的图纸会用两种方式都画一遍并把两者对照读取的原因"
 "（``des-sketch-gen`` 技能的 ``measure.py compare`` 就是这么做的）。"
 
-#: ../../source/cli.rst:2529
+#: ../../source/cli.rst:2717
 msgid ""
 "``--no-visuals`` draws every part as it is, never as the :ref:`visual "
 "<part-visual>` it declares: the picture of what an export, ``pc qual "
@@ -5570,13 +5888,13 @@ msgstr ""
 "自己的图片（``svg``、``png``、``jpeg`` 和视频）把每个零件绘制成它的 visual，而其他一切 -- "
 "``dxf``、制图包的文件类型、每一种导出 -- 无论如何都按其本身绘制。从上方绘制的平面图加上它会显示墙的厚度："
 
-#: ../../source/cli.rst:2538
+#: ../../source/cli.rst:2726
 msgid ""
 "A rendered file is named after the object, so several views of one object"
 " go into directories of their own rather than over each other:"
 msgstr "渲染出的文件以对象命名，因此同一个对象的多个视图要分别放进各自的目录，否则会互相覆盖："
 
-#: ../../source/cli.rst:2548
+#: ../../source/cli.rst:2736
 msgid ""
 "``-t readme`` generates a markdown document instead of a projection: the "
 "package document (``README.md``, listing what the package declares, each "
@@ -5593,7 +5911,7 @@ msgstr ""
 "它由哪些零件和子装配体递归构成，按它们所来自的包分组并计数）。装配体也可以在包配置中通过在它的 ``render`` 小节里声明 "
 "``readme`` 来索取自己的文档。"
 
-#: ../../source/cli.rst:2555
+#: ../../source/cli.rst:2743
 msgid ""
 "The package document lists an object only under a picture of it, rendered"
 " with the image file type its ``render:`` section declares (``svg``, "
@@ -5609,7 +5927,7 @@ msgstr ""
 " render -t readme`` 会列出每个它能配图的对象。被该文件类型排除的、尚未最终确定的，以及在 ``--fast-only`` "
 "下声明了 ``timeout:`` 的对象，在有它们的图片之前不会列出。"
 
-#: ../../source/cli.rst:2561
+#: ../../source/cli.rst:2749
 msgid ""
 "Only assemblies that a package declares are listed as sub-assemblies. An "
 "assembly embedded in an Assembly YAML file's nested ``links:`` section "
@@ -5619,7 +5937,7 @@ msgstr ""
 "只有包所声明的装配体才会作为子装配体列出。嵌在 Assembly YAML 文件的嵌套 ``links:`` "
 "小节中的装配体不属于任何包，因此不会被单独列出：它所包含的零件会计入嵌入它的那个装配体。"
 
-#: ../../source/cli.rst:2565
+#: ../../source/cli.rst:2753
 msgid ""
 "``-t pdf`` and ``-t html`` generate the assembly instruction book of the "
 "assembly named: a title page, the same bill of materials, then a page per"
@@ -5644,7 +5962,7 @@ msgstr ""
 " design render`` 写出的是完整的说明书 -- 每一个需要构建的子装配体和每一个需要制造的零件都在内 -- 而下文的 ``pc "
 "instructions`` 则按要求写出其中的一部分。"
 
-#: ../../source/cli.rst:2576
+#: ../../source/cli.rst:2764
 msgid ""
 "A step is what a person does at once: one item put in place, and the "
 "fasteners that hold it. A link whose joint is made by going into the "
@@ -5658,7 +5976,7 @@ msgstr ""
 "而它又连接到上一个步骤的那个项目上，或者被压过那个项目（ ``interferes`` "
 "），那么它就在那一步里被装进去，而不是单独占一个步骤。步骤页会展示："
 
-#: ../../source/cli.rst:2581
+#: ../../source/cli.rst:2769
 msgid ""
 "the parts to pick out, in a box with how many of each: every fastener, "
 "and the item itself when it is under a quarter of the size of the "
@@ -5666,7 +5984,7 @@ msgid ""
 "screw is too small to find in them, and is counted here;"
 msgstr "要挑出来的零件，装在一个方框里并标明每种要几个：所有紧固件，以及当该项目本身小于成品装配体尺寸四分之一时也包括它。图片画的是一块板或一块面板；螺钉在图里小到找不到，所以在这里计数；"
 
-#: ../../source/cli.rst:2584
+#: ../../source/cli.rst:2772
 msgid ""
 "the item going on: everything placed before the step in grey — the "
 "assembly so far, which is what the reader has in front of them — and the "
@@ -5679,14 +5997,14 @@ msgstr ""
 "而该项目用蓝色表示，悬在接合处之外，并在它张开的那个间隙上画一条连线。这个间隙是该项目与它所接合对象两者最大尺寸的一半，除非该步骤在它的 "
 "``connect:`` 或 ``connectPorts:`` 小节中设置了 ``exploded:`` （参见 :doc:`/assy` ）；"
 
-#: ../../source/cli.rst:2588
+#: ../../source/cli.rst:2776
 msgid ""
 "when it is fastened, beside it, the fasteners going in: only the parts "
 "they join, in place, and the fasteners pulled out of their holes along "
 "the line they go in by;"
 msgstr "当它需要被紧固时，在它旁边画出正在装入的紧固件：只画它们所接合的那些零件，摆在原位，而紧固件则沿着它们装入的方向从各自的孔里拉出来；"
 
-#: ../../source/cli.rst:2590
+#: ../../source/cli.rst:2778
 msgid ""
 "the words of the ASSY file — the node's ``description`` — and below them,"
 " smaller, the model's account of the joint: which ports of what meet, how"
@@ -5697,7 +6015,7 @@ msgstr ""
 "以及在它下面、字号更小的、模型对这个接合处的说明：什么东西的哪些端口相遇、它是怎么装上去的、该项目还形成了哪些接合（ "
 "``alsoConnectPorts`` ），以及有多少个紧固件、装进什么、穿过什么。"
 
-#: ../../source/cli.rst:2594
+#: ../../source/cli.rst:2782
 msgid ""
 "Every step of an assembly is drawn from the one iso view that most of "
 "what moves in it comes out towards, so that one picture follows on from "
@@ -5714,7 +6032,7 @@ msgstr ""
 " PartCAD。HTML 是一个自包含的文件，一次显示一页，两侧有箭头（也可以用方向键）来翻页。与 ``readme`` "
 "一样，装配体也可以在包配置中通过在它的 ``render`` 小节里声明 ``pdf`` 或 ``html`` 来索取这两种文档。"
 
-#: ../../source/cli.rst:2602
+#: ../../source/cli.rst:2790
 msgid ""
 "Declaring one with a ``path`` says the opposite: that this ``pdf`` is a "
 "file of the package's own — a drawing, a datasheet — written by that "
@@ -5725,7 +6043,7 @@ msgstr ""
 "是包自己的一个文件——一张工程图、一份数据手册——像其他任何文件类型一样由相应实现写出，并且不会再在它之上生成装配说明书（参见 :ref"
 ":`output-files` ）。"
 
-#: ../../source/cli.rst:2606
+#: ../../source/cli.rst:2794
 msgid ""
 "Both formats are only defined for an assembly declared as ``type: assy``:"
 " the steps come from the Assembly YAML file, and an assembly that has "
@@ -5739,11 +6057,11 @@ msgstr ""
 "``manufacturable: false`` ）同样会被拒绝；要无论如何都生成该文档，请传入 ``--ignore-"
 "manufacturability`` 。"
 
-#: ../../source/cli.rst:2611
+#: ../../source/cli.rst:2799
 msgid "``pc render``, ``pc export`` and ``pc cam``"
 msgstr "``pc render``、``pc export`` 和 ``pc cam``"
 
-#: ../../source/cli.rst:2612
+#: ../../source/cli.rst:2800
 msgid ""
 "What ``pc design render``, ``pc design export`` and ``pc design cam`` "
 "were called before there was a ``pc design``. All three still run, as "
@@ -5789,11 +6107,11 @@ msgstr ""
 "``launch.json`` 中写入 ``pc design render`` ，并能识别之前写入的 ``pc render`` "
 "，而不再添加第二个“Render”。"
 
-#: ../../source/cli.rst:2629
+#: ../../source/cli.rst:2817
 msgid "``pc instructions``"
 msgstr "``pc instructions``"
 
-#: ../../source/cli.rst:2630
+#: ../../source/cli.rst:2818
 msgid ""
 "Write the assembly instructions of the assembly named, as ``-t pdf`` (the"
 " default) or ``-t html``, into the current directory or the one ``-O`` "
@@ -5805,19 +6123,19 @@ msgstr ""
 "``pc design render -t pdf`` 写出的那本说明书，也是 IDE 的 **Assembly** "
 "标签页所显示并保存的那一本；区别在于它会询问要写出其中多少内容："
 
-#: ../../source/cli.rst:2634
+#: ../../source/cli.rst:2822
 msgid ""
 "on its own, this assembly's own steps, in the order of its links, with a "
 "sub-assembly added as the finished thing it is;"
 msgstr "单独使用时，写出本装配体自己的各个步骤，顺序与它的链接一致，其中子装配体按它装好后的成品形态加入；"
 
-#: ../../source/cli.rst:2636
+#: ../../source/cli.rst:2824
 msgid ""
 "``-r``/``--recursive`` puts in the steps of every sub-assembly that is "
 "built, each just before the step that adds it;"
 msgstr "``-r`` / ``--recursive`` 会把每一个需要构建的子装配体的步骤也放进来，各自紧挨在添加它的那一步之前；"
 
-#: ../../source/cli.rst:2638
+#: ../../source/cli.rst:2826
 msgid ""
 "``-b``/``--build-parts`` puts in how to make every part that is built, "
 "each just before the step that first needs it. Primitive for now: the "
@@ -5827,14 +6145,14 @@ msgstr ""
 "``-b`` / ``--build-parts`` "
 "会把每一个需要制造的零件的做法也放进来，各自紧挨在第一个需要它的步骤之前。目前还比较简陋：写出制造说明，并在零件声明了加工路径时把路径画出来。"
 
-#: ../../source/cli.rst:2642
+#: ../../source/cli.rst:2830
 #, fuzzy
 msgid ""
 "What is built and what is bought is what was chosen for this assembly "
-"with ``pc bvb``, or in the IDE's **Build vs Buy** tab. The choices are "
-"kept on the machine they were made on, in "
-"``~/.partcad/garage/default/bvb/<assembly, escaped>.json``. Where nothing"
-" was chosen, a line item that can be either is bought, as ``pc bom`` "
+"with ``pc manuf bvb``, or in the IDE's **Build vs Buy** tab. The choices "
+"are kept on the machine they were made on, in "
+"``~/.partcad/shops/<shop>/bvb/<assembly, escaped>.json``. Where nothing "
+"was chosen, a line item that can be either is bought, as ``pc bom`` "
 "assumes too. The book's own bill of materials follows the same choices: "
 "its stock is what the parts it says how to make are made from, and "
 "nothing inside a sub-assembly that is bought whole is made. The steps and"
@@ -5847,17 +6165,17 @@ msgstr ""
 "也同样假定。说明书自身的物料清单遵循同样的选择：它的坯料是它说明如何制造的那些零件所用的坯料，而整体采购的子装配体内部的任何东西都不制造。步骤和页面的顺序与"
 " IDE 的 **Build** 标签页列出的顺序完全一致，因此在那里选中的某一步与文件中的某一页就是同一步。"
 
-#: ../../source/cli.rst:2650
+#: ../../source/cli.rst:2838
 msgid ""
 "The file is written by ``pc`` itself, on the machine it runs on, "
 "whichever machine the daemon is on."
 msgstr "该文件由 ``pc`` 自己写出，写在它自己运行的那台机器上，无论守护进程在哪台机器上。"
 
-#: ../../source/cli.rst:2659
+#: ../../source/cli.rst:2847
 msgid "Interacting with IDE"
 msgstr "与 IDE 交互"
 
-#: ../../source/cli.rst:2661
+#: ../../source/cli.rst:2849
 #, fuzzy
 msgid ""
 "Putting an object in front of a person, in one of two windows -- the "
@@ -5883,11 +6201,11 @@ msgstr ""
 "的事。``pc ide view`` 以前叫 ``pc inspect`` ，``pc adhoc ide open`` 以前叫 ``pc "
 "open`` ；那些名称仍然可用，不会出现在 ``pc --help`` 中，并会在 stderr 上提示改用什么。"
 
-#: ../../source/cli.rst:2670
+#: ../../source/cli.rst:2858
 msgid "``pc ide view``"
 msgstr "``pc ide view``"
 
-#: ../../source/cli.rst:2671
+#: ../../source/cli.rst:2859
 msgid ""
 "View a part, assembly, or scene in the Digital Thread. Use ``-V`` for a "
 "verbal (text) description instead of a visual one, and ``-p "
@@ -5896,7 +6214,7 @@ msgstr ""
 "在 Digital Thread 中查看零件、装配体或场景。使用 ``-V`` 获取文字描述而不是可视化显示，使用 ``-p "
 "<name>=<value>`` 设置参数。"
 
-#: ../../source/cli.rst:2674
+#: ../../source/cli.rst:2862
 msgid ""
 "One flag per tab of the viewer opens it on that tab, named "
 "``--<group>-<tab>`` the way the viewer's two strips read: ``--design-"
@@ -5911,7 +6229,7 @@ msgid ""
 "none, the viewer stays on whichever tab it is on."
 msgstr ""
 
-#: ../../source/cli.rst:2682
+#: ../../source/cli.rst:2870
 msgid ""
 "FEA and CFD each hold a strip of studies of their own, and a flag names "
 "one after the tab: ``--analysis-fea-static`` (``pc cae fea``), "
@@ -5923,7 +6241,7 @@ msgid ""
 " the object declares scenarios of."
 msgstr ""
 
-#: ../../source/cli.rst:2688
+#: ../../source/cli.rst:2876
 msgid ""
 "The analysis tabs and Qualification's Multibody list the scenarios the "
 "object declares and select the first; ``--scenario <name>`` selects the "
@@ -5939,11 +6257,11 @@ msgid ""
 "shows the last answer, and is run by **Analyse**."
 msgstr ""
 
-#: ../../source/cli.rst:2704
+#: ../../source/cli.rst:2892
 msgid "``pc ide install``"
 msgstr "``pc ide install``"
 
-#: ../../source/cli.rst:2705
+#: ../../source/cli.rst:2893
 msgid ""
 "Install the PartCAD extension into an editor on this machine -- the "
 "PartCAD IDE, VSCodium or Visual Studio Code, whichever of ``partcad-"
@@ -5960,7 +6278,7 @@ msgstr ""
 "``partcad-<version>.vsix`` -- 最新的那一个，或者 ``--version`` 所指名的那一个 -- 也可以是用 "
 "``--vsix`` 给出的、磁盘上的某个 ``.vsix``。``--`` 之后的内容都会附到编辑器的命令行上，这也是使用它自己的配置档的办法："
 
-#: ../../source/cli.rst:2718
+#: ../../source/cli.rst:2906
 msgid ""
 "``PARTCAD_BASE_URL`` replaces the release's download directory, as it "
 "does for ``pc upgrade``. Like ``pc upgrade``, it changes this machine and"
@@ -5969,11 +6287,11 @@ msgstr ""
 "``PARTCAD_BASE_URL`` 替换发布版的下载目录，与它对 ``pc upgrade`` 的作用相同。与 ``pc upgrade``"
 " 一样，它改变的是本机，并且不向任何守护进程询问任何事情。"
 
-#: ../../source/cli.rst:2721
+#: ../../source/cli.rst:2909
 msgid "``pc ide workspace``"
 msgstr "``pc ide workspace``"
 
-#: ../../source/cli.rst:2722
+#: ../../source/cli.rst:2910
 msgid ""
 "Open a directory -- by default the current one -- as the workspace of an "
 "editor on this machine, in the **PartCAD workbench**: the window comes up"
@@ -5985,7 +6303,7 @@ msgstr ""
 " Explorer，而不是文件列表。编辑器的查找方式与 ``pc ide install`` 相同，也可以用 ``--with`` 指名，而 "
 "``--`` 之后的内容都会附到它的命令行上。"
 
-#: ../../source/cli.rst:2733
+#: ../../source/cli.rst:2921
 msgid ""
 "An editor's command line can open a folder but not run a command in the "
 "window it opens, so ``pc ide workspace`` leaves a request under "
@@ -6005,21 +6323,21 @@ msgstr ""
 "``pc ide open`` -- "
 "后者把一个对象呈现在人面前的某个设计应用程序里，并等着它被编辑完回来；而这条命令在编辑器拿到该文件夹之后就立即返回。"
 
-#: ../../source/cli.rst:2741
+#: ../../source/cli.rst:2929
 msgid "``pc ide state``"
 msgstr "``pc ide state``"
 
-#: ../../source/cli.rst:2742
+#: ../../source/cli.rst:2930
 msgid ""
 "Print what the PartCAD IDE on this machine is showing, as YAML (the "
 "default) or ``--json``::"
 msgstr "打印本机上的 PartCAD IDE 当前显示的内容，格式为 YAML（默认）或 ``--json``::"
 
-#: ../../source/cli.rst:2747
+#: ../../source/cli.rst:2935
 msgid "One document, one entry per view:"
 msgstr "一份文档，每个视图一项："
 
-#: ../../source/cli.rst:2749
+#: ../../source/cli.rst:2937
 msgid ""
 "``explorer`` -- what is selected in the PartCAD Explorer: each row's "
 "``kind`` (``part``, ``assembly``, ``package``, ...), its full ``path`` "
@@ -6030,20 +6348,26 @@ msgstr ""
 "（``part``、``assembly``、``package`` 等）、完整的 ``path`` "
 "（``//pub/examples:cube``，或者包自身的路径）、它被声明成什么，以及它从哪个文件读取。"
 
-#: ../../source/cli.rst:2752
+#: ../../source/cli.rst:2940
 msgid ""
-"``inspector`` -- the object the PartCAD Inspector shows: its properties, "
-"every parameter it declares with what the field holds **now** "
-"(``value``), and what the object was last shown with (``applied``). The "
-"two differ when a value has been typed and Update not pressed. ``live: "
-"false`` says the Inspector's panel could not be asked -- it is collapsed "
-"-- and the values are the applied ones."
+"``inspector`` -- the object on screen, as the Digital Thread's header and"
+" its two drawers say it: its ``properties`` (the rows of the **Details** "
+"drawer), every parameter it declares with what its field in the "
+"**Parameters** drawer holds **now** (``value``), and what the object was "
+"last shown with (``applied``). The two differ when a value has been typed"
+" and **Apply** not pressed. ``live: false`` says the panel could not be "
+"asked -- it is closed, or behind another editor -- and the values are the"
+" applied ones. The entry is named after the PartCAD Inspector, the view "
+"that used to say this and is now the header; the name and the fields are "
+"kept, since scripts read them."
 msgstr ""
-"``inspector`` ——PartCAD Inspector 显示的对象：它的属性，它声明的每一个参数，以及该字段 **当前** "
-"的内容（``value``）和对象上次显示时使用的值（``applied``）。如果输入了值却没有按 Update，两者就会不同。``live: "
-"false`` 表示无法询问 Inspector 面板（它被折叠了），此时报告的是已应用的值。"
+"``inspector`` -- 屏幕上的对象，如 Digital Thread 的标题栏及其两个抽屉所述：它的 ``properties`` （"
+" **Details** 抽屉中的各行）、它声明的每个参数及其在 **Parameters** 抽屉中的字段 **此刻** 所持有的值（ "
+"``value`` ），以及对象上一次显示时所用的值（ ``applied`` ）。当已键入某个值但尚未按下 **Apply** 时，两者会不同。"
+" ``live: false`` 表示无法询问面板 -- 它已关闭，或位于另一个编辑器后面 -- 此时这些值是已应用的值。该条目以 PartCAD"
+" Inspector 命名，这个视图过去负责呈现这些内容，如今已由标题栏取代；名称和字段都保留了下来，因为有脚本在读取它们。"
 
-#: ../../source/cli.rst:2756
+#: ../../source/cli.rst:2947
 #, fuzzy
 msgid ""
 "``viewer`` -- the Digital Thread: the ``tab`` and ``subTab`` on screen "
@@ -6075,7 +6399,7 @@ msgstr ""
 "写入它的临时目录（在 Linux 上是 ``/tmp/partcad-viewer-design-"
 "2d-<time>.png``）；无法截图时——面板已关闭，或被另一个编辑器挡住——由 ``screenshotError`` 说明原因。"
 
-#: ../../source/cli.rst:2769
+#: ../../source/cli.rst:2960
 msgid ""
 "The IDE is asked over the socket ``pc ide view`` shows things on, so this"
 " needs no daemon and no workspace, and runs where the IDE does. The 3D "
@@ -6088,17 +6412,17 @@ msgstr ""
 "所在的地方运行即可。3D 视图的文字标注是叠加在画布之上而不是画在画布里的，所以截图中没有它们。在 Linux 上打开两个 VS Code "
 "窗口时，内核会把询问交给其中一个；``window.workspaceFolders`` 会说明是哪一个回答的。"
 
-#: ../../source/cli.rst:2774
+#: ../../source/cli.rst:2965
 msgid "``pc ide open`` and ``pc adhoc ide open``"
 msgstr "``pc ide open`` 和 ``pc adhoc ide open``"
 
-#: ../../source/cli.rst:2775
+#: ../../source/cli.rst:2966
 msgid ""
 "Open an object of a package -- or, with ``pc adhoc ide open``, a file -- "
 "in a third-party application, on this machine::"
 msgstr "在本机上用第三方应用程序打开包中的某个对象 -- 或者用 ``pc adhoc ide open`` 打开一个文件::"
 
-#: ../../source/cli.rst:2791
+#: ../../source/cli.rst:2982
 msgid ""
 "``pc ide open`` names its object as every command does -- ``bolt``, ``-P "
 "<package> bolt``, ``//pub/std/metric/m:bolt`` -- with ``-p "
@@ -6112,7 +6436,7 @@ msgstr ""
 "``-s``、``-a`` 或 ``-S`` 跳过查找它是草图、装配体还是场景。守护进程说明该名称是哪个对象、它的类型以及读取它的文件（ "
 "``object.source`` ），然后发生以下两种情况之一："
 
-#: ../../source/cli.rst:2797
+#: ../../source/cli.rst:2988
 msgid ""
 "**Its own file** is opened -- exactly as ``pc adhoc ide open`` opens a "
 "file, edits brought back included -- when it is a file of this "
@@ -6124,7 +6448,7 @@ msgstr ""
 "会转换为应用程序能打开的文件并能转换回来的文件（例如交给 Blender 的 STEP 零件）时，打开的是 **它自己的文件** -- 与 "
 "``pc adhoc ide open`` 打开文件完全一样，包括带回修改。"
 
-#: ../../source/cli.rst:2801
+#: ../../source/cli.rst:2992
 msgid ""
 "**A copy, written by the package**, is opened otherwise: a script, an "
 "alias, an assembly, a scene not already in the format its application "
@@ -6153,7 +6477,7 @@ msgstr ""
 " -- 模型，或仅它的某个网格 -- 整个目录会被移到一旁，名称为副本目录加上 ``-edited-<time>`` "
 "，这样下次打开对象（会写一个新副本）不会覆盖任何东西；编辑过的文件路径会打印出来，因为对象没有可以写回的文件。"
 
-#: ../../source/cli.rst:2814
+#: ../../source/cli.rst:3005
 msgid ""
 "A file that is there is still opened as a file by ``pc ide open``, for an"
 " editor older than ``pc adhoc ide open``, with a note on standard error "
@@ -6169,7 +6493,7 @@ msgstr ""
 "仍可能是一个对象（对象名称可以包含 ``/`` ），因此在工作区内，或带 ``-P``、``-s``、``-a``、``-S`` 或 ``-p``"
 " 时，会按对象查找，查不到时说明两者都不是；在工作区之外，或带 ``--type`` 或 ``--kind`` 时，则视为缺失的文件。"
 
-#: ../../source/cli.rst:2821
+#: ../../source/cli.rst:3012
 #, python-brace-format
 msgid ""
 "``--list-supported`` lists the applications that can be named here, "
@@ -6183,7 +6507,7 @@ msgstr ""
 "自带的和工作区各包声明的：各自能打开什么、由哪个包声明、本机是否已安装，或 ``--use-docker`` 会从哪个镜像运行它。带 "
 "``--json`` 时是一个对象 ``{\"applications\": [...]}`` 。它不打开任何东西。"
 
-#: ../../source/cli.rst:2826
+#: ../../source/cli.rst:3017
 msgid ""
 "``--with`` names the application: ``freecad`` (the default), ``blender`` "
 "and ``kicad`` for a board are the ones PartCAD itself ships. ``gazebo`` "
@@ -6207,7 +6531,7 @@ msgstr ""
 "Files`` ，在 Linux 上还会查找 flatpak。Gazebo 会按它用过的全部三个名字（ ``gz sim`` 、 ``ign "
 "gazebo`` 、 ``gazebo`` ）查找，机器上有哪个就用哪个。"
 
-#: ../../source/cli.rst:2836
+#: ../../source/cli.rst:3027
 msgid ""
 "**Both wait for the application to close**, and then bring back what was "
 "done in it. Each application declares what it opens, best first "
@@ -6236,7 +6560,7 @@ msgstr ""
 " ``--type`` 指明——``.py`` 可能是 CadQuery 脚本、build123d 脚本或 SDF 脚本——VS Code "
 "扩展会传入所点击对象的声明类型。"
 
-#: ../../source/cli.rst:2848
+#: ../../source/cli.rst:3039
 msgid ""
 "``--kind sketch`` says the file holds a sketch, which is converted "
 "between sketch formats rather than part formats: an application that "
@@ -6248,7 +6572,7 @@ msgstr ""
 " 比如来自 ``partcad-cadcraft`` 插件的 CADCraft，它列出 DWG 和 DXF -- DXF 草图原样交过去，而 "
 "SVG 草图、CadQuery 或 build123d 草图则交给它 PartCAD 为其绘制的那个 DXF::"
 
-#: ../../source/cli.rst:2855
+#: ../../source/cli.rst:3046
 msgid ""
 "The type alone does not say which: a ``cadquery`` file declared under "
 "``sketches:`` is a drawing, the same file under ``parts:`` a solid. The "
@@ -6258,7 +6582,7 @@ msgstr ""
 "单凭类型说明不了是哪一种：在 ``sketches:`` 下声明的 ``cadquery`` 文件是一张图纸，而同一个文件在 ``parts:``"
 " 下就是一个实体。VS Code 扩展会传入所点击对象的种类。``pc ide open`` 两者都不需要：包说明了它的对象是什么。"
 
-#: ../../source/cli.rst:2859
+#: ../../source/cli.rst:3050
 msgid ""
 "FreeCAD is started with ``--disable-addon Start``: its Start page -- the "
 "welcome screen, with the first-run wizard in it -- is a module of its "
@@ -6276,7 +6600,7 @@ msgstr ""
 "不认识这个选项，会不打开窗口立即退出，因此立即以错误退出且什么也没改变的应用程序，会去掉其 ``open:`` 条目标记为 "
 "``optionalArgs`` 的参数后重新启动。带空格的文件名从命令行到应用程序始终是一个参数，在容器中也一样：途中没有任何东西会拆分它。"
 
-#: ../../source/cli.rst:2867
+#: ../../source/cli.rst:3058
 msgid ""
 "``--origin page|drawing``, to ``pc adhoc ide open``, says where an SVG "
 "sketch's (0, 0) is, as its declaration's ``origin:`` does (see "
@@ -6294,21 +6618,21 @@ msgstr ""
 "的导出转换回源文件，导出会说明它按草图自身坐标绘制，读取时也按此理解：未经编辑时，往返后草图仍在原处。VS Code 扩展在草图声明了 "
 "``origin:`` 时会传入它，``pc ide open`` 则直接从声明读取（ ``object.source`` 会说明）。"
 
-#: ../../source/cli.rst:2874
+#: ../../source/cli.rst:3065
 msgid ""
 "When the application closes, the file it was given is compared with what "
 "it was before:"
 msgstr "应用程序关闭时，会把交给它的文件与之前的状态进行比较："
 
-#: ../../source/cli.rst:2876
+#: ../../source/cli.rst:3067
 msgid "**Unchanged** -- nothing happens, and ``No changes.`` says so."
 msgstr "**未改动**——什么也不做，并以 ``No changes.`` 说明。"
 
-#: ../../source/cli.rst:2877
+#: ../../source/cli.rst:3068
 msgid "**Changed, and opened as it is** -- the edit is already in your file."
 msgstr "**已改动，且是按原样打开的**——修改已经在你的文件里了。"
 
-#: ../../source/cli.rst:2878
+#: ../../source/cli.rst:3069
 msgid ""
 "**Changed, and converted first** -- the edited copy is converted back "
 "into the object's own format and written over its source, when that "
@@ -6323,7 +6647,7 @@ msgstr ""
 "``dxf`` 和 ``svg`` "
 "），编辑后的副本会被转换回对象自己的格式并覆盖其来源。脚本不在此列：它的修改留在原处，并打印出路径，因为用生成零件的程序的输出去覆盖这个程序，会把程序毁掉。"
 
-#: ../../source/cli.rst:2884
+#: ../../source/cli.rst:3075
 msgid ""
 "An application that saves beside what it opened -- KiCad -- has its whole"
 " directory compared rather than the one file. Interrupting either "
@@ -6333,7 +6657,7 @@ msgstr ""
 "对于把内容保存在所打开文件旁边的应用程序——KiCad——比较的是整个目录，而不是那一个文件。中断任一命令（ ``Ctrl+C`` "
 "）会结束等待，并让应用程序继续开着；此后在其中保存的内容不会被带回。"
 
-#: ../../source/cli.rst:2888
+#: ../../source/cli.rst:3079
 msgid ""
 "MuJoCo reads MJCF and no other model format, and a scene that is not "
 "already one is **not** converted here. That is not an omission: MJCF is "
@@ -6353,7 +6677,7 @@ msgstr ""
 "ide open <scene>`` 会向包索取一个。应用程序的 ``open:`` 条目列出了它自己的格式所使用的扩展名（ "
 "``sceneExtensions`` ），正因如此，本来就是该格式的文件可以完全不经转换直接交过去。"
 
-#: ../../source/cli.rst:2896
+#: ../../source/cli.rst:3087
 msgid ""
 "An object that only means something inside a package -- an ASSY file, a "
 "URDF -- has nothing to convert ad-hoc, and ``pc adhoc ide open`` refuses "
@@ -6367,7 +6691,7 @@ msgstr ""
 "export -t stl`` ），或把场景导出为其引擎的格式（ ``pc design export -t sim-mujoco:mjcf`` "
 "），再打开导出的结果。"
 
-#: ../../source/cli.rst:2901
+#: ../../source/cli.rst:3092
 msgid ""
 "KiCad is handed the board rather than the file named, when the two are "
 "not the same: a ``kicad`` part *is* the STEP file KiCad's command line "
@@ -6383,7 +6707,7 @@ msgstr ""
 "）。这里不会创建任何东西，也不会渲染任何东西——旁边没有电路板的文件会按原样交过去。除 Blender "
 "之外的每一个应用程序，拿到的都是它被指向的那个文件，无论里面装的是什么。"
 
-#: ../../source/cli.rst:2907
+#: ../../source/cli.rst:3098
 msgid ""
 "With ``--use-docker``, a machine that has no local installation runs the "
 "application in a container instead, started the way PartCAD starts every "
@@ -6416,13 +6740,13 @@ msgstr ""
 "open-<application>-home``），因此比容器存在得更久。不使用 ``--use-docker`` 时，既没有该应用程序也没有 "
 "Docker 的机器会得到明确提示，而不是留下一条悄无声息什么也没做的命令。"
 
-#: ../../source/cli.rst:2920
+#: ../../source/cli.rst:3111
 msgid ""
 "The file reaches the container one of two ways, and ``useDockerRemote`` "
 "chooses:"
 msgstr "文件以两种方式之一进入容器，由 ``useDockerRemote`` 选择："
 
-#: ../../source/cli.rst:2922
+#: ../../source/cli.rst:3113
 msgid ""
 "**mount** (the default) -- the directory holding the file is mounted at "
 "the path it has on the host, so one path means the same thing on both "
@@ -6442,7 +6766,7 @@ msgstr ""
 "``PC_DOCKER_MOUNT_SOURCES``，或使用 "
 "``useDockerRemote``）。不在任何工作区内时，只挂载文件自己所在的目录，而不是运行命令时所在的目录。"
 
-#: ../../source/cli.rst:2929
+#: ../../source/cli.rst:3120
 #, python-brace-format
 msgid ""
 "**upload** (``useDockerRemote: true``, or ``PC_USE_DOCKER_REMOTE=true``) "
@@ -6459,7 +6783,7 @@ msgstr ""
 "守护进程需要的就是这种方式。把路径加引号嵌入脚本中的 ``fileArgs`` "
 "模板（``{path_repr}``）无法以这种方式发送，会被拒绝；而 ``{path}`` （作为独立参数的路径）可以。"
 
-#: ../../source/cli.rst:2935
+#: ../../source/cli.rst:3126
 msgid ""
 "A containerised application draws on the host's X display. On Linux that "
 "display is usually a socket, which is shared with the container along "
@@ -6473,7 +6797,7 @@ msgstr ""
 "一起共享给容器，无需任何配置；而通过 TCP 访问的显示——转发来的显示，或 macOS、Windows 上的 X "
 "服务器（XQuartz、VcXsrv）——则必须先安装好，并允许它接受连接。如果一个都没有，命令会告诉你该安装哪一个、该运行什么，而不是启动一个窗口永远不会出现的容器。"
 
-#: ../../source/cli.rst:2941
+#: ../../source/cli.rst:3132
 #, fuzzy
 msgid ""
 "The window always opens here, from the command, and never from the "
@@ -6491,7 +6815,7 @@ msgstr ""
 "open`` 除非有东西要转换，否则什么都不问它。``--json`` 把发生了什么（或没能打开的原因）作为一个对象打印出来，VS Code "
 "扩展的“Open in...”右键菜单读取的正是它；副本所属的对象以 ``object`` 出现在其中。"
 
-#: ../../source/cli.rst:2948
+#: ../../source/cli.rst:3139
 #, python-brace-format
 msgid ""
 "Each thing it does on the way -- a conversion, which of the two routes it"
@@ -6517,7 +6841,7 @@ msgstr ""
 "，或在选定其中任何一种之前停止时为 ``null`` ）、``attempted`` （同样内容的一句话）、``command`` 和 "
 "``container`` 。这就是“容器启动不了”和“FreeCAD 启动不了”之间的区别，单凭错误信息并不总能区分。"
 
-#: ../../source/cli.rst:2958
+#: ../../source/cli.rst:3149
 msgid ""
 "The application's image is fetched before anything is started from it, as"
 " a step of its own: the first open of a containerised application "
@@ -6529,7 +6853,7 @@ msgstr ""
 "应用程序的镜像在从它启动任何东西之前先行拉取，作为单独的一步：首次打开容器化的应用程序会下载它，这可能需要几分钟。在终端中，命令在运行期间 -- "
 "直到应用程序关闭为止 -- 是一个 ``Open`` 进程，下载是它的 ``Download`` 动作，行上显示进度::"
 
-#: ../../source/cli.rst:2966
+#: ../../source/cli.rst:3157
 #, python-brace-format
 msgid ""
 "With ``--no-ansi`` that is a ``PROGRESS: Download: <image>: <percent>%`` "
@@ -6554,15 +6878,15 @@ msgstr ""
 "是应用程序退出时的值；应用程序非正常退出不算打开失败（它可能被使用过后在退出途中崩溃），但立即非正常退出且什么也没改变的，多半根本没有启动，``detail``"
 " 会说明这一点，并给出可在终端中运行以查看原因的命令。"
 
-#: ../../source/cli.rst:2978
+#: ../../source/cli.rst:3169
 msgid "Interacting with AI agents"
 msgstr "与 AI 智能体交互"
 
-#: ../../source/cli.rst:2980
+#: ../../source/cli.rst:3171
 msgid "``pc mcp``"
 msgstr "``pc mcp``"
 
-#: ../../source/cli.rst:2981
+#: ../../source/cli.rst:3172
 msgid ""
 "Serve the `Model Context Protocol <https://modelcontextprotocol.io>`_ on "
 "stdio, so that an AI agent can drive PartCAD: list a package's objects, "
@@ -6578,7 +6902,7 @@ msgstr ""
 "客户端会把它作为子进程启动；它和其他每一条 ``pc`` 命令一样，都是本工作区守护进程的客户端，并为 ``-p`` "
 "所指名的包、或者当前目录提供服务。"
 
-#: ../../source/cli.rst:2992
+#: ../../source/cli.rst:3183
 msgid ""
 "The agent may name files only inside the workspace unless ``--allow-path "
 "DIR`` (repeatable) or ``--allow-any-path`` says otherwise. "
@@ -6587,7 +6911,7 @@ msgstr ""
 "除非 ``--allow-path DIR`` （可重复）或 ``--allow-any-path`` "
 "另有说明，智能体只能指名工作区内部的文件。:doc:`/ai_agents/mcp` 列出了各个工具以及每种 MCP 客户端的配置方法。"
 
-#: ../../source/cli.rst:2995
+#: ../../source/cli.rst:3186
 msgid ""
 "``--root PATH --from FILE`` is what ``pc init`` writes into an agent's "
 "configuration: the PartCAD root to serve, relative to the folder holding "
@@ -6602,47 +6926,56 @@ msgstr ""
 "mcp`` 会从当前目录向上查找它。Claude Code 会读取从启动目录往上每一级文件夹的 ``.mcp.json`` "
 "，并在启动它的那个目录里启动服务器，所以相对于当前目录的路径在每个目录里都会是不同的路径。"
 
-#: ../../source/cli.rst:3003
+#: ../../source/cli.rst:3194
 msgid "Workflow commands"
 msgstr "工作流命令"
 
-#: ../../source/cli.rst:3005
+#: ../../source/cli.rst:3196
 msgid "``pc supply``"
 msgstr "``pc supply``"
 
-#: ../../source/cli.rst:3006
+#: ../../source/cli.rst:3197
 msgid "Manage the supply chain of the current project:"
 msgstr "管理当前项目的供应链："
 
-#: ../../source/cli.rst:3008
+#: ../../source/cli.rst:3199
 msgid "``pc supply caps`` — Show the capabilities of a provider."
 msgstr "``pc supply caps`` — 显示某个提供方的能力。"
 
-#: ../../source/cli.rst:3009
+#: ../../source/cli.rst:3200
 msgid ""
 "``pc supply find`` — Find suppliers: ask each one whether it has the "
 "item, and name the ones that do. ``--list`` names the ones that would be "
 "asked instead, and asks none of them (see below)."
 msgstr ""
 
-#: ../../source/cli.rst:3011
+#: ../../source/cli.rst:3202
+#, fuzzy
 msgid ""
 "``pc supply quote`` — Get a quote from suppliers. Each supplier is quoted"
 " the part the way it sells it -- its own SKU, or an alias's (see :ref"
 ":`bought-through-alias`). ``--cheapest`` prices every way each supplier "
-"has each part, packs included, and orders the cheapest."
+"has each part, packs included, and orders the cheapest. A line that a "
+"supplier has only some of can be split between it and the next (see :ref"
+":`supply-split`)."
 msgstr ""
 "``pc supply quote`` — 从供应商获取报价。向每个供应商报价的是它出售该零件的方式 -- 它自己的 SKU，或别名的 "
 "SKU（参见 :ref:`bought-through-alias` ）。``--cheapest`` "
 "会为每个供应商拥有每个零件的各种方式定价，包括各种包装，并选出最便宜的。"
 
-#: ../../source/cli.rst:3014
+#: ../../source/cli.rst:3206
 msgid ""
 "``pc supply order`` — Order a quote, once you have seen what it comes to "
 "and agreed (see :ref:`supply-order`)."
 msgstr "``pc supply order`` — 在看过总价并同意之后，按报价下单（参见 :ref:`supply-order` ）。"
 
-#: ../../source/cli.rst:3016
+#: ../../source/cli.rst:3207
+msgid ""
+"``pc supply open`` — Open a supplier's inventory in your browser, on one "
+"item if you name one (see :ref:`supply-open`)."
+msgstr ""
+
+#: ../../source/cli.rst:3210
 msgid ""
 "``find`` and ``quote`` take parts and assemblies alike. A requested "
 "assembly that is sold assembled (one with ``vendor`` and ``sku`` set, see"
@@ -6657,12 +6990,12 @@ msgstr ""
 "），就按一个条目订购。其他任何装配体都会按它所由以构成的那些对象来采购，并且遍历会在每一个按整件出售的子装配体处停下：这样的子装配体会按一个条目订购，而不会被拆开。传入"
 " ``--recursive`` （ ``-r`` ）可以无视这一点，一路遍历到零件，并按零件订购。"
 
-#: ../../source/cli.rst:3022
+#: ../../source/cli.rst:3216
 #, fuzzy
 msgid ""
 "Neither looks for or quotes what the user chose to build for the object "
-"asked about, with ``pc bvb`` or in the IDE's **Build vs Buy** tab (kept "
-"on this machine and sent with the request, as ``pc bom`` and ``pc "
+"asked about, with ``pc manuf bvb`` or in the IDE's **Build vs Buy** tab "
+"(kept on this machine and sent with the request, as ``pc bom`` and ``pc "
 "instructions`` send it): a part chosen to be built is procured as the "
 "stock it is made from, and an assembly chosen to be built as what it is "
 "made of, even when it is sold assembled. Both run on the daemon, like "
@@ -6674,7 +7007,7 @@ msgstr ""
 "一样）：被选为自制的零件按制造它的坯料采购，被选为自制的装配体即使以成品出售，也按其构成采购。两者都在守护进程上运行，与 ``pc bom`` "
 "一样：供应提供方是插件，向它询问就是在守护进程拥有的沙箱或容器中运行它的代码。"
 
-#: ../../source/cli.rst:3028
+#: ../../source/cli.rst:3222
 msgid ""
 "``pc supply find --list`` answers who there is to ask, before anybody is "
 "asked: every provider each item would be looked for at, in the order they"
@@ -6684,7 +7017,7 @@ msgid ""
 "alone with ``--provider``:"
 msgstr ""
 
-#: ../../source/cli.rst:3038
+#: ../../source/cli.rst:3232
 #, python-brace-format
 msgid ""
 "A part that is made to order (see :ref:`procurement`) is listed as "
@@ -6695,7 +7028,7 @@ msgid ""
 "``find`` prints."
 msgstr ""
 
-#: ../../source/cli.rst:3043
+#: ../../source/cli.rst:3237
 msgid ""
 "A scene is never ordered as one item -- nobody sells an arrangement -- "
 "and what nobody supplies in it, its walls and its floor among them, is "
@@ -6712,7 +7045,7 @@ msgstr ""
 "them”之下，而不会导致失败：房间按可以为它买到的东西来定价。其他任何东西要么整体报价，要么报告为无人供应，除非给了 ``--ignore-"
 "missing`` ，它会按对待场景内容的方式对待所要求的零件和装配体以及它们的构成。场景和装配体都需要的某个项目，以装配体的失败为准。"
 
-#: ../../source/cli.rst:3050
+#: ../../source/cli.rst:3244
 msgid ""
 "Every price is printed in the currency it is in. A provider that does not"
 " say which is taken to quote in its ``currency`` parameter, and one that "
@@ -6722,11 +7055,115 @@ msgstr ""
 "每个价格都以其所属的货币打印。没有说明货币的提供方，会被认为以它的 ``currency`` "
 "参数中的货币报价，而连这个也没有声明的则按美元计，并给出警告（参见 :ref:`providers` ）。"
 
-#: ../../source/cli.rst:3058
+#: ../../source/cli.rst:3252
+msgid "A line from more than one supplier"
+msgstr ""
+
+#: ../../source/cli.rst:3254
+msgid ""
+"Suppliers are asked in the order the package names them, and the first "
+"that has all of a line supplies it. One that has some of it can say how "
+"many: then those are taken from it, and only the rest is asked of the "
+"suppliers after it. Ten screws are needed, and four are on the shelf:"
+msgstr ""
+
+#: ../../source/cli.rst:3273
+msgid ""
+"What to buy is worked out from the rest: the six screws are two bags of "
+"five, where five would have been one. A supplier that has not all ten, "
+"and does not say how many it has, is asked again for the six."
+msgstr ""
+
+#: ../../source/cli.rst:3276
+msgid ""
+"It is the supplier's to offer. One that does not say how many it has "
+"supplies a line whole, or what is left of one. The :doc:`inventory "
+"systems </plugins/inventory>` say it; how a provider of your own does is "
+"in :ref:`providers`."
+msgstr ""
+
+#: ../../source/cli.rst:3278
+msgid ""
+"Two lines supplied from the same stock share it: what one takes is gone "
+"for the next, in the **Buy** tab as well."
+msgstr ""
+
+#: ../../source/cli.rst:3279
+msgid ""
+"With ``--cheapest``, a line is split only where that costs less than all "
+"of it from one supplier, in one currency."
+msgstr ""
+
+#: ../../source/cli.rst:3281
+msgid ""
+"With ``--provider``, that one is quoted for what it has, and the rest is "
+"reported as supplied by nobody."
+msgstr ""
+
+#: ../../source/cli.rst:3282
+msgid ""
+"Where even together they do not have all of it, the quote says how many "
+"are missing, and fails, unless ``--ignore-missing`` is given."
+msgstr ""
+
+#: ../../source/cli.rst:3284
+msgid "Each supplier's quote has a cart id of its own, and is ordered on its own."
+msgstr ""
+
+#: ../../source/cli.rst:3286
+msgid ""
+"``pc supply find --json`` names the suppliers that have all of a line, "
+"or, where none has, the ones that have it together. The IDE's **Buy** tab"
+" lists a split as one offer, at what the suppliers ask together, among "
+"the others. That price is also what a ``price:`` requirement and the "
+"prices on a render's components are of, where it is the lowest."
+msgstr ""
+
+#: ../../source/cli.rst:3290
+msgid ""
+"See `examples/feature_inventory "
+"<https://github.com/partcad/partcad/tree/main/examples/feature_inventory>`_."
+msgstr ""
+
+#: ../../source/cli.rst:3296
+msgid "Opening an inventory"
+msgstr ""
+
+#: ../../source/cli.rst:3298
+msgid ""
+"``pc supply open -p <provider> [<object>]`` opens the inventory of a "
+"supplier, or the item of it that a part or an assembly is ordered from it"
+" by:"
+msgstr ""
+
+#: ../../source/cli.rst:3308
+msgid ""
+"The supplier says which page it is (see :ref:`provider-open`), and one "
+"with no page may say where the inventory is instead. This machine opens "
+"it, in the browser ``pc login`` signs in with and in the same profile, so"
+" that a supplier you signed in to there is still signed in to. "
+"``--browser`` (``PC_LOGIN_BROWSER``) picks another, as it does for ``pc "
+"login``. The window is yours to close. A later ``pc login`` needs it "
+"closed, and asks for that."
+msgstr ""
+
+#: ../../source/cli.rst:3313
+msgid ""
+"It fails, saying why, when the supplier has no inventory to open, when it"
+" wants a ``pc login`` first, and when there is no browser or no display "
+"here; the address is printed in the last case. ``--json`` prints one "
+"object in every case: ``ok``, with ``url``, ``message``, ``opened`` and "
+"``browser``, or with the ``error`` and, where it is one of those two, "
+"``login`` or ``unsupported``. An object that several aliases sell is "
+"opened as the first of them the supplier has, so the supplier may be "
+"asked for that too."
+msgstr ""
+
+#: ../../source/cli.rst:3323
 msgid "Ordering"
 msgstr "下单"
 
-#: ../../source/cli.rst:3060
+#: ../../source/cli.rst:3325
 msgid ""
 "``pc supply order -p <provider> <cart id>`` orders a quote ``pc supply "
 "quote`` made, from the provider that made it:"
@@ -6734,7 +7171,7 @@ msgstr ""
 "``pc supply order -p <provider> <cart id>`` 向做出 ``pc supply quote`` "
 "报价的那个提供方按该报价下单："
 
-#: ../../source/cli.rst:3067
+#: ../../source/cli.rst:3332
 msgid ""
 "Nothing is paid for without you. The provider is asked first what "
 "ordering the quote comes to *now* -- delivered and taxed, all that would "
@@ -6748,7 +7185,7 @@ msgstr ""
 "且不下任何订单；打印该总价以及提供方对它的说明（地址、卡），然后询问你是否下单。只有回答是才下单，且金额最多为该总价、以其货币计：如果期间提供方的总价上涨，则什么也不下单（参见"
 " :ref:`providers` 中的 ``order`` api）。"
 
-#: ../../source/cli.rst:3073
+#: ../../source/cli.rst:3338
 msgid ""
 "What the provider answers is checked before it is reported as an order: "
 "it has to name the order (``orderId``), and say it was taken for no more "
@@ -6761,22 +7198,22 @@ msgstr ""
 "），并说明接受金额不超过你同意的金额、以该货币计。如果下单失败，或回答站不住脚，会告诉你订单 *可能* 已经下了，请在再次下单前向提供方确认 --"
 " 而不是告诉你什么都没下，这一点 ``pc supply order`` 无法知道。"
 
-#: ../../source/cli.rst:3078
+#: ../../source/cli.rst:3343
 msgid "``--dry-run`` only prints the total."
 msgstr "``--dry-run`` 只打印总价。"
 
-#: ../../source/cli.rst:3079
+#: ../../source/cli.rst:3344
 msgid ""
 "``--yes`` (``-y``) orders without asking, for the total it prints. With "
 "no terminal to ask in -- a script, an agent -- nothing is ordered without"
 " it."
 msgstr "``--yes`` （ ``-y`` ）按它打印的总价不加询问地下单。没有可供询问的终端时 -- 脚本、智能体 -- 没有它就什么都不下单。"
 
-#: ../../source/cli.rst:3081
+#: ../../source/cli.rst:3346
 msgid "``--json`` prints the provider's answer."
 msgstr "``--json`` 打印提供方的回答。"
 
-#: ../../source/cli.rst:3083
+#: ../../source/cli.rst:3348
 msgid ""
 "It exits non-zero when something failed -- whether or not anything was "
 "ordered -- and zero when you said no. It runs in the process you started,"
@@ -6786,15 +7223,15 @@ msgstr ""
 "当有东西失败时以非零状态退出 -- 无论是否下了单 -- 当你回答否时以零退出。它在你启动的进程中运行，绝不在守护进程上运行：没有任何 JSON-"
 "RPC 方法可以下单，因此编辑器和智能体的 ``execute`` 都无法花任何人的钱。"
 
-#: ../../source/cli.rst:3089
+#: ../../source/cli.rst:3354
 msgid "Other commands"
 msgstr "其他命令"
 
-#: ../../source/cli.rst:3091
+#: ../../source/cli.rst:3356
 msgid "``pc adhoc``"
 msgstr "``pc adhoc``"
 
-#: ../../source/cli.rst:3092
+#: ../../source/cli.rst:3357
 msgid ""
 "Ad-hoc operations that run on the fly, on a file that belongs to no "
 "package: PartCAD declares the file in a throwaway package of its own, "
@@ -6806,7 +7243,7 @@ msgstr ""
 "会把该文件声明在一个用完即弃的临时包中，产出一个输出文件，然后再把这个包删掉。不会创建任何东西，也不会配置任何东西。子命令如下，每一条都接受 "
 "``part`` 或 ``sketch`` ："
 
-#: ../../source/cli.rst:3096
+#: ../../source/cli.rst:3361
 msgid ""
 "``pc adhoc convert`` — write the file back out as another format (``pc "
 "adhoc convert part bracket.step bracket.stl``)."
@@ -6814,7 +7251,7 @@ msgstr ""
 "``pc adhoc convert`` — 把该文件以另一种格式重新写出（ ``pc adhoc convert part "
 "bracket.step bracket.stl`` ）。"
 
-#: ../../source/cli.rst:3098
+#: ../../source/cli.rst:3363
 msgid ""
 "``pc adhoc render`` — write a 2D projection of it: ``svg``, ``png``, "
 "``jpeg`` or ``dxf`` (``pc adhoc render part --view top bracket.step "
@@ -6824,7 +7261,7 @@ msgstr ""
 "（``pc adhoc render part --view top bracket.step bracket.png`` "
 "），或者包所实现的文件类型。"
 
-#: ../../source/cli.rst:3101
+#: ../../source/cli.rst:3366
 msgid ""
 "``pc adhoc ide open`` opens such a file in a third-party application on "
 "this machine, as ``pc ide open`` does an object; it is described with it,"
@@ -6833,7 +7270,7 @@ msgstr ""
 "``pc adhoc ide open`` 在本机上用第三方应用程序打开这样的文件，就像 ``pc ide open`` "
 "打开对象一样；它在“Interacting with IDE”一节中与后者一起介绍。"
 
-#: ../../source/cli.rst:3104
+#: ../../source/cli.rst:3369
 msgid ""
 "Both infer the types from the file names, and take "
 "``--input``/``--output`` to say them outright. A ``.py`` is read as "
@@ -6844,7 +7281,7 @@ msgstr ""
 "``sdf`` 读取：build123d 或 CadQuery 脚本要用 ``--input build123d`` 或 ``--input "
 "cadquery`` 。"
 
-#: ../../source/cli.rst:3108
+#: ../../source/cli.rst:3373
 msgid ""
 "``pc adhoc render`` takes what ``pc design render`` takes wherever that "
 "means something for a file in no package — and with no ``partcad.yaml`` "
@@ -6853,7 +7290,7 @@ msgstr ""
 "``pc adhoc render`` 接受 ``pc design render`` 所接受的、对不属于任何包的文件有意义的一切 — 而由于没有"
 " ``partcad.yaml`` 可以配置任何东西，这些就是说明其中任何一项的唯一方式："
 
-#: ../../source/cli.rst:3111
+#: ../../source/cli.rst:3376
 msgid ""
 "``--view``, ``--viewport-origin``, ``--viewport-up`` and ``--turn`` aim "
 "the projection, and ``--reproducible`` / ``--no-reproducible`` pick the "
@@ -6863,7 +7300,7 @@ msgstr ""
 "用来对准投影，``--reproducible`` / ``--no-reproducible`` 选择算法，与 ``pc design "
 "render`` 完全相同；"
 
-#: ../../source/cli.rst:3113
+#: ../../source/cli.rst:3378
 msgid ""
 "``--no-credit`` leaves off the \"Rendered by PartCAD\" the picture "
 "carries, as for ``pc design render``: what a measurement of the picture "
@@ -6872,7 +7309,7 @@ msgstr ""
 "``--no-credit`` 省去图片带有的“Rendered by PartCAD”，与 ``pc design render`` "
 "一样：对图片做测量时要的就是这样；"
 
-#: ../../source/cli.rst:3115
+#: ../../source/cli.rst:3380
 msgid ""
 "``--style``, ``--size``, ``--background`` and ``--quality`` say how a "
 "``png`` or a ``jpeg`` is drawn, also as for ``pc design render``: "
@@ -6882,7 +7319,7 @@ msgstr ""
 "``jpeg`` 如何绘制，同样与 ``pc design render`` 相同：``--style shaded`` 就是该文件在 3D "
 "视图中的图片；"
 
-#: ../../source/cli.rst:3117
+#: ../../source/cli.rst:3382
 msgid ""
 "``-t``/``--format`` is another spelling of ``--output``, and ``-O"
 "``/``--output-dir`` writes into a directory when no output file is named:"
@@ -6891,7 +7328,7 @@ msgstr ""
 "``-t``/``--format`` 是 ``--output`` 的另一种写法，而 ``-O``/``--output-dir`` "
 "在没有指名输出文件时写入某个目录：文件随后以输入的名称命名；"
 
-#: ../../source/cli.rst:3119
+#: ../../source/cli.rst:3384
 msgid ""
 "``-p``/``--param <name>=<value>`` sets a parameter of a script (a "
 "build123d or CadQuery script's parameters are its top-level assignments)."
@@ -6904,7 +7341,7 @@ msgstr ""
 "脚本的参数就是它顶层的赋值）。取值按它的书写类型声明 -- ``true``/``false``、整数、数字或文本 -- "
 "并会进入以输入命名的文件的名称，与 ``pc render`` 写出实例名称的方式相同（``bracket_depth_12.svg`` ）；"
 
-#: ../../source/cli.rst:3123
+#: ../../source/cli.rst:3388
 msgid ""
 "``-e``/``--options-package`` reads the file type from a package: one in "
 "the public index (``//pub/...``), which the throwaway package then "
@@ -6920,7 +7357,7 @@ msgstr ""
 "开头的名称总是包，绝不会到磁盘或网络上去找，所以目录要用不带它的路径来指名：``/srv/drawing`` 而不是 "
 "``//srv/drawing`` ，Windows 上的网络共享则带反斜杠，``\\\\server\\share\\drawing`` 。"
 
-#: ../../source/cli.rst:3136
+#: ../../source/cli.rst:3401
 msgid ""
 "The rest of ``pc design render``'s options have nothing to act on here: "
 "there is no package to walk (``-P``, ``-r``, ``--fast-only``, "
@@ -6938,7 +7375,7 @@ msgstr ""
 "），也不会生成视频（``--fps``、``--duration``、``--speed``、``--append``、``--preset``、``--codec``"
 " ）。"
 
-#: ../../source/cli.rst:3142
+#: ../../source/cli.rst:3407
 msgid ""
 "Which of the two to use is which kind of file is wanted, and it is the "
 "same distinction as between ``pc design export`` and ``pc design "
@@ -6952,7 +7389,7 @@ msgstr ""
 "自己所写的格式；包所实现的文件类型属于 ``pc adhoc render -e`` ，或者导入了它的包上的 ``pc design "
 "export`` 。"
 
-#: ../../source/cli.rst:3147
+#: ../../source/cli.rst:3412
 msgid ""
 "The assembly formats ``assy`` and ``urdf`` are refused by both: an ASSY "
 "file is a set of references to the parts of a package and a URDF becomes "
@@ -6964,7 +7401,7 @@ msgstr ""
 "的每个连杆都会变成一个零件，因此离开了包，两者都毫无意义。请把它声明在一个包中，改用 ``pc convert assembly`` 、 ``pc"
 " design export`` 或 ``pc design render`` 。"
 
-#: ../../source/cli.rst:3151
+#: ../../source/cli.rst:3416
 msgid ""
 "``pc adhoc convert part --compound`` reads the input as the **assembly** "
 "it holds -- a STEP or glTF assembly, or a URDF, which is accepted this "
@@ -6975,11 +7412,11 @@ msgstr ""
 "装配体，或 URDF，只有这种方式才接受它 -- 并写出它的复合体，一个零件（参见 :ref:`part-compound` ）：``pc "
 "adhoc convert part --compound robot.urdf robot.step`` 。"
 
-#: ../../source/cli.rst:3155
+#: ../../source/cli.rst:3420
 msgid "``pc healthcheck``"
 msgstr "``pc healthcheck``"
 
-#: ../../source/cli.rst:3156
+#: ../../source/cli.rst:3421
 msgid ""
 "Check the host system for known issues. Use ``--dry-run`` to list the "
 "available checks, ``--filters`` to run only checks with the given tags, "
@@ -6988,7 +7425,7 @@ msgstr ""
 "检查主机系统是否存在已知问题。使用 ``--dry-run`` 列出可用的检查项，使用 ``--filters`` 仅运行带有指定标签的检查，使用"
 " ``--fix`` 尝试自动修复。"
 
-#: ../../source/cli.rst:3159
+#: ../../source/cli.rst:3424
 msgid ""
 "One of them is about this repository rather than the host: "
 "``AgentSkills`` compares the AI agent skills installed here against the "
@@ -7003,11 +7440,18 @@ msgstr ""
 "PartCAD，却把这些技能原地留下，因此如果没有这项检查，智能体就会继续照着一个早已变化的 CLI "
 "的说明去做——而且是悄无声息地，因为过时的技能看起来和最新的一模一样。 ``--fix`` 会重新安装它们，只针对本来就装了技能的那些智能体。"
 
-#: ../../source/cli.rst:3165
+#: ../../source/cli.rst:3430
+msgid ""
+"``CacheBucket`` asks the bucket of ``cacheBucket`` for something nobody "
+"stored, as this user. A cache that cannot be read is otherwise silent, "
+"since everything in it is built instead."
+msgstr ""
+
+#: ../../source/cli.rst:3433
 msgid "``pc search``"
 msgstr "``pc search``"
 
-#: ../../source/cli.rst:3166
+#: ../../source/cli.rst:3434
 msgid ""
 "Search for objects by keyword. Subcommands: ``all``, ``parts``, "
 "``sketches``, ``assemblies``, ``scenes``, ``interfaces``, and "
@@ -7024,7 +7468,7 @@ msgstr ""
 "把它限制在这一个包内；``-r`` 和 ``-P <package>...`` 的含义仍与一直以来相同（参见 :ref:`recursive-"
 "names` ）。"
 
-#: ../../source/cli.rst:3173
+#: ../../source/cli.rst:3441
 msgid ""
 "``pc search parts`` and ``pc search assemblies`` also take "
 "``-i``/``--interface``, which searches by what an object *connects by* "
@@ -7043,7 +7487,7 @@ msgstr ""
 "通孔的零件。因此，抽象接口是最适合用来搜索的东西——它正是整整一族接口共用的那个名字。只写名字指的是本包所声明的接口，而 "
 "``//package:name`` 则可以指任何其他包中的接口。"
 
-#: ../../source/cli.rst:3180
+#: ../../source/cli.rst:3448
 msgid ""
 "The answer comes from the declarations -- ``implements:``, and an "
 "assembly's ``map:`` -- so nothing is built and nothing is instantiated to"
@@ -7055,7 +7499,7 @@ msgstr ""
 "——因此为了得出它，不会构建任何东西，也不会实例化任何东西；这些声明中所指定的接口，每个包只解析一次，并在本次运行的其余过程中一直保留。 "
 "``--keyword`` 和 ``--interface`` 可以同时给出，此时两个条件都必须满足。"
 
-#: ../../source/cli.rst:3185
+#: ../../source/cli.rst:3453
 msgid ""
 "A package served by a repository plugin that searches its own catalog -- "
 "a model site's, which nobody can list -- is asked for the keyword instead"
@@ -7066,7 +7510,7 @@ msgstr ""
 "对于由仓库插件提供服务、且在自己的目录中搜索的包 -- 比如谁也列不全的模型网站 -- 会把关键字交给它去查询，而不是在本地匹配（参见 "
 ":ref:`repositories` ）。它找到的内容以可供实例化的名称打印出来，连同参数，每一项下方带有它的来源页面："
 
-#: ../../source/cli.rst:3195
+#: ../../source/cli.rst:3463
 msgid ""
 "``pc search parts`` takes ``-n``/``--limit``, the most to ask each such "
 "package for. A package matched locally reports every match, as before."
@@ -7074,7 +7518,7 @@ msgstr ""
 "``pc search parts`` 接受 ``-n``/``--limit`` "
 "，即向每个这样的包最多请求多少条。在本地匹配的包仍像以前一样报告每一个匹配。"
 
-#: ../../source/cli.rst:3198
+#: ../../source/cli.rst:3466
 msgid ""
 "A catalog that searches its whole tree in one request -- a distributor's,"
 " whose categories are packages below it -- says so (``searchScope: "
@@ -7672,3 +8116,27 @@ msgstr ""
 
 #~ msgid "``pc supply find`` — Find suppliers."
 #~ msgstr "``pc supply find`` — 查找供应商。"
+
+#~ msgid ""
+#~ "What an object is required to be:"
+#~ " its ``requirements:`` section (see "
+#~ ":ref:`requirements`), listed, changed one "
+#~ "requirement at a time, and tested."
+#~ msgstr ""
+#~ "对象被要求成为什么样：它的 ``requirements:`` 小节（参见 "
+#~ ":ref:`requirements` ），可以列出、逐条修改和测试。"
+
+#~ msgid ""
+#~ "An assembly that is sold itself is"
+#~ " a line of its own table. Until"
+#~ " ``--build`` is given for it, ``pc"
+#~ " supply`` buys it whole, whatever is"
+#~ " chosen for what it is made of,"
+#~ " and the table says so; ``pc "
+#~ "bom`` and ``pc instructions`` are always"
+#~ " about what it is made of. Use"
+#~ " ``-P`` to name the package, ``-p "
+#~ "<name>=<value>`` to set parameters, and "
+#~ "``-j``/``--json`` for JSON on standard "
+#~ "output."
+#~ msgstr ""

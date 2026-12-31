@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version:  PartCAD\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-25 16:45+0000\n"
+"POT-Creation-Date: 2026-12-31 07:51+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: ru\n"
@@ -79,8 +79,10 @@ msgid "In a memcached server shared by a team or a CI fleet (``cacheRemote``)"
 msgstr "В сервере memcached, общем для команды или парка CI (``cacheRemote``)"
 
 #: ../../source/supported.rst:26
-msgid "In an S3 bucket that outlives both (``cacheS3``)"
-msgstr "В корзине S3, которая живёт дольше обоих (``cacheS3``)"
+msgid ""
+"In a bucket that outlives both, in S3, Google Cloud Storage or Azure Blob"
+" Storage (``cacheBucket``)"
+msgstr ""
 
 #: ../../source/supported.rst:28
 msgid "See :ref:`caching`."
@@ -175,27 +177,27 @@ msgstr "`SDF`_"
 msgid "Using CAD files:"
 msgstr "С использованием CAD-файлов:"
 
-#: ../../source/supported.rst:63 ../../source/supported.rst:281
+#: ../../source/supported.rst:63 ../../source/supported.rst:282
 msgid "STEP"
 msgstr "STEP"
 
-#: ../../source/supported.rst:64 ../../source/supported.rst:282
+#: ../../source/supported.rst:64 ../../source/supported.rst:283
 msgid "BREP"
 msgstr "BREP"
 
-#: ../../source/supported.rst:65 ../../source/supported.rst:287
+#: ../../source/supported.rst:65 ../../source/supported.rst:288
 msgid "IGES"
 msgstr "IGES"
 
-#: ../../source/supported.rst:66 ../../source/supported.rst:283
+#: ../../source/supported.rst:66 ../../source/supported.rst:284
 msgid "STL"
 msgstr "STL"
 
-#: ../../source/supported.rst:67 ../../source/supported.rst:284
+#: ../../source/supported.rst:67 ../../source/supported.rst:285
 msgid "3MF"
 msgstr "3MF"
 
-#: ../../source/supported.rst:68 ../../source/supported.rst:286
+#: ../../source/supported.rst:68 ../../source/supported.rst:287
 msgid "OBJ"
 msgstr "OBJ"
 
@@ -327,11 +329,11 @@ msgstr "Чертежи деталей и интерфейсов (2D)"
 msgid "Using file formats:"
 msgstr "С использованием форматов файлов:"
 
-#: ../../source/supported.rst:108 ../../source/supported.rst:272
+#: ../../source/supported.rst:108 ../../source/supported.rst:273
 msgid "DXF"
 msgstr "DXF"
 
-#: ../../source/supported.rst:109 ../../source/supported.rst:269
+#: ../../source/supported.rst:109 ../../source/supported.rst:270
 msgid "SVG"
 msgstr "SVG"
 
@@ -803,24 +805,29 @@ msgstr ""
 
 #: ../../source/supported.rst:249
 msgid ""
-"Live preview of 3D models while working in Visual Studio Code, with the "
-"requirements an object declares and whether ``pc qual test`` finds them "
-"met, 2D renders, dimensioned drawings, engineering analysis, the build-"
-"or-buy decision, the bill of materials, the assembly instructions and "
-"supplier quotes on tabs beside the 3D view, and a software fallback that "
-"still draws the model in a window with no WebGL, such as a virtual "
-"machine or a remote desktop (see :doc:`/tools_vscode`)"
+"Live preview of 3D models while working in Visual Studio Code, under a "
+"header that says what the object is, where its parameters are set and "
+"what ``pc info`` says of it, with the requirements an object declares and"
+" whether ``pc qual test`` finds them met, its description and the images "
+"it was modeled from, 2D renders, dimensioned drawings, engineering "
+"analysis, the build-or-buy decision, the bill of materials, the assembly "
+"instructions and supplier quotes on tabs beside the 3D view, and a "
+"software fallback that still draws the model in a window with no WebGL, "
+"such as a virtual machine or a remote desktop (see :doc:`/tools_vscode`)"
 msgstr ""
-"Живой предпросмотр 3D-моделей при работе в Visual Studio Code, с "
-"требованиями, которые объявляет объект, и тем, находит ли ``pc qual "
-"test`` их выполненными, 2D-отображения, чертежи с размерами, инженерный "
-"анализ, решение «изготовить или купить», спецификация материалов, "
-"инструкции по сборке и расценки поставщиков на вкладках рядом с 3D-видом,"
-" а также программный запасной режим, который по-прежнему рисует модель в "
-"окне без WebGL, например в виртуальной машине или удалённом рабочем столе"
-" (см. :doc:`/tools_vscode`)"
+"Живой предпросмотр 3D-моделей во время работы в Visual Studio Code, под "
+"заголовком, который говорит, чем является объект, и где задаются его "
+"параметры и показано то, что говорит о нём ``pc info``, с требованиями, "
+"которые объявляет объект, и тем, находит ли ``pc qual test`` их "
+"выполненными, его описанием и изображениями, по которым он был "
+"смоделирован, 2D-рендерами, чертежами с размерами, инженерным расчётом, "
+"решением «изготовить или купить», спецификацией, инструкциями по сборке и"
+" предложениями поставщиков на вкладках рядом с 3D-видом, и программным "
+"резервным режимом, который всё равно рисует модель в окне без WebGL, "
+"например в виртуальной машине или на удалённом рабочем столе (см. "
+":doc:`/tools_vscode`)"
 
-#: ../../source/supported.rst:254
+#: ../../source/supported.rst:255
 msgid ""
 "Open an object in the application that made it (``pc ide open``): "
 "FreeCAD, Blender, KiCad, and Gazebo or MuJoCo from the plugin package for"
@@ -836,23 +843,23 @@ msgstr ""
 "прочитать не может, преобразуется по пути, а то, что в нём "
 "отредактировано, возвращается в собственный файл объекта при закрытии"
 
-#: ../../source/supported.rst:258
+#: ../../source/supported.rst:259
 msgid ""
 "Ask the IDE what it is showing (``pc ide state``): the Explorer's "
-"selection, the Inspector's parameters, and the Digital Thread's tab, "
-"filters and a screenshot, for an AI agent working beside you to look at "
-"what you see"
+"selection, the object on screen with its parameters, and the Digital "
+"Thread's tab, filters and a screenshot, for an AI agent working beside "
+"you to look at what you see"
 msgstr ""
-"Запрос у IDE того, что она показывает (``pc ide state``): выделение в "
-"Explorer, параметры в Inspector, а также вкладка Digital Thread, фильтры "
-"и снимок экрана -- для ИИ-агента, который работает рядом с вами и должен "
-"видеть то же, что видите вы"
+"Спросить у IDE, что она показывает (``pc ide state``): выделение в "
+"Explorer, объект на экране с его параметрами, а также вкладку, фильтры и "
+"снимок экрана Digital Thread, чтобы ИИ-агент, работающий рядом с вами, "
+"смотрел на то же, что видите вы"
 
-#: ../../source/supported.rst:264
+#: ../../source/supported.rst:265
 msgid "Outputs"
 msgstr "Выходные данные"
 
-#: ../../source/supported.rst:266
+#: ../../source/supported.rst:267
 msgid ""
 "2D projections, from any viewing angle (``--view``, or an arbitrary one),"
 " with the connection ports and interfaces drawn on top if asked:"
@@ -861,43 +868,43 @@ msgstr ""
 "нарисованными поверх портами соединений и интерфейсами, если это "
 "запрошено:"
 
-#: ../../source/supported.rst:270
+#: ../../source/supported.rst:271
 msgid "PNG"
 msgstr "PNG"
 
-#: ../../source/supported.rst:271
+#: ../../source/supported.rst:272
 msgid "JPEG"
 msgstr "JPEG"
 
-#: ../../source/supported.rst:274
+#: ../../source/supported.rst:275
 msgid "Documents:"
 msgstr "Документы:"
 
-#: ../../source/supported.rst:276
+#: ../../source/supported.rst:277
 msgid "Markdown package and assembly documents"
 msgstr "Документы пакетов и сборок в Markdown"
 
-#: ../../source/supported.rst:277
+#: ../../source/supported.rst:278
 msgid "PDF and HTML assembly instruction books"
 msgstr "Книги инструкций по сборке в PDF и HTML"
 
-#: ../../source/supported.rst:279
+#: ../../source/supported.rst:280
 msgid "3D models exported to CAD files:"
 msgstr "3D-модели, экспортируемые в CAD-файлы:"
 
-#: ../../source/supported.rst:285
+#: ../../source/supported.rst:286
 msgid "ThreeJS"
 msgstr "ThreeJS"
 
-#: ../../source/supported.rst:288
+#: ../../source/supported.rst:289
 msgid "glTF"
 msgstr "glTF"
 
-#: ../../source/supported.rst:289
+#: ../../source/supported.rst:290
 msgid "URDF"
 msgstr "URDF"
 
-#: ../../source/supported.rst:290
+#: ../../source/supported.rst:291
 msgid ""
 "Gazebo world (SDFormat) and MJCF (MuJoCo), from the plugin package for "
 "that engine"
@@ -905,13 +912,13 @@ msgstr ""
 "Мир Gazebo (SDFormat) и MJCF (MuJoCo) -- из пакета плагина для этого "
 "движка"
 
-#: ../../source/supported.rst:291
+#: ../../source/supported.rst:292
 msgid ""
 "`SolidCraft`_ designs (``.solidcraft``), from the SolidCraft plugin "
 "package"
 msgstr "Проекты `SolidCraft`_ (``.solidcraft``) -- из пакета плагина SolidCraft"
 
-#: ../../source/supported.rst:293
+#: ../../source/supported.rst:294
 msgid ""
 "Output types a package implements itself, for both ``render:`` and "
 "``export:``. See :doc:`/config_output`."
@@ -936,3 +943,6 @@ msgstr ""
 
 #~ msgid "Using a STEP file that stays the source"
 #~ msgstr "С использованием файла STEP, который остаётся источником"
+
+#~ msgid "In an S3 bucket that outlives both (``cacheS3``)"
+#~ msgstr "В корзине S3, которая живёт дольше обоих (``cacheS3``)"

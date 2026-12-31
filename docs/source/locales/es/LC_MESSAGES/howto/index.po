@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PartCAD \n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-25 16:45+0000\n"
+"POT-Creation-Date: 2026-12-31 07:51+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: es\n"
@@ -144,279 +144,295 @@ msgid "``/pc:sys-healthcheck``"
 msgstr "``/pc:sys-healthcheck``"
 
 #: ../../source/howto/index.rst:63
-msgid ":ref:`Report a problem with PartCAD <howto-report-issue>`"
-msgstr ":ref:`Informar de un problema de PartCAD <howto-report-issue>`"
+#, fuzzy
+msgid ":ref:`Have a server do the work <howto-server>`"
+msgstr ":ref:`Distribuir una escena <howto-scene>`"
 
-#: ../../source/howto/index.rst:64 ../../source/howto/index.rst:148
+#: ../../source/howto/index.rst:64 ../../source/howto/index.rst:68
+#: ../../source/howto/index.rst:156
 msgid "--"
 msgstr "--"
 
 #: ../../source/howto/index.rst:65
-msgid "``pc system issue``"
-msgstr "``pc system issue``"
+#, fuzzy
+msgid "``pc remote``, ``pc server``"
+msgstr "``pc import``, ``pc add part``"
 
 #: ../../source/howto/index.rst:66
-msgid "``/pc:sys-issue-report``"
+#, fuzzy
+msgid "``/pc:sys-server``"
 msgstr "``/pc:sys-issue-report``"
 
 #: ../../source/howto/index.rst:67
+msgid ":ref:`Report a problem with PartCAD <howto-report-issue>`"
+msgstr ":ref:`Informar de un problema de PartCAD <howto-report-issue>`"
+
+#: ../../source/howto/index.rst:69
+msgid "``pc system issue``"
+msgstr "``pc system issue``"
+
+#: ../../source/howto/index.rst:70
+msgid "``/pc:sys-issue-report``"
+msgstr "``/pc:sys-issue-report``"
+
+#: ../../source/howto/index.rst:71
 msgid ":ref:`Use another package <howto-dependency>`"
 msgstr ":ref:`Usar otro paquete <howto-dependency>`"
 
-#: ../../source/howto/index.rst:68
+#: ../../source/howto/index.rst:72
 msgid "Operations > **Dependencies**"
 msgstr "Operations > **Dependencies**"
 
-#: ../../source/howto/index.rst:69
+#: ../../source/howto/index.rst:73
 msgid "``pc ops deps add``"
 msgstr "``pc ops deps add``"
 
-#: ../../source/howto/index.rst:70
+#: ../../source/howto/index.rst:74
 msgid "``/pc:ops-deps-add``"
 msgstr "``/pc:ops-deps-add``"
 
-#: ../../source/howto/index.rst:71
+#: ../../source/howto/index.rst:75
 msgid ":ref:`Find an object to reuse <howto-search>`"
 msgstr ":ref:`Encontrar un objeto para reutilizar <howto-search>`"
 
-#: ../../source/howto/index.rst:72
+#: ../../source/howto/index.rst:76
 msgid "the Explorer"
 msgstr "el Explorer"
 
-#: ../../source/howto/index.rst:73
+#: ../../source/howto/index.rst:77
 msgid "``pc search``, ``pc list``"
 msgstr "``pc search``, ``pc list``"
 
-#: ../../source/howto/index.rst:74
+#: ../../source/howto/index.rst:78
 msgid "``/pc:des-search``"
 msgstr "``/pc:des-search``"
 
-#: ../../source/howto/index.rst:75
+#: ../../source/howto/index.rst:79
 msgid ":ref:`Model a part <howto-part>`"
 msgstr ":ref:`Modelar una pieza <howto-part>`"
 
-#: ../../source/howto/index.rst:76
+#: ../../source/howto/index.rst:80
 msgid "Explorer > **Add** > **Add a part**"
 msgstr "Explorer > **Add** > **Add a part**"
 
-#: ../../source/howto/index.rst:77
+#: ../../source/howto/index.rst:81
 msgid "``pc add part``"
 msgstr "``pc add part``"
 
-#: ../../source/howto/index.rst:78
+#: ../../source/howto/index.rst:82
 msgid "``/pc:des-part-gen``"
 msgstr "``/pc:des-part-gen``"
 
-#: ../../source/howto/index.rst:79
+#: ../../source/howto/index.rst:83
 msgid ":ref:`Import a CAD file <howto-import>`"
 msgstr ":ref:`Importar un archivo CAD <howto-import>`"
 
-#: ../../source/howto/index.rst:80
+#: ../../source/howto/index.rst:84
 msgid "Explorer > **Import**"
 msgstr "Explorer > **Import**"
 
-#: ../../source/howto/index.rst:81
+#: ../../source/howto/index.rst:85
 msgid "``pc import``, ``pc add part``"
 msgstr "``pc import``, ``pc add part``"
 
-#: ../../source/howto/index.rst:82
+#: ../../source/howto/index.rst:86
 msgid "``/pc:des-import``"
 msgstr "``/pc:des-import``"
 
-#: ../../source/howto/index.rst:83
+#: ../../source/howto/index.rst:87
 msgid ":ref:`Make dimensions adjustable <howto-parameters>`"
 msgstr ":ref:`Hacer ajustables las dimensiones <howto-parameters>`"
 
-#: ../../source/howto/index.rst:84
-msgid "the Inspector"
-msgstr "el Inspector"
+#: ../../source/howto/index.rst:88
+msgid "the Parameters drawer"
+msgstr "el cajón Parameters"
 
-#: ../../source/howto/index.rst:85
+#: ../../source/howto/index.rst:89
 msgid "``parameters:``, ``-p name=value``"
 msgstr "``parameters:``, ``-p name=value``"
 
-#: ../../source/howto/index.rst:86
+#: ../../source/howto/index.rst:90
 msgid "``/pc:des-params-add``"
 msgstr "``/pc:des-params-add``"
 
-#: ../../source/howto/index.rst:87
+#: ../../source/howto/index.rst:91
 msgid ":ref:`Draw a sketch <howto-sketch>`"
 msgstr ":ref:`Dibujar un boceto <howto-sketch>`"
 
-#: ../../source/howto/index.rst:88
+#: ../../source/howto/index.rst:92
 msgid "Explorer > **Add** > **Add a sketch**"
 msgstr "Explorer > **Add** > **Add a sketch**"
 
-#: ../../source/howto/index.rst:89
+#: ../../source/howto/index.rst:93
 msgid "``pc add sketch``"
 msgstr "``pc add sketch``"
 
-#: ../../source/howto/index.rst:90
+#: ../../source/howto/index.rst:94
 msgid "``/pc:des-sketch-gen``"
 msgstr "``/pc:des-sketch-gen``"
 
-#: ../../source/howto/index.rst:91
+#: ../../source/howto/index.rst:95
 msgid ":ref:`Give a part ports and interfaces <howto-interfaces>`"
 msgstr ":ref:`Dar puertos e interfaces a una pieza <howto-interfaces>`"
 
-#: ../../source/howto/index.rst:92
+#: ../../source/howto/index.rst:96
 msgid "Explorer > **Add** > **Add an interface**"
 msgstr "Explorer > **Add** > **Add an interface**"
 
-#: ../../source/howto/index.rst:93
+#: ../../source/howto/index.rst:97
 msgid "``interfaces:``, ``pc design render --with-ports``"
 msgstr "``interfaces:``, ``pc design render --with-ports``"
 
-#: ../../source/howto/index.rst:94
+#: ../../source/howto/index.rst:98
 msgid "``/pc:des-interfaces-add``"
 msgstr "``/pc:des-interfaces-add``"
 
-#: ../../source/howto/index.rst:95
+#: ../../source/howto/index.rst:99
 msgid ":ref:`Put parts together in an assembly <howto-assembly>`"
 msgstr ":ref:`Juntar piezas en un ensamblaje <howto-assembly>`"
 
-#: ../../source/howto/index.rst:96
+#: ../../source/howto/index.rst:100
 msgid "Explorer > **Add** > **Add an assembly**"
 msgstr "Explorer > **Add** > **Add an assembly**"
 
-#: ../../source/howto/index.rst:97
+#: ../../source/howto/index.rst:101
 msgid "``pc add assembly``"
 msgstr "``pc add assembly``"
 
-#: ../../source/howto/index.rst:98
+#: ../../source/howto/index.rst:102
 msgid "``/pc:des-assy-gen``"
 msgstr "``/pc:des-assy-gen``"
 
-#: ../../source/howto/index.rst:99
+#: ../../source/howto/index.rst:103
 msgid ":ref:`Lay out a scene <howto-scene>`"
 msgstr ":ref:`Distribuir una escena <howto-scene>`"
 
-#: ../../source/howto/index.rst:100
+#: ../../source/howto/index.rst:104
 msgid "Explorer > **Add** > **Add a scene**"
 msgstr "Explorer > **Add** > **Add a scene**"
 
-#: ../../source/howto/index.rst:101
+#: ../../source/howto/index.rst:105
 msgid "``pc add scene``"
 msgstr "``pc add scene``"
 
-#: ../../source/howto/index.rst:102
+#: ../../source/howto/index.rst:106
 msgid "``/pc:des-scene-gen``, ``/pc:des-landscape-gen``"
 msgstr "``/pc:des-scene-gen``, ``/pc:des-landscape-gen``"
 
-#: ../../source/howto/index.rst:103
+#: ../../source/howto/index.rst:107
 msgid ":ref:`Choose colour, material and finish <howto-cmf>`"
 msgstr ":ref:`Elegir color, material y acabado <howto-cmf>`"
 
-#: ../../source/howto/index.rst:104
+#: ../../source/howto/index.rst:108
 msgid "Design > **CMF**"
 msgstr "Design > **CMF**"
 
-#: ../../source/howto/index.rst:105
+#: ../../source/howto/index.rst:109
 msgid "``pc list materials``, ``pc info``"
 msgstr "``pc list materials``, ``pc info``"
 
-#: ../../source/howto/index.rst:106
+#: ../../source/howto/index.rst:110
 msgid "``/pc:des-cmf``"
 msgstr "``/pc:des-cmf``"
 
-#: ../../source/howto/index.rst:107
+#: ../../source/howto/index.rst:111
 msgid ":ref:`Look at an object and describe it <howto-describe>`"
 msgstr ":ref:`Mirar un objeto y describirlo <howto-describe>`"
 
-#: ../../source/howto/index.rst:108
+#: ../../source/howto/index.rst:112
 msgid "**Display**"
 msgstr "**Display**"
 
-#: ../../source/howto/index.rst:109
+#: ../../source/howto/index.rst:113
 msgid "``pc ide view``, ``pc info``"
 msgstr "``pc ide view``, ``pc info``"
 
-#: ../../source/howto/index.rst:110
+#: ../../source/howto/index.rst:114
 msgid "``/pc:des-describe``"
 msgstr "``/pc:des-describe``"
 
-#: ../../source/howto/index.rst:111
+#: ../../source/howto/index.rst:115
 msgid ":ref:`Render a picture <howto-render>`"
 msgstr ":ref:`Renderizar una imagen <howto-render>`"
 
-#: ../../source/howto/index.rst:112
+#: ../../source/howto/index.rst:116
 msgid "Design > **2D**, **Draft**"
 msgstr "Design > **2D**, **Draft**"
 
-#: ../../source/howto/index.rst:113
+#: ../../source/howto/index.rst:117
 msgid "``pc design render``"
 msgstr "``pc design render``"
 
-#: ../../source/howto/index.rst:114
+#: ../../source/howto/index.rst:118
 msgid "``/pc:des-render``"
 msgstr "``/pc:des-render``"
 
-#: ../../source/howto/index.rst:115
+#: ../../source/howto/index.rst:119
 msgid ":ref:`Export a file <howto-export>`"
 msgstr ":ref:`Exportar un archivo <howto-export>`"
 
-#: ../../source/howto/index.rst:116
+#: ../../source/howto/index.rst:120
 msgid "Explorer > **Export**"
 msgstr "Explorer > **Export**"
 
-#: ../../source/howto/index.rst:117
+#: ../../source/howto/index.rst:121
 msgid "``pc design export``"
 msgstr "``pc design export``"
 
-#: ../../source/howto/index.rst:118
+#: ../../source/howto/index.rst:122
 msgid "``/pc:des-export``"
 msgstr "``/pc:des-export``"
 
-#: ../../source/howto/index.rst:119
+#: ../../source/howto/index.rst:123
 msgid ":ref:`Convert an object to another format <howto-convert>`"
 msgstr ":ref:`Convertir un objeto a otro formato <howto-convert>`"
 
-#: ../../source/howto/index.rst:120
+#: ../../source/howto/index.rst:124
 msgid "Explorer > **Convert**"
 msgstr "Explorer > **Convert**"
 
-#: ../../source/howto/index.rst:121
+#: ../../source/howto/index.rst:125
 msgid "``pc convert``, ``pc adhoc convert``"
 msgstr "``pc convert``, ``pc adhoc convert``"
 
-#: ../../source/howto/index.rst:122
+#: ../../source/howto/index.rst:126
 msgid "``/pc:des-convert``"
 msgstr "``/pc:des-convert``"
 
-#: ../../source/howto/index.rst:123
+#: ../../source/howto/index.rst:127
 msgid ":ref:`Write down what it must be <howto-requirements>`"
 msgstr ":ref:`Escribir lo que debe ser <howto-requirements>`"
 
-#: ../../source/howto/index.rst:124
+#: ../../source/howto/index.rst:128
 msgid "**Requirements**"
 msgstr "**Requirements**"
 
-#: ../../source/howto/index.rst:125
+#: ../../source/howto/index.rst:129
 msgid "``pc req add``"
 msgstr "``pc req add``"
 
-#: ../../source/howto/index.rst:126
+#: ../../source/howto/index.rst:130
 msgid "``/pc:req-add``"
 msgstr "``/pc:req-add``"
 
-#: ../../source/howto/index.rst:127
+#: ../../source/howto/index.rst:131
 msgid ":ref:`Analyse it <howto-analysis>`"
 msgstr ":ref:`Analizarla <howto-analysis>`"
 
-#: ../../source/howto/index.rst:128
+#: ../../source/howto/index.rst:132
 #, fuzzy
 msgid "**Analysis** > FEA (Static, Dynamic, Thermal), CFD, Multibody, Warpage"
 msgstr "**Analysis** > FEA (Static, Dynamic, Thermal), CFD, Warpage"
 
-#: ../../source/howto/index.rst:129
+#: ../../source/howto/index.rst:133
 msgid "``pc cae fea``, ``thermal``, ``cfd``, ``dynamic``, ``warpage``"
 msgstr "``pc cae fea``, ``thermal``, ``cfd``, ``dynamic``, ``warpage``"
 
-#: ../../source/howto/index.rst:130
+#: ../../source/howto/index.rst:134
 msgid "``/pc:cae-add``"
 msgstr "``/pc:cae-add``"
 
-#: ../../source/howto/index.rst:131
+#: ../../source/howto/index.rst:135
 msgid ""
 ":ref:`Analyse it under the loads a simulation measured <howto-fea-from-"
 "sim>`"
@@ -424,160 +440,244 @@ msgstr ""
 ":ref:`Analizarla bajo las cargas que midió una simulación <howto-fea-"
 "from-sim>`"
 
-#: ../../source/howto/index.rst:132
+#: ../../source/howto/index.rst:136
 msgid "**Analysis** > FEA"
 msgstr "**Analysis** > FEA"
 
-#: ../../source/howto/index.rst:133
+#: ../../source/howto/index.rst:137
 #, fuzzy
 msgid "``pc cae multibody``, ``pc cae fea``"
 msgstr "``pc qual test --simulation``, ``pc cae fea``"
 
-#: ../../source/howto/index.rst:134
+#: ../../source/howto/index.rst:138
 msgid "``/pc:cae-fea-from-sim``"
 msgstr "``/pc:cae-fea-from-sim``"
 
-#: ../../source/howto/index.rst:135
+#: ../../source/howto/index.rst:139
 msgid ":ref:`Say how it is made <howto-make>`"
 msgstr ":ref:`Decir cómo se fabrica <howto-make>`"
 
-#: ../../source/howto/index.rst:136
+#: ../../source/howto/index.rst:140
 msgid "Design > **CAM**, Manufacturing > **Build**"
 msgstr "Design > **CAM**, Manufacturing > **Build**"
 
-#: ../../source/howto/index.rst:137
+#: ../../source/howto/index.rst:141
 msgid "``pc design cam``"
 msgstr "``pc design cam``"
 
-#: ../../source/howto/index.rst:138
-msgid "``/pc:mfg-add``"
+#: ../../source/howto/index.rst:142
+#, fuzzy
+msgid "``/pc:manuf-add``"
 msgstr "``/pc:mfg-add``"
 
-#: ../../source/howto/index.rst:139
+#: ../../source/howto/index.rst:143
 msgid ":ref:`Decide what to build and what to buy <howto-bvb>`"
 msgstr ":ref:`Decidir qué fabricar y qué comprar <howto-bvb>`"
 
-#: ../../source/howto/index.rst:140
+#: ../../source/howto/index.rst:144
 msgid "Manufacturing > **Build vs Buy**"
 msgstr "Manufacturing > **Build vs Buy**"
 
-#: ../../source/howto/index.rst:141
-msgid "``pc supply find``"
-msgstr "``pc supply find``"
-
-#: ../../source/howto/index.rst:142
-msgid "``/pc:mfg-bvb``"
+#: ../../source/howto/index.rst:145
+#, fuzzy
+msgid "``pc manuf bvb``"
 msgstr "``/pc:mfg-bvb``"
 
-#: ../../source/howto/index.rst:143
+#: ../../source/howto/index.rst:146
+#, fuzzy
+msgid "``/pc:manuf-bvb``"
+msgstr "``/pc:mfg-bvb``"
+
+#: ../../source/howto/index.rst:147
+#, fuzzy
+msgid ":ref:`Say what you make it with <howto-tools>`"
+msgstr ":ref:`Decir cómo se fabrica <howto-make>`"
+
+#: ../../source/howto/index.rst:148
+msgid "**My Shops**"
+msgstr ""
+
+#: ../../source/howto/index.rst:149
+#, fuzzy
+msgid "``pc manuf tools``, ``pc manuf shops``"
+msgstr "``pc list materials``, ``pc info``"
+
+#: ../../source/howto/index.rst:150
+#, fuzzy
+msgid "``/pc:manuf-tools``"
+msgstr "``/pc:qual-test``"
+
+#: ../../source/howto/index.rst:151
 msgid ":ref:`List what to procure and get quotes <howto-buy>`"
 msgstr ":ref:`Listar lo que hay que adquirir y obtener presupuestos <howto-buy>`"
 
-#: ../../source/howto/index.rst:144
+#: ../../source/howto/index.rst:152
 msgid "Manufacturing > **Bill of Materials**, **Buy**"
 msgstr "Manufacturing > **Bill of Materials**, **Buy**"
 
-#: ../../source/howto/index.rst:145
+#: ../../source/howto/index.rst:153
 msgid "``pc bom``, ``pc supply quote``"
 msgstr "``pc bom``, ``pc supply quote``"
 
-#: ../../source/howto/index.rst:146
-msgid "``/pc:mfg-buy``"
+#: ../../source/howto/index.rst:154
+#, fuzzy
+msgid "``/pc:manuf-buy``"
 msgstr "``/pc:mfg-buy``"
 
-#: ../../source/howto/index.rst:147
+#: ../../source/howto/index.rst:155
 msgid ":ref:`Order what was quoted <howto-order>`"
 msgstr ":ref:`Pedir lo presupuestado <howto-order>`"
 
-#: ../../source/howto/index.rst:149
+#: ../../source/howto/index.rst:157
 msgid "``pc supply quote`` (ordering: not yet)"
 msgstr "``pc supply quote`` (el pedido: todavía no)"
 
-#: ../../source/howto/index.rst:150
-msgid "``/pc:mfg-buy-order``"
+#: ../../source/howto/index.rst:158
+#, fuzzy
+msgid "``/pc:manuf-buy-order``"
 msgstr "``/pc:mfg-buy-order``"
 
-#: ../../source/howto/index.rst:151
+#: ../../source/howto/index.rst:159
+#, fuzzy
+msgid ":ref:`Request quotes from a shop <howto-rfq>`"
+msgstr ":ref:`Renderizar una imagen <howto-render>`"
+
+#: ../../source/howto/index.rst:160
+#, fuzzy
+msgid "Manufacturing > **Build vs Buy**, Design > **Draft**"
+msgstr "Manufacturing > **Build vs Buy**"
+
+#: ../../source/howto/index.rst:161
+msgid "``pc manuf bvb``, ``pc design export``, ``pc design render``"
+msgstr ""
+
+#: ../../source/howto/index.rst:162
+#, fuzzy
+msgid "``/pc:manuf-buy-rfq``"
+msgstr "``/pc:mfg-buy``"
+
+#: ../../source/howto/index.rst:163
+#, fuzzy
+msgid ":ref:`Cost a build <howto-cost>`"
+msgstr ":ref:`Exportar un archivo <howto-export>`"
+
+#: ../../source/howto/index.rst:164
+#, fuzzy
+msgid "Manufacturing > **Bill of Materials**, **Buy**, **Build**"
+msgstr "Manufacturing > **Bill of Materials**, **Buy**"
+
+#: ../../source/howto/index.rst:165
+#, fuzzy
+msgid "``pc bom``, ``pc supply quote``, ``pc design cam``"
+msgstr "``pc bom``, ``pc supply quote``"
+
+#: ../../source/howto/index.rst:166
+#, fuzzy
+msgid "``/pc:manuf-cost``"
+msgstr "``/pc:qual-test``"
+
+#: ../../source/howto/index.rst:167
 msgid ":ref:`Write the assembly instructions <howto-instructions>`"
 msgstr ":ref:`Escribir las instrucciones de montaje <howto-instructions>`"
 
-#: ../../source/howto/index.rst:152
+#: ../../source/howto/index.rst:168
 msgid "Manufacturing > **Assembly**"
 msgstr "Manufacturing > **Assembly**"
 
-#: ../../source/howto/index.rst:153
+#: ../../source/howto/index.rst:169
 msgid "``pc instructions``"
 msgstr "``pc instructions``"
 
-#: ../../source/howto/index.rst:154
-msgid "``/pc:mfg-assy-instructions``"
+#: ../../source/howto/index.rst:170
+#, fuzzy
+msgid "``/pc:manuf-assy-instructions``"
 msgstr "``/pc:mfg-assy-instructions``"
 
-#: ../../source/howto/index.rst:155
+#: ../../source/howto/index.rst:171
 msgid ":ref:`Test it <howto-test>`"
 msgstr ":ref:`Probarla <howto-test>`"
 
-#: ../../source/howto/index.rst:156
+#: ../../source/howto/index.rst:172
 msgid "**Qualification**, **Test**"
 msgstr "**Qualification**, **Test**"
 
-#: ../../source/howto/index.rst:157
+#: ../../source/howto/index.rst:173
 msgid "``pc qual test``"
 msgstr "``pc qual test``"
 
-#: ../../source/howto/index.rst:158
+#: ../../source/howto/index.rst:174
 msgid "``/pc:qual-test``"
 msgstr "``/pc:qual-test``"
 
-#: ../../source/howto/index.rst:159
+#: ../../source/howto/index.rst:175
 msgid ":ref:`Check a behaviour in simulation <howto-simulation>`"
 msgstr ":ref:`Comprobar un comportamiento en simulación <howto-simulation>`"
 
-#: ../../source/howto/index.rst:160
+#: ../../source/howto/index.rst:176
 #, fuzzy
 msgid "Analysis > **Multibody**, Qualification > **Multibody**"
 msgstr "Qualification > **Simulation**"
 
-#: ../../source/howto/index.rst:161
+#: ../../source/howto/index.rst:177
 #, fuzzy
 msgid "``pc cae multibody``, ``pc qual add --multibody``"
 msgstr "``pc qual add --simulation``"
 
-#: ../../source/howto/index.rst:162
+#: ../../source/howto/index.rst:178
 #, fuzzy
 msgid "``/pc:cae-multibody-add``"
 msgstr "``/pc:cae-add``"
 
-#: ../../source/howto/index.rst:163
+#: ../../source/howto/index.rst:179
 msgid ":ref:`Act on review comments <howto-comments>`"
 msgstr ":ref:`Actuar según los comentarios de revisión <howto-comments>`"
 
-#: ../../source/howto/index.rst:164
+#: ../../source/howto/index.rst:180
 msgid "**Comments** in the 3D view"
 msgstr "**Comments** en la vista 3D"
 
-#: ../../source/howto/index.rst:165
+#: ../../source/howto/index.rst:181
 msgid "``pc comment list``, ``pc comment add``"
 msgstr "``pc comment list``, ``pc comment add``"
 
-#: ../../source/howto/index.rst:166
+#: ../../source/howto/index.rst:182
 msgid "``/pc:ops-comments``"
 msgstr "``/pc:ops-comments``"
 
-#: ../../source/howto/index.rst:167
+#: ../../source/howto/index.rst:183
 msgid ":ref:`See what a change reaches <howto-impact>`"
 msgstr ":ref:`Ver a qué llega un cambio <howto-impact>`"
 
-#: ../../source/howto/index.rst:168
+#: ../../source/howto/index.rst:184
 msgid "Operations > **Impact**, **Used By**, **Revisions**"
 msgstr "Operations > **Impact**, **Used By**, **Revisions**"
 
-#: ../../source/howto/index.rst:169
+#: ../../source/howto/index.rst:185
 msgid "``pc ops impact``, ``pc ops rev``"
 msgstr "``pc ops impact``, ``pc ops rev``"
 
-#: ../../source/howto/index.rst:170
+#: ../../source/howto/index.rst:186
 msgid "``/pc:ops-impact``"
+msgstr "``/pc:ops-impact``"
+
+#: ../../source/howto/index.rst:187
+#, fuzzy
+msgid ":ref:`Write a change notice <howto-ecn>`"
+msgstr ":ref:`Distribuir una escena <howto-scene>`"
+
+#: ../../source/howto/index.rst:188
+#, fuzzy
+msgid "Operations > **Impact**, **Revisions**"
+msgstr "Operations > **Impact**, **Used By**, **Revisions**"
+
+#: ../../source/howto/index.rst:189
+#, fuzzy
+msgid "``pc ops impact``, ``pc bom``"
+msgstr "``pc ops impact``, ``pc ops rev``"
+
+#: ../../source/howto/index.rst:190
+#, fuzzy
+msgid "``/pc:ops-impact-ecn``"
 msgstr "``/pc:ops-impact``"
 
 #~ msgid "``pc render``"
@@ -588,3 +688,9 @@ msgstr "``/pc:ops-impact``"
 
 #~ msgid "``/pc:qual-sim-add``"
 #~ msgstr "``/pc:qual-sim-add``"
+
+#~ msgid "the Inspector"
+#~ msgstr "el Inspector"
+
+#~ msgid "``pc supply find``"
+#~ msgstr "``pc supply find``"

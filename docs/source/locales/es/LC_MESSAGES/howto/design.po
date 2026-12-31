@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PartCAD \n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-19 06:19+0000\n"
+"POT-Creation-Date: 2026-12-31 07:51+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: es\n"
@@ -17,7 +17,7 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=utf-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"Generated-By: Babel 2.19.0\n"
+"Generated-By: Babel 2.18.0\n"
 
 #: ../../source/howto/design.rst:3
 msgid "Design"
@@ -62,11 +62,11 @@ msgstr ""
 " una forma ``basic`` declarada en ``partcad.yaml`` (véase :ref:`parts`)."
 
 #: ../../source/howto/design.rst:21 ../../source/howto/design.rst:54
-#: ../../source/howto/design.rst:94 ../../source/howto/design.rst:121
-#: ../../source/howto/design.rst:147 ../../source/howto/design.rst:171
-#: ../../source/howto/design.rst:210 ../../source/howto/design.rst:236
-#: ../../source/howto/design.rst:260 ../../source/howto/design.rst:282
-#: ../../source/howto/design.rst:307 ../../source/howto/design.rst:329
+#: ../../source/howto/design.rst:94 ../../source/howto/design.rst:122
+#: ../../source/howto/design.rst:148 ../../source/howto/design.rst:172
+#: ../../source/howto/design.rst:211 ../../source/howto/design.rst:237
+#: ../../source/howto/design.rst:261 ../../source/howto/design.rst:283
+#: ../../source/howto/design.rst:308 ../../source/howto/design.rst:330
 msgid "In the IDE"
 msgstr "En el IDE"
 
@@ -100,11 +100,11 @@ msgstr ""
 "``Compound([art, other_part])`` antes de ``show_object``."
 
 #: ../../source/howto/design.rst:31 ../../source/howto/design.rst:59
-#: ../../source/howto/design.rst:98 ../../source/howto/design.rst:125
-#: ../../source/howto/design.rst:151 ../../source/howto/design.rst:189
-#: ../../source/howto/design.rst:214 ../../source/howto/design.rst:241
-#: ../../source/howto/design.rst:265 ../../source/howto/design.rst:287
-#: ../../source/howto/design.rst:310 ../../source/howto/design.rst:332
+#: ../../source/howto/design.rst:99 ../../source/howto/design.rst:126
+#: ../../source/howto/design.rst:152 ../../source/howto/design.rst:190
+#: ../../source/howto/design.rst:215 ../../source/howto/design.rst:242
+#: ../../source/howto/design.rst:266 ../../source/howto/design.rst:288
+#: ../../source/howto/design.rst:311 ../../source/howto/design.rst:333
 msgid "On the command line"
 msgstr "En la línea de comandos"
 
@@ -117,11 +117,11 @@ msgstr ""
 "se construye la pieza."
 
 #: ../../source/howto/design.rst:40 ../../source/howto/design.rst:79
-#: ../../source/howto/design.rst:108 ../../source/howto/design.rst:132
-#: ../../source/howto/design.rst:158 ../../source/howto/design.rst:196
-#: ../../source/howto/design.rst:221 ../../source/howto/design.rst:250
-#: ../../source/howto/design.rst:272 ../../source/howto/design.rst:294
-#: ../../source/howto/design.rst:316 ../../source/howto/design.rst:344
+#: ../../source/howto/design.rst:109 ../../source/howto/design.rst:133
+#: ../../source/howto/design.rst:159 ../../source/howto/design.rst:197
+#: ../../source/howto/design.rst:222 ../../source/howto/design.rst:251
+#: ../../source/howto/design.rst:273 ../../source/howto/design.rst:295
+#: ../../source/howto/design.rst:317 ../../source/howto/design.rst:345
 msgid "With an agent"
 msgstr "Con un agente"
 
@@ -227,15 +227,20 @@ msgstr ""
 
 #: ../../source/howto/design.rst:95
 msgid ""
-"Select the part: the Inspector lists its parameters, and **Update** "
-"redraws it with the values you type. The 3D tab and every other tab show "
-"the part with those values."
+"Select the part and open **Parameters**, at the top of the Digital "
+"Thread: it lists the part's parameters, each with a control for its type,"
+" and **Apply** redraws the part with the values you set. The 3D tab and "
+"every other tab show the part with those values, and the header says "
+"which are not the defaults."
 msgstr ""
-"Seleccione la pieza: el Inspector enumera sus parámetros, y **Update** la"
-" vuelve a dibujar con los valores que escriba. La pestaña 3D y todas las "
-"demás pestañas muestran la pieza con esos valores."
+"Seleccione la pieza y abra **Parameters**, en la parte superior del "
+"Digital Thread: enumera los parámetros de la pieza, cada uno con un "
+"control acorde a su tipo, y **Apply** vuelve a dibujar la pieza con los "
+"valores que haya establecido. La pestaña 3D y todas las demás muestran la"
+" pieza con esos valores, y la cabecera dice cuáles no son los "
+"predeterminados."
 
-#: ../../source/howto/design.rst:105
+#: ../../source/howto/design.rst:106
 msgid ""
 "``-p name=value`` is accepted by every command that builds the object; "
 "the second spelling puts the values in the object's name, which is how an"
@@ -246,7 +251,7 @@ msgstr ""
 "ensamblaje se refiere a una pieza con parámetros (véase :ref:`parameter-"
 "values`)."
 
-#: ../../source/howto/design.rst:109
+#: ../../source/howto/design.rst:110
 msgid ""
 "``/pc:des-params-add`` picks the dimensions worth exposing, declares them"
 " with sensible limits, wires them into the script, and checks that the "
@@ -257,11 +262,11 @@ msgstr ""
 "que la pieza se construye con el valor por defecto y en ambos extremos de"
 " cada rango."
 
-#: ../../source/howto/design.rst:116
+#: ../../source/howto/design.rst:117
 msgid "Draw a sketch"
 msgstr "Dibujar un boceto"
 
-#: ../../source/howto/design.rst:118
+#: ../../source/howto/design.rst:119
 msgid ""
 "A sketch is a 2D shape: a profile to extrude, a hole pattern, the outline"
 " of a port, a floor plan (see :ref:`sketches`)."
@@ -269,7 +274,7 @@ msgstr ""
 "Un boceto es una forma 2D: un perfil que extruir, un patrón de agujeros, "
 "el contorno de un puerto, una planta (véase :ref:`sketches`)."
 
-#: ../../source/howto/design.rst:122
+#: ../../source/howto/design.rst:123
 msgid ""
 "**Add** > **Add a sketch**, or **Import** > **Import a sketch** for an "
 "SVG or DXF that already exists. A sketch is displayed flat, and its 2D "
@@ -279,7 +284,7 @@ msgstr ""
 "SVG o DXF que ya existe. Un boceto se muestra plano, y su pestaña 2D lo "
 "renderiza como lo hace ``pc design render``."
 
-#: ../../source/howto/design.rst:133
+#: ../../source/howto/design.rst:134
 msgid ""
 "``/pc:des-sketch-gen`` draws a sketch from a description and measures "
 "every dimension of the result against the one asked for, iterating until "
@@ -291,11 +296,11 @@ msgstr ""
 "coinciden. Las skills de piezas y ensamblajes lo usan para fijar las "
 "dimensiones antes de cualquier geometría 3D."
 
-#: ../../source/howto/design.rst:141
+#: ../../source/howto/design.rst:142
 msgid "Give a part ports and interfaces"
 msgstr "Dar puertos e interfaces a una pieza"
 
-#: ../../source/howto/design.rst:143
+#: ../../source/howto/design.rst:144
 msgid ""
 "A **port** is a place where a part connects -- a hole, a shaft, a face --"
 " and an **interface** is a kind of connection, such as an M3 screw hole, "
@@ -309,7 +314,7 @@ msgstr ""
 "que permite a un ensamblaje decir qué sujeta cada pieza en lugar de dónde"
 " está cada pieza (véase :doc:`/config_interfaces`)."
 
-#: ../../source/howto/design.rst:148
+#: ../../source/howto/design.rst:149
 msgid ""
 "**Add** > **Add an interface** declares one. In the 3D view the list down"
 " the left shows every port and interface of what is on screen, each drawn"
@@ -320,7 +325,7 @@ msgstr ""
 "cada uno dibujado como un sistema de coordenadas; márquelos y "
 "desmárquelos para ver dónde están."
 
-#: ../../source/howto/design.rst:159
+#: ../../source/howto/design.rst:160
 msgid ""
 "``/pc:des-interfaces-add`` finds where a part connects, declares the "
 "ports and the interfaces they implement, and renders the part with them "
@@ -330,11 +335,11 @@ msgstr ""
 "los puertos y las interfaces que implementan, y renderiza la pieza con "
 "ellos dibujados encima para comprobar que cada uno está donde debe."
 
-#: ../../source/howto/design.rst:166
+#: ../../source/howto/design.rst:167
 msgid "Put parts together in an assembly"
 msgstr "Juntar piezas en un ensamblaje"
 
-#: ../../source/howto/design.rst:168
+#: ../../source/howto/design.rst:169
 msgid ""
 "An assembly is an ``.assy`` file listing its parts under ``links:``, each"
 " placed by where it sits or, better, by what it is connected to (see "
@@ -344,7 +349,7 @@ msgstr ""
 "``links:``, cada una colocada por donde está o, mejor, por aquello a lo "
 "que está conectada (véase :ref:`assemblies`)."
 
-#: ../../source/howto/design.rst:172
+#: ../../source/howto/design.rst:173
 msgid ""
 "**Add** > **Add an assembly**, and choose an existing ``.assy`` file or "
 "name a new one. An empty assembly is::"
@@ -352,7 +357,7 @@ msgstr ""
 "**Add** > **Add an assembly**, y elija un archivo ``.assy`` existente o "
 "dé nombre a uno nuevo. Un ensamblaje vacío es::"
 
-#: ../../source/howto/design.rst:176
+#: ../../source/howto/design.rst:177
 msgid ""
 "To add a part, select it in the Explorer, go to the next line under "
 "``links:``, type ``- pa`` (the start of a child item named ``part``) and "
@@ -362,15 +367,15 @@ msgstr ""
 "siguiente bajo ``links:``, escriba ``- pa`` (el comienzo de un elemento "
 "hijo llamado ``part``) y acepte la sugerencia que ofrece PartCAD:"
 
-#: ../../source/howto/design.rst:182
+#: ../../source/howto/design.rst:183
 msgid "It inserts the part, or the assembly, selected in the Explorer:"
 msgstr "Inserta la pieza, o el ensamblaje, seleccionado en el Explorer:"
 
-#: ../../source/howto/design.rst:187
+#: ../../source/howto/design.rst:188
 msgid "Saving the file displays the assembly in the Digital Thread."
 msgstr "Guardar el archivo muestra el ensamblaje en el Digital Thread."
 
-#: ../../source/howto/design.rst:197
+#: ../../source/howto/design.rst:198
 msgid ""
 "``/pc:des-assy-gen`` models an assembly from a description: it takes an "
 "inventory of the parts that exist, generates only what is missing, places"
@@ -384,11 +389,11 @@ msgstr ""
 "luego sustituye las coordenadas por conexiones, de modo que el ensamblaje"
 " sobreviva a un cambio en una de sus piezas."
 
-#: ../../source/howto/design.rst:205
+#: ../../source/howto/design.rst:206
 msgid "Lay out a scene"
 msgstr "Distribuir una escena"
 
-#: ../../source/howto/design.rst:207
+#: ../../source/howto/design.rst:208
 msgid ""
 "A scene is an arrangement rather than a product -- a room, a workcell, a "
 "world to simulate something in. It says where things are and nothing "
@@ -398,7 +403,7 @@ msgstr ""
 "celda de trabajo, un mundo en el que simular algo. Dice dónde están las "
 "cosas y nada sobre cómo se montan (véase :ref:`scenes`)."
 
-#: ../../source/howto/design.rst:211
+#: ../../source/howto/design.rst:212
 msgid ""
 "**Add** > **Add a scene**, or **Import** > **Import a scene** from a "
 "file. A scene is displayed like an assembly."
@@ -406,7 +411,7 @@ msgstr ""
 "**Add** > **Add a scene**, o **Import** > **Import a scene** desde un "
 "archivo. Una escena se muestra como un ensamblaje."
 
-#: ../../source/howto/design.rst:222
+#: ../../source/howto/design.rst:223
 msgid ""
 "``/pc:des-scene-gen`` lays out a scene with objects at their real size, "
 "standing on a floor at the right height, welded down unless they move. "
@@ -419,11 +424,11 @@ msgstr ""
 " nivelado a partir de datos de elevación, con lo que OpenStreetMap "
 "cartografía sobre él."
 
-#: ../../source/howto/design.rst:230
+#: ../../source/howto/design.rst:231
 msgid "Choose colour, material and finish"
 msgstr "Elegir color, material y acabado"
 
-#: ../../source/howto/design.rst:232
+#: ../../source/howto/design.rst:233
 msgid ""
 "What an object is made of is more than how it looks: the material gives a"
 " part its mass, and its stiffness and strength in an analysis, and says "
@@ -435,7 +440,7 @@ msgstr ""
 "se fabrica cuando se construye o se compra (véase "
 ":doc:`/digital_thread/lifecycle/design_cmf`)."
 
-#: ../../source/howto/design.rst:237
+#: ../../source/howto/design.rst:238
 msgid ""
 "**Design** > **CMF** lists the colour, material and finish of each item "
 "the object is made of, with what is unspecified and what keeps it from "
@@ -449,7 +454,7 @@ msgstr ""
 "modelo. El Explorer enumera los colores, materiales y acabados que "
 "declara cada paquete, después de sus objetos."
 
-#: ../../source/howto/design.rst:251
+#: ../../source/howto/design.rst:252
 msgid ""
 "``/pc:des-cmf`` finds a colour, material or finish to reuse, or declares "
 "one, assigns it to the part, the assembly item or the scene item it is "
@@ -459,11 +464,11 @@ msgstr ""
 " declara uno, lo asigna a la pieza, al elemento del ensamblaje o al "
 "elemento de la escena a que corresponde, y comprueba qué cambió con ello."
 
-#: ../../source/howto/design.rst:258
+#: ../../source/howto/design.rst:259
 msgid "Look at an object and describe it"
 msgstr "Mirar un objeto y describirlo"
 
-#: ../../source/howto/design.rst:261
+#: ../../source/howto/design.rst:262
 msgid ""
 "**Display** (on any object in the Explorer) opens it in the Digital "
 "Thread. Turn it with the mouse, cut it open with the **section** sliders "
@@ -477,7 +482,7 @@ msgstr ""
 "desmarcado (véase :ref:`panel de vista <vscode-view-panel>`). **Display "
 "and edit** abre su origen a su lado."
 
-#: ../../source/howto/design.rst:273
+#: ../../source/howto/design.rst:274
 msgid ""
 "``/pc:des-describe`` looks at an object from several sides and in "
 "section, says what it is in words, and writes that into the object's "
@@ -487,11 +492,11 @@ msgstr ""
 " en palabras qué es, y lo escribe en el ``summary:`` del objeto, donde lo"
 " muestra el IDE."
 
-#: ../../source/howto/design.rst:280
+#: ../../source/howto/design.rst:281
 msgid "Render a picture"
 msgstr "Renderizar una imagen"
 
-#: ../../source/howto/design.rst:283
+#: ../../source/howto/design.rst:284
 msgid ""
 "**Design** > **2D** renders the object as ``pc design render`` does, as "
 "PNG, JPEG or SVG, from the view panel's viewpoint; **Draft** makes a "
@@ -503,7 +508,7 @@ msgstr ""
 "vista; **Draft** hace un plano técnico acotado. Cada uno tiene **Save…** "
 "(véase :doc:`/digital_thread/lifecycle/design_2d`)."
 
-#: ../../source/howto/design.rst:295
+#: ../../source/howto/design.rst:296
 msgid ""
 "``/pc:des-render`` renders an object, a package or a bare file, picks the"
 " views that show what was asked about, and looks at the pictures before "
@@ -513,11 +518,11 @@ msgstr ""
 "elige las vistas que muestran lo que se preguntó, y mira las imágenes "
 "antes de entregarlas."
 
-#: ../../source/howto/design.rst:302
+#: ../../source/howto/design.rst:303
 msgid "Export a file"
 msgstr "Exportar un archivo"
 
-#: ../../source/howto/design.rst:304
+#: ../../source/howto/design.rst:305
 msgid ""
 "Writing a file out of a package -- for a printer, a supplier or another "
 "CAD tool -- changes nothing in the package."
@@ -525,7 +530,7 @@ msgstr ""
 "Escribir un archivo fuera de un paquete -- para una impresora, un "
 "proveedor u otra herramienta CAD -- no cambia nada en el paquete."
 
-#: ../../source/howto/design.rst:308
+#: ../../source/howto/design.rst:309
 msgid ""
 "**Export** on a part's context menu in the Explorer: SVG, PNG, JPEG, "
 "STEP, STL, 3MF, ThreeJS, OBJ, IGES or glTF."
@@ -533,7 +538,7 @@ msgstr ""
 "**Export** en el menú contextual de una pieza en el Explorer: SVG, PNG, "
 "JPEG, STEP, STL, 3MF, ThreeJS, OBJ, IGES o glTF."
 
-#: ../../source/howto/design.rst:317
+#: ../../source/howto/design.rst:318
 msgid ""
 "``/pc:des-export`` exports an object to the format asked for, or to the "
 "one the recipient needs when the request names a recipient instead."
@@ -541,11 +546,11 @@ msgstr ""
 "``/pc:des-export`` exporta un objeto al formato pedido, o al que necesita"
 " el destinatario cuando la petición nombra un destinatario en su lugar."
 
-#: ../../source/howto/design.rst:324
+#: ../../source/howto/design.rst:325
 msgid "Convert an object to another format"
 msgstr "Convertir un objeto a otro formato"
 
-#: ../../source/howto/design.rst:326
+#: ../../source/howto/design.rst:327
 msgid ""
 "Converting changes what the object *is*: the file is rewritten in the new"
 " format and the declaration's type is changed with it. To get a file out "
@@ -555,11 +560,11 @@ msgstr ""
 "nuevo formato y el tipo de la declaración cambia con él. Para sacar un "
 "archivo y dejar el paquete como estaba, exporte en su lugar."
 
-#: ../../source/howto/design.rst:330
+#: ../../source/howto/design.rst:331
 msgid "**Convert** on a part's context menu in the Explorer."
 msgstr "**Convert** en el menú contextual de una pieza en el Explorer."
 
-#: ../../source/howto/design.rst:341
+#: ../../source/howto/design.rst:342
 msgid ""
 "A part converts to STEP, BREP, STL, 3MF, ThreeJS, OBJ, glTF or IGES. A "
 "part or sketch of type ``enrich`` or ``alias`` needs no ``-t``: it is "
@@ -569,7 +574,7 @@ msgstr ""
 " Una pieza o boceto de tipo ``enrich`` o ``alias`` no necesita ``-t``: se"
 " convierte al formato del objeto a partir del cual está hecho."
 
-#: ../../source/howto/design.rst:345
+#: ../../source/howto/design.rst:346
 msgid ""
 "``/pc:des-convert`` converts an object, or a bare file when there is no "
 "package, and says when an export is what was really wanted."
