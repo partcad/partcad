@@ -2019,6 +2019,11 @@ export interface SupplyItem {
 export interface SupplyTotal {
     currency: string | null;
     price: number;
+    /**
+     * Who quoted some of this together with what is cheaper elsewhere, and so has not said what
+     * it asks for only the rest: the price is an estimate then. Not there where nobody did.
+     */
+    estimated?: string[];
 }
 
 export interface SupplyData {

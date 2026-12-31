@@ -448,7 +448,7 @@ def provider_currency(provider):
 
 
 def totals(items) -> list:
-    """What ordering every line item from its cheapest supplier would come to: ``[{"currency", "price"}]``.
+    """What ordering every line item from its cheapest supplier would come to: ``[{"currency", "price", "estimated"}]``.
 
     Kept per currency rather than added up into one number: two suppliers that
     quote in different currencies cannot be summed without an exchange rate, and
@@ -462,30 +462,47 @@ def totals(items) -> list:
 
     Of the items one supplier quoted together, some can be cheapest from another: those left are
     what the supplier says each comes to, and all it asks for beside them (see '_together_costs').
+    'estimated' names the suppliers that is so of, and is not there where there are none.
     """
-    found = {}
-    together: dict = {}
+    chosen: dict = {}
     for item in items:
         if _in_set(item):
             continue
         best = item["suppliers"][0] if item["suppliers"] else None
         if best is None or best.get("price") is None:
             continue
-        currency = best.get("currency") or ""
-        whole = best.get("together")
-        if whole and whole.get("price") is not None:
-            _whole, chosen = together.setdefault((best["name"], best.get("requestId"), currency), (whole, {}))
-            chosen[item["name"]] = best["price"]
-            continue
-        found[currency] = found.get(currency, 0.0) + best["price"]
-    for (_name, _id, currency), (whole, chosen) in together.items():
-        found[currency] = found.get(currency, 0.0) + _together_costs(whole, chosen)
+        chosen.setdefault(best.get("currency") or "", []).append((item["name"], best))
+    added = {currency: _added_up(lines) for currency, lines in chosen.items()}
+    found = {currency: price for currency, (price, _estimated) in added.items()}
     for members in _sets(items):
         offers = set_offers(members)
         if offers:
             price, currency, _name = min(offers)
             found[currency] = found.get(currency, 0.0) + price
-    return [{"currency": currency or None, "price": price} for currency, price in sorted(found.items())]
+    return [
+        {
+            "currency": currency or None,
+            "price": price,
+            **({"estimated": added[currency][1]} if added.get(currency, (0.0, []))[1] else {}),
+        }
+        for currency, price in sorted(found.items())
+    ]
+
+
+def _added_up(chosen) -> tuple:
+    """(what the lines 'chosen' come to, the suppliers whose part in it is an estimate): '[(line, its option)]'."""
+    price = 0.0
+    together: dict = {}
+    for name, option in chosen:
+        whole = option.get("together")
+        if whole and whole.get("price") is not None:
+            _whole, lines = together.setdefault((option["name"], option.get("requestId")), (whole, {}))
+            lines[name] = option["price"]
+        else:
+            price += option["price"]
+    for whole, lines in together.values():
+        price += _together_costs(whole, lines)
+    return price, sorted({name for (name, _id), (whole, lines) in together.items() if len(lines) < len(whole["items"])})
 
 
 def _together_costs(whole: dict, chosen: dict) -> float:
@@ -651,8 +668,9 @@ def total_in(items, currency: str):
     object in US dollars costs, and whether it can be bought in them at all.
     Where the items are quoted in more than one, they are to be those of
     'quote_async()' in this one: only there is what a supplier has counted once.
+    Of what one supplier quoted together, it is what 'totals()' says as well.
     """
-    total = 0.0
+    chosen = []
     suppliers = set()
     for item in items:
         if _in_set(item):
@@ -665,8 +683,9 @@ def total_in(items, currency: str):
         if not offers:
             return None
         best = min(offers, key=lambda option: option["price"])
-        total += best["price"]
+        chosen.append((item["name"], best))
         suppliers.update(_bought_from(best))
+    total, _estimated = _added_up(chosen)
     for members in _sets(items):
         offers = [offer for offer in _set_orders(members) if offer[1] == currency]
         if not offers:
