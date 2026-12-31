@@ -200,7 +200,7 @@ pulled the published tag — so a fix here could not be shown to work and a regr
 caught, and "green" meant the last publish had been good.
 
 **Published — the version bump on `devel`.** `build-containers` pushes `<release>-py<X>-<arch>`, once, from
-the run whose head commit is `Version updated from … to …`. That is what makes the version tag the immutable
+the run whose head commit is `Version <release>` by `github-actions[bot]`. That is what makes the version tag the immutable
 thing a package's pin can mean. It used to be re-pushed by every nightly, which is to say the tag documented
 as immutable was rewritten daily with whatever `devel` held. A `workflow_dispatch` publishes too, as the
 recovery path for a bump whose push failed — it publishes whatever tree it runs on, so dispatch it at the

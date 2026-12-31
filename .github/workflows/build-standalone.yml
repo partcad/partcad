@@ -34,8 +34,8 @@ on:
   # workflow itself. Listing it here would build everything twice.
   #
   # No filtering of any kind sits on this trigger. What governs a push is the
-  # "set-matrix" gate below -- only a commit whose message starts with "Version
-  # updated" builds anything -- which is what "test.yml", "build.yml" and
+  # "set-matrix" gate below -- only the version bump, "Version <version>", builds
+  # anything -- which is what "test.yml", "build.yml" and
   # "test-dev.yml" have always done and what this workflow did not. Every other
   # push to "devel" is followed by a bump within minutes ("version-bump.yml"
   # runs on all of them), and the bump carries the source change that preceded
@@ -114,7 +114,7 @@ permissions:
 # every value that is *selected* has to be non-empty, or the chain runs on past
 # it.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}${{ toJSON(inputs.called) != 'null' && format('-called-{0}', github.run_id) || startsWith(github.event.head_commit.message, 'Version updated') && format('-{0}', github.sha) || '' }}
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}${{ toJSON(inputs.called) != 'null' && format('-called-{0}', github.run_id) || (startsWith(github.event.head_commit.message, 'Version ') && github.event.head_commit.author.name == 'github-actions[bot]') && format('-{0}', github.sha) || '' }}
   cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' }}
 
 # One bundle per supported OS version, not one per operating system. A frozen
@@ -360,7 +360,7 @@ jobs:
       ${{ toJSON(inputs.called) != 'null'
       || github.event_name != 'push'
       || github.ref != 'refs/heads/devel'
-      || startsWith(github.event.head_commit.message, 'Version updated') }}
+      || (startsWith(github.event.head_commit.message, 'Version ') && github.event.head_commit.author.name == 'github-actions[bot]') }}
     outputs:
       build: ${{ steps.set-matrix.outputs.build }}
       install: ${{ steps.set-matrix.outputs.install }}

@@ -167,7 +167,7 @@ def test_the_release_advances_the_moving_tag_without_rebuilding():
     step = _step("Release the Python sandbox images")
 
     assert "refs/heads/main" in step["if"]
-    assert "Version updated" in step["if"]
+    assert "startsWith(github.event.head_commit.message, 'Version ')" in step["if"]
     assert "imagetools create" in step["run"]
     # The trailing space is what keeps this from matching the "docker buildx"
     # of "imagetools create" itself.

@@ -19,6 +19,11 @@
 #     for was often in the bump the first one made: 11 of the 232 bumps from
 #     2026-10-20 to 2026-12-27 changed nothing but the version.
 #
+# The bump's message is "Version <version>" and a list of the pull requests since
+# the last release, which is what 'main' is at -- not since the last bump. Any
+# bump may be the one released, and "deploy.yml" makes that list the notes of the
+# GitHub release.
+#
 #   TRIGGERING_SHA    the commit this run was started for.
 #   PC_BUMP_QUIET     optional. How long 'devel' has to be quiet, in seconds.
 #   PC_BUMP_MAX_WAIT  optional. How long to wait for that at most, in seconds.
@@ -29,6 +34,12 @@
 
 set -euo pipefail
 
+# Whether this is the subject of a version bump. The second form is what they were
+# called until 0.10.170.
+is_bump() {
+  [[ "$1" =~ ^Version\ [0-9]+\.[0-9]+\.[0-9]+$ || "$1" == 'Version updated from '* ]]
+}
+
 # The subjects of what landed after the last bump and asks for a release, one a
 # line. A commit marked [SKIP] does not ask for one.
 unreleased() {
@@ -36,12 +47,39 @@ unreleased() {
   # Said outright: "set -e" does not reach into the "$(...)" this is called in.
   history="$(git log --first-parent --format=%s FETCH_HEAD)" || return 1
   while IFS= read -r subject; do
+    if is_bump "${subject}"; then
+      break
+    fi
     case "${subject}" in
-      'Version updated'*) break ;;
       '[SKIP]'*) ;;
       *) printf '%s\n' "${subject}" ;;
     esac
   done <<<"${history}"
+}
+
+# What landed since the last release, as a Markdown list, the newest first. All of
+# it, [SKIP] included: that asks for no release, but is in the next one.
+changes() {
+  local subject history
+  local -a range=(FETCH_HEAD)
+  if git rev-parse --quiet --verify refs/remotes/origin/main >/dev/null; then
+    range+=(^refs/remotes/origin/main)
+  else
+    # A fork may have no 'main', and so no release to count from.
+    echo "::warning::There is no 'main'; listing what landed since the last bump." >&2
+  fi
+  history="$(git log --first-parent --format=%s "${range[@]}")" || return 1
+  while IFS= read -r subject; do
+    if is_bump "${subject}"; then
+      if [ "${#range[@]}" -eq 1 ]; then break; fi
+    elif [ -n "${subject}" ]; then
+      printf -- '- %s\n' "${subject}"
+    fi
+  done <<<"${history}" |
+    # GitHub runs no workflow for a commit with one of these anywhere in its
+    # message, and a title that has one must not do that to the bump. Parentheses
+    # rather than nothing, so that no brackets around it make another one.
+    sed -E 's/\[(skip ci|ci skip|no ci|skip actions|actions skip)\]/(\1)/Ig'
 }
 
 # Return once 'devel' has not moved for PC_BUMP_QUIET seconds.
@@ -84,7 +122,7 @@ require_trigger() {
 }
 
 main() {
-  local attempt subjects part new_version=""
+  local attempt subjects part landed new_version=""
 
   git fetch origin devel
   require_trigger
@@ -98,6 +136,9 @@ main() {
   wait_until_quiet
 
   for attempt in 1 2 3 4 5; do
+    # Before 'devel', which has to be what FETCH_HEAD is. If this fails, the
+    # 'main' of the checkout will do: at worst the list is longer than it has to be.
+    git fetch --quiet origin +refs/heads/main:refs/remotes/origin/main || true
     git fetch origin devel
     require_trigger
 
@@ -124,7 +165,11 @@ main() {
       git tag -d "${new_version}" 2>/dev/null || true
     fi
 
-    bump-my-version bump --config-file dev-tools/bumpversion.toml "${part}"
+    # The list goes in as a variable: "--message" is a template, and a title with
+    # a brace in it would be read as one.
+    landed="$(changes)"
+    PC_BUMP_CHANGES="${landed}" bump-my-version bump --config-file dev-tools/bumpversion.toml \
+      --message $'Version {new_version}\n\n{$PC_BUMP_CHANGES}' "${part}"
     new_version="$(git describe --tags --exact-match HEAD)"
 
     # No --force. If 'devel' moved while the lines above ran, this is rejected

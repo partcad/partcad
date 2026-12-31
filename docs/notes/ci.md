@@ -79,8 +79,8 @@ builds a bundle for a source change, so do not narrow what a push to `devel` run
 ## Version bumps and the dev container image
 
 `docs/source/contributing.rst` explains both to contributors. Note that a push to `devel` runs no matrix at all unless
-its head commit message starts with `Version updated` — the `set-matrix` job, and every job that depends on it, is
-skipped otherwise. That holds for every workflow now, `Standalone` and `IDE` included. Those two used to run on the
+it is the version bump, a commit `Version X.Y.Z` by `github-actions[bot]` — the `set-matrix` job, and every job that
+depends on it, is skipped otherwise. That holds for every workflow now, `Standalone` and `IDE` included. Those two used to run on the
 merge as well: the same tree was built twice, minutes apart, and the first set of artifacts carried the version that
 merge had just replaced. Neither carries a `paths:` filter on its push trigger any more, because the gate is what
 decides and a filter in front of it could only ever hide it — a bump touches `pyproject.toml` and
@@ -90,6 +90,12 @@ be built on `devel` again, with nothing to say so.
 **A burst of merges gets one version bump, not one each.** `dev-tools/ci/bump-version.sh` waits until `devel` has been
 quiet for ten minutes (half an hour at most), moves the largest part any commit since the last bump asked for, and does
 nothing when there is no such commit. A bump is some 200 jobs, and several at once only slow each other down.
+
+**A bump's message is `Version X.Y.Z` and the titles merged since the last release**, meaning since `main`, not since the
+last bump: any bump may be the one released, and `deploy.yml` makes that list the GitHub release's notes. The workflows
+tell a bump by the prefix `Version ` *and* the author, because an expression cannot match a number and a pull request may
+be called "Version the cache"; `setup-devcontainer` checks the author and the whole first line, `bump-version.sh` the line.
+A title's `[skip ci]` gets parentheses in the list instead of its brackets, or GitHub would run nothing for the bump.
 
 **A release's dev container image is published by one job of one run, so nothing may depend on it being there.** The
 `CI-Dev` run of the bump is what pushes `partcad-devcontainer:<release>`; when that job failed (0.10.142, 0.10.151),

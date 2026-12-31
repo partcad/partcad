@@ -398,7 +398,10 @@ def test_the_release_publish_is_the_bump_on_devel_and_a_dispatch():
     condition = " ".join(step["env"]["IS_RELEASE_PUBLISH"].split())
 
     assert "github.ref == 'refs/heads/devel'" in condition
-    assert "startsWith(github.event.head_commit.message, 'Version updated')" in condition
+    assert (
+        "(startsWith(github.event.head_commit.message, 'Version ')"
+        " && github.event.head_commit.author.name == 'github-actions[bot]')"
+    ) in condition
     assert "github.event_name == 'workflow_dispatch'" in condition
 
 

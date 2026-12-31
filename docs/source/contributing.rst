@@ -1054,7 +1054,7 @@ Two things a fork needs once, and ``Prerequisites`` fails with both if they are 
   ``ghcr.io/<you>/partcad-container-*`` package is created on the first push, and no secret of your own is needed.
 
 Note that a fork's default branch is called ``devel`` too, and a push to it used to run a matrix in which every single
-job was skipped -- the ``Version updated`` rule below is about *this* repository, where a bump follows every merge
+job was skipped -- the ``Version X.Y.Z`` rule below is about *this* repository, where a bump follows every merge
 within minutes, and a fork has no bump coming. It no longer applies to a fork.
 
 ``SSH_PRIVATE_KEY_RO`` is the other secret this repository holds, and what it is for is a dependency that is not
@@ -1078,7 +1078,7 @@ queued it -- which is also why a reviewer reads a fork's changes to ``.github/``
 harness before queuing it, since the queued run executes them.
 
 A push to ``devel`` **in this repository** is the exception to all three: it runs no matrix at all unless its head
-commit message starts with ``Version updated``, which is the release commit. (A fork is exempt -- see `Running CI in
+commit message starts with ``Version X.Y.Z``, which is the release commit. (A fork is exempt -- see `Running CI in
 your own fork`_ above. The reasoning below is about the bump that follows every merge here, and a fork has no bump
 coming, so the rule would leave it with a run in which every job is skipped.) Every push to ``devel`` is followed by one of those within minutes
 and it carries the same tree, so what a merge costs is one build of that tree rather than two -- and the artifacts it
@@ -1325,7 +1325,7 @@ to the other. Both follow these rules:
 
 #. **Every pull request merges to** ``devel``. Nothing merges to ``main``, in either repository.
 #. ``main`` **only moves by fast-forward from** ``devel``, and that fast-forward is the release. Every merge to
-   PartCAD's ``devel`` is followed by a ``Version updated from X to Y`` commit, tagged and published to TestPyPI
+   PartCAD's ``devel`` is followed by a ``Version X.Y.Z`` commit, tagged and published to TestPyPI
    as soon as its wheel is built, whether or not its standalone bundles build; moving ``main`` to one of those
    commits is what publishes that version to PyPI. A package that has to keep up with ``devel`` tests against
    TestPyPI: ``partcad`` from there by exact version, and its dependencies from PyPI, as
@@ -1361,7 +1361,7 @@ squash merge, the pull request's title. It is the patch number unless that messa
   feature significant enough that a release should be told apart from the ones before it, which is how
   :ref:`CMF <cmf>` (colour, material and finish) started 0.9.
 * ``[MAJOR]`` moves the major number.
-* ``[SKIP]`` makes no release at all: no ``Version updated`` commit, no tag, and so none of the jobs that run on
+* ``[SKIP]`` makes no release at all: no ``Version X.Y.Z`` commit, no tag, and so none of the jobs that run on
   ``devel`` only for such a commit.
 
 Merges that land close together are released together. The bump waits until ``devel`` has been quiet for ten minutes,
@@ -1375,6 +1375,9 @@ as it merged -- to ``0.9.1``, or to ``0.10.0`` under ``[FEATURE]`` -- and ``0.9.
 released. Put the marker in the title instead; it is worth starting the commit message with it too, since GitHub
 takes a single-commit pull request's squash message from that commit rather than from the title in some
 configurations.
+
+The message of the ``Version X.Y.Z`` commit lists the titles of the pull requests merged since the last release, which is
+where ``main`` is, and the list becomes the description of the GitHub release. So write a title for whoever reads that.
 
 The same rules from a package maintainer's side, and how the index is released, are in the index's own
 `CONTRIBUTING.md <https://github.com/partcad/partcad-index/blob/devel/CONTRIBUTING.md>`_. For packages that are
@@ -1422,7 +1425,7 @@ every consumer of the index at once.
 
 In order, then:
 
-#. **Fast-forward PartCAD's** ``main`` to the tested ``Version updated`` commit of its ``devel``.
+#. **Fast-forward PartCAD's** ``main`` to the tested ``Version X.Y.Z`` commit of its ``devel``.
 #. **Watch the** ``Deployment`` **run for that commit** to completion, approving the ``pypi`` environment when it
    asks. It is red, or still waiting, until every publish job has passed.
 #. **Confirm the version is installable** -- ``pip index versions partcad``, or the project page on PyPI. This is

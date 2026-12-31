@@ -28,7 +28,7 @@ permissions:
 
 # As in "browsers.yml": a version bump gets a group of its own, keyed by commit.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}${{ startsWith(github.event.head_commit.message, 'Version updated') && format('-{0}', github.sha) || '' }}
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}${{ (startsWith(github.event.head_commit.message, 'Version ') && github.event.head_commit.author.name == 'github-actions[bot]') && format('-{0}', github.sha) || '' }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
@@ -48,7 +48,7 @@ jobs:
     # coming there. See "build.yml".
     if: >-
       ${{ github.event_name != 'push' || github.ref != 'refs/heads/devel'
-      || startsWith(github.event.head_commit.message, 'Version updated')
+      || (startsWith(github.event.head_commit.message, 'Version ') && github.event.head_commit.author.name == 'github-actions[bot]')
       || github.event.repository.fork }}
     outputs:
       web: ${{ steps.scope.outputs.web }}

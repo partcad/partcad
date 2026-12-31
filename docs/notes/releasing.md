@@ -38,7 +38,7 @@ on as nothing, so the PartCAD it starts decides (see [vscode/backend.md](./vscod
 
 **PartCAD running from a source checkout with changes in it counts as the next release** when it checks a
 package's `partcad:` (and answers `partcad_version_at_least()` in a template): files modified locally, or commits
-after the `Version updated` commit that wrote its version, make it the next patch release
+after the `Version X.Y.Z` commit that wrote its version, make it the next patch release
 (`partcad_utils.source_version`, asked of git once per process). That is what lets a package written for an
 unmerged feature say `partcad: ">=N"` and be tried against the branch. `pc version` and `__version__` stay the
 version in the sources, and the test suite sees that one too (`partcad_at_its_own_version` in `tests/conftest.py`):
