@@ -24,7 +24,6 @@ msgid "Manufacturing"
 msgstr "Fertigung"
 
 #: ../../source/howto/manufacturing.rst:5
-#, fuzzy
 msgid ""
 "What making the object takes: how each part is made, what is made and "
 "what is bought, where to buy it, and how it goes together. These are the "
@@ -35,8 +34,8 @@ msgstr ""
 "Was die Herstellung des Objekts erfordert: wie jedes Teil hergestellt "
 "wird, was gebaut und was gekauft wird, wo man es kauft und wie es "
 "zusammengefügt wird. Das sind die **Manufacturing**-Tabs des Digital "
-"Thread und **CAM** bei den Design-Tabs; die Skills heißen ``mfg-``. Siehe"
-" :doc:`/digital_thread/lifecycle/manufacturing` und "
+"Thread und **CAM** bei den Design-Tabs; die Skills heißen ``manuf-``. "
+"Siehe :doc:`/digital_thread/lifecycle/manufacturing` und "
 ":doc:`/config_making`."
 
 #: ../../source/howto/manufacturing.rst:13
@@ -117,13 +116,12 @@ msgid "With an agent"
 msgstr "Mit einem Agenten"
 
 #: ../../source/howto/manufacturing.rst:50
-#, fuzzy
 msgid ""
 "``/pc:manuf-add`` declares how a part is made, chooses the machine's "
 "settings for what the part has to do, produces the route, and looks at "
 "the result in section."
 msgstr ""
-"``/pc:mfg-add`` deklariert, wie ein Teil hergestellt wird, wählt die "
+"``/pc:manuf-add`` deklariert, wie ein Teil hergestellt wird, wählt die "
 "Einstellungen der Maschine für das, was das Teil leisten muss, erzeugt "
 "die Bahn und sieht sich das Ergebnis im Schnitt an."
 
@@ -167,14 +165,13 @@ msgid ""
 msgstr ""
 
 #: ../../source/howto/manufacturing.rst:80
-#, fuzzy
 msgid ""
 "``/pc:manuf-bvb`` works out what can be bought and what can be made, "
 "weighs the two for each line, and records the choices where the IDE and "
 "``pc instructions`` read them."
 msgstr ""
-"``/pc:mfg-bvb`` ermittelt, was gekauft und was hergestellt werden kann, "
-"wägt beides für jede Zeile ab und hält die Entscheidungen dort fest, wo "
+"``/pc:manuf-bvb`` ermittelt, was gekauft und was hergestellt werden kann,"
+" wägt beides für jede Zeile ab und hält die Entscheidungen dort fest, wo "
 "die IDE und ``pc instructions`` sie lesen."
 
 #: ../../source/howto/manufacturing.rst:87
@@ -240,12 +237,11 @@ msgstr ""
 "mit ``pc login <plugin>`` an (siehe :doc:`/config_bom`)."
 
 #: ../../source/howto/manufacturing.rst:139
-#, fuzzy
 msgid ""
 "``/pc:manuf-buy`` lists what has to be procured, asks every supplier that"
 " can provide it, and lays the quotes side by side. It never orders."
 msgstr ""
-"``/pc:mfg-buy`` listet auf, was beschafft werden muss, fragt jeden "
+"``/pc:manuf-buy`` listet auf, was beschafft werden muss, fragt jeden "
 "Lieferanten, der es liefern kann, und legt die Angebote nebeneinander. Es"
 " bestellt nie."
 
@@ -281,18 +277,17 @@ msgid "``pc supply order`` is reserved for ordering and does nothing yet."
 msgstr "``pc supply order`` ist für das Bestellen reserviert und tut noch nichts."
 
 #: ../../source/howto/manufacturing.rst:163
-#, fuzzy
 msgid ""
 "``/pc:manuf-buy-order`` quotes again, leaves out what you chose to build,"
 " and lays out exactly what to order from each supplier and at what price."
 " With your explicit yes to that list it hands it over for you to place, "
 "and it never fills in a checkout or a payment."
 msgstr ""
-"``/pc:mfg-buy-order`` holt erneut Angebote ein, lässt aus, was Sie sich "
-"zu bauen entschieden haben, und legt genau dar, was bei jedem Lieferanten"
-" zu welchem Preis zu bestellen ist. Mit Ihrem ausdrücklichen Ja zu dieser"
-" Liste übergibt es sie Ihnen zum Aufgeben, und es füllt nie eine Kasse "
-"oder eine Zahlung aus."
+"``/pc:manuf-buy-order`` holt erneut Angebote ein, lässt aus, was Sie sich"
+" zu bauen entschieden haben, und legt genau dar, was bei jedem "
+"Lieferanten zu welchem Preis zu bestellen ist. Mit Ihrem ausdrücklichen "
+"Ja zu dieser Liste übergibt es sie Ihnen zum Aufgeben, und es füllt nie "
+"eine Kasse oder eine Zahlung aus."
 
 #: ../../source/howto/manufacturing.rst:171
 msgid "Request quotes from a shop"
@@ -379,15 +374,14 @@ msgstr ""
 ":doc:`/digital_thread/lifecycle/manufacturing_assembly`)."
 
 #: ../../source/howto/manufacturing.rst:252
-#, fuzzy
 msgid ""
 "``/pc:manuf-assy-instructions`` writes the instructions, reads them "
 "against the bill of materials and the Build vs Buy choices, looks at "
 "every step's picture, and fixes the assembly where a step cannot be "
 "followed."
 msgstr ""
-"``/pc:mfg-assy-instructions`` schreibt die Anweisungen, liest sie gegen "
-"die Stückliste und die Entscheidungen aus Build vs Buy, sieht sich das "
+"``/pc:manuf-assy-instructions`` schreibt die Anweisungen, liest sie gegen"
+" die Stückliste und die Entscheidungen aus Build vs Buy, sieht sich das "
 "Bild jedes Schritts an und korrigiert die Baugruppe dort, wo ein Schritt "
 "nicht befolgt werden kann."
 

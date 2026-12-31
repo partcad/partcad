@@ -461,7 +461,6 @@ msgstr ""
 "boceto, una escena, software -- puede reservarse para su paquete:"
 
 #: ../../source/config_objects.rst:198
-#, fuzzy
 msgid ""
 "Every object *of the same package* can still build on it: name it in an "
 "ASSY link, alias or enrich it, extrude it, place it as the wall of a "
@@ -474,10 +473,11 @@ msgstr ""
 "Todo objeto *del mismo paquete* puede seguir construyéndose sobre él: "
 "nombrarlo en un enlace ASSY, darle un alias o enriquecerlo, extruirlo, "
 "colocarlo como la pared de una escena ``walls``, dibujar una pieza como "
-"él con :ref:`visual <part-visual>`, distribuirlo como ``software:``. Una "
-"referencia escrita en **otro** paquete no puede, y se rechaza donde está "
-"escrita, nombrando el objeto, el paquete al que es privado y el paquete "
-"en el que está la referencia:"
+"él con :ref:`visual <part-visual>`, distribuirlo como ``software:``, "
+"hacer una conexión con él como su ``tool:``. Una referencia escrita en "
+"**otro** paquete no puede, y se rechaza donde está escrita, nombrando el "
+"objeto, el paquete al que es privado y el paquete en el que está la "
+"referencia:"
 
 #: ../../source/config_objects.rst:209
 msgid ""

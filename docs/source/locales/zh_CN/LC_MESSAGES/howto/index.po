@@ -456,9 +456,8 @@ msgid "``pc design cam``"
 msgstr "``pc design cam``"
 
 #: ../../source/howto/index.rst:142
-#, fuzzy
 msgid "``/pc:manuf-add``"
-msgstr "``/pc:mfg-add``"
+msgstr "``/pc:manuf-add``"
 
 #: ../../source/howto/index.rst:143
 msgid ":ref:`Decide what to build and what to buy <howto-bvb>`"
@@ -469,14 +468,12 @@ msgid "Manufacturing > **Build vs Buy**"
 msgstr "Manufacturing > **Build vs Buy**"
 
 #: ../../source/howto/index.rst:145
-#, fuzzy
 msgid "``pc manuf bvb``"
-msgstr "``/pc:mfg-bvb``"
+msgstr "``pc manuf bvb``"
 
 #: ../../source/howto/index.rst:146
-#, fuzzy
 msgid "``/pc:manuf-bvb``"
-msgstr "``/pc:mfg-bvb``"
+msgstr "``/pc:manuf-bvb``"
 
 #: ../../source/howto/index.rst:147
 #, fuzzy
@@ -510,9 +507,8 @@ msgid "``pc bom``, ``pc supply quote``"
 msgstr "``pc bom``、``pc supply quote``"
 
 #: ../../source/howto/index.rst:154
-#, fuzzy
 msgid "``/pc:manuf-buy``"
-msgstr "``/pc:mfg-buy``"
+msgstr "``/pc:manuf-buy``"
 
 #: ../../source/howto/index.rst:155
 msgid ":ref:`Order what was quoted <howto-order>`"
@@ -523,9 +519,8 @@ msgid "``pc supply quote`` (ordering: not yet)"
 msgstr "``pc supply quote`` （下单：尚未支持）"
 
 #: ../../source/howto/index.rst:158
-#, fuzzy
 msgid "``/pc:manuf-buy-order``"
-msgstr "``/pc:mfg-buy-order``"
+msgstr "``/pc:manuf-buy-order``"
 
 #: ../../source/howto/index.rst:159
 #, fuzzy
@@ -542,9 +537,8 @@ msgid "``pc manuf bvb``, ``pc design export``, ``pc design render``"
 msgstr ""
 
 #: ../../source/howto/index.rst:162
-#, fuzzy
 msgid "``/pc:manuf-buy-rfq``"
-msgstr "``/pc:mfg-buy``"
+msgstr "``/pc:manuf-buy-rfq``"
 
 #: ../../source/howto/index.rst:163
 #, fuzzy
@@ -579,9 +573,8 @@ msgid "``pc instructions``"
 msgstr "``pc instructions``"
 
 #: ../../source/howto/index.rst:170
-#, fuzzy
 msgid "``/pc:manuf-assy-instructions``"
-msgstr "``/pc:mfg-assy-instructions``"
+msgstr "``/pc:manuf-assy-instructions``"
 
 #: ../../source/howto/index.rst:171
 msgid ":ref:`Test it <howto-test>`"

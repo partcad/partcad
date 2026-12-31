@@ -24,7 +24,6 @@ msgid "Manufacturing"
 msgstr "制造"
 
 #: ../../source/howto/manufacturing.rst:5
-#, fuzzy
 msgid ""
 "What making the object takes: how each part is made, what is made and "
 "what is bought, where to buy it, and how it goes together. These are the "
@@ -33,7 +32,7 @@ msgid ""
 ":doc:`/digital_thread/lifecycle/manufacturing` and :doc:`/config_making`."
 msgstr ""
 "制造该对象需要什么：每个零件是如何制造的、哪些自制哪些外购、去哪里购买，以及如何把它们组装在一起。这些就是 Digital Thread 的 "
-"**Manufacturing** 标签页，以及 Design 标签页上的 **CAM**；相应的技能以 ``mfg-`` 开头。参见 "
+"**Manufacturing** 标签页，以及 Design 标签页上的 **CAM**；相应的技能以 ``manuf-`` 开头。参见 "
 ":doc:`/digital_thread/lifecycle/manufacturing` 和 :doc:`/config_making` 。"
 
 #: ../../source/howto/manufacturing.rst:13
@@ -107,12 +106,11 @@ msgid "With an agent"
 msgstr "借助智能体"
 
 #: ../../source/howto/manufacturing.rst:50
-#, fuzzy
 msgid ""
 "``/pc:manuf-add`` declares how a part is made, chooses the machine's "
 "settings for what the part has to do, produces the route, and looks at "
 "the result in section."
-msgstr "``/pc:mfg-add`` 声明零件是如何制造的，依据零件必须做到的事情选择机床的设置，生成加工路径，并通过剖面查看结果。"
+msgstr "``/pc:manuf-add`` 声明零件是如何制造的，依据零件必须做到的事情选择机床的设置，生成加工路径，并通过剖面查看结果。"
 
 #: ../../source/howto/manufacturing.rst:57
 msgid "Decide what to build and what to buy"
@@ -149,13 +147,12 @@ msgid ""
 msgstr ""
 
 #: ../../source/howto/manufacturing.rst:80
-#, fuzzy
 msgid ""
 "``/pc:manuf-bvb`` works out what can be bought and what can be made, "
 "weighs the two for each line, and records the choices where the IDE and "
 "``pc instructions`` read them."
 msgstr ""
-"``/pc:mfg-bvb`` 算出哪些可以购买、哪些可以制造，为每一行权衡两者，并把选择记录在 IDE 和 ``pc "
+"``/pc:manuf-bvb`` 算出哪些可以购买、哪些可以制造，为每一行权衡两者，并把选择记录在 IDE 和 ``pc "
 "instructions`` 会读取的地方。"
 
 #: ../../source/howto/manufacturing.rst:87
@@ -215,11 +212,10 @@ msgid ""
 msgstr "需要你账户的商店，需要先用 ``pc login <plugin>`` 登录一次（参见 :doc:`/config_bom` ）。"
 
 #: ../../source/howto/manufacturing.rst:139
-#, fuzzy
 msgid ""
 "``/pc:manuf-buy`` lists what has to be procured, asks every supplier that"
 " can provide it, and lays the quotes side by side. It never orders."
-msgstr "``/pc:mfg-buy`` 列出必须采购的东西，询问每一个能够提供它的供应商，并把报价并排摆出来。它从不下单。"
+msgstr "``/pc:manuf-buy`` 列出必须采购的东西，询问每一个能够提供它的供应商，并把报价并排摆出来。它从不下单。"
 
 #: ../../source/howto/manufacturing.rst:146
 msgid "Order what was quoted"
@@ -247,14 +243,13 @@ msgid "``pc supply order`` is reserved for ordering and does nothing yet."
 msgstr "``pc supply order`` 是为下单保留的，目前什么也不做。"
 
 #: ../../source/howto/manufacturing.rst:163
-#, fuzzy
 msgid ""
 "``/pc:manuf-buy-order`` quotes again, leaves out what you chose to build,"
 " and lays out exactly what to order from each supplier and at what price."
 " With your explicit yes to that list it hands it over for you to place, "
 "and it never fills in a checkout or a payment."
 msgstr ""
-"``/pc:mfg-buy-order`` "
+"``/pc:manuf-buy-order`` "
 "重新报价，排除你选择自制的东西，并列出应向每个供应商订购什么、价格是多少。在你对该清单明确回答“是”之后，它把清单交给你去下单，而且从不填写结账页面或付款信息。"
 
 #: ../../source/howto/manufacturing.rst:171
@@ -339,14 +334,13 @@ msgstr ""
 ":doc:`/digital_thread/lifecycle/manufacturing_assembly` ）。"
 
 #: ../../source/howto/manufacturing.rst:252
-#, fuzzy
 msgid ""
 "``/pc:manuf-assy-instructions`` writes the instructions, reads them "
 "against the bill of materials and the Build vs Buy choices, looks at "
 "every step's picture, and fixes the assembly where a step cannot be "
 "followed."
 msgstr ""
-"``/pc:mfg-assy-instructions`` 写出说明，对照物料清单和 Build vs Buy "
+"``/pc:manuf-assy-instructions`` 写出说明，对照物料清单和 Build vs Buy "
 "的选择来阅读它们，查看每一步的图片，并在某一步无法照着做时修正装配体。"
 
 #~ msgid ""

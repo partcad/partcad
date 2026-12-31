@@ -469,7 +469,6 @@ msgstr ""
 "bleiben: "
 
 #: ../../source/config_objects.rst:198
-#, fuzzy
 msgid ""
 "Every object *of the same package* can still build on it: name it in an "
 "ASSY link, alias or enrich it, extrude it, place it as the wall of a "
@@ -483,10 +482,11 @@ msgstr ""
 "einem ASSY-Link benennen, es als Alias verwenden oder anreichern, es "
 "extrudieren, es als Wand einer ``walls``-Szene platzieren, ein Teil mit "
 ":ref:`visual <part-visual>` als dieses zeichnen, es als ``software:`` "
-"ausliefern. Eine Referenz, die in einem **anderen** Paket geschrieben "
-"ist, kann das nicht und wird dort, wo sie geschrieben ist, abgelehnt, "
-"unter Nennung des Objekts, des Pakets, dem es privat ist, und des Pakets,"
-" in dem die Referenz steht: "
+"ausliefern, mit ihm als ``tool:`` eine Verbindung herstellen. Eine "
+"Referenz, die in einem **anderen** Paket geschrieben ist, kann das nicht "
+"und wird dort, wo sie geschrieben ist, abgelehnt, unter Nennung des "
+"Objekts, des Pakets, dem es privat ist, und des Pakets, in dem die "
+"Referenz steht:"
 
 #: ../../source/config_objects.rst:209
 msgid ""

@@ -372,7 +372,6 @@ msgid ""
 msgstr "上述任何对象 -- 零件、接口、装配体、草图、场景、软件 -- 都可以只限于它所在的包内使用："
 
 #: ../../source/config_objects.rst:198
-#, fuzzy
 msgid ""
 "Every object *of the same package* can still build on it: name it in an "
 "ASSY link, alias or enrich it, extrude it, place it as the wall of a "
@@ -383,8 +382,8 @@ msgid ""
 "package the reference is in:"
 msgstr ""
 "*同一个包* 的每个对象仍然可以基于它来构建：在 ASSY 链接中指名它、给它起别名或对它进行 enrich、拉伸它、把它放置为 "
-"``walls`` 场景的墙、用 :ref:`visual <part-visual>` 让某个零件以它的样子绘制，或者把它作为 "
-"``software:`` 发布。而写在 **另一个** "
+"``walls`` 场景的墙、用 :ref:`visual <part-visual>` 让某个零件以它的样子绘制、把它作为 "
+"``software:`` 发布，或者把它用作连接的 ``tool:`` 来完成连接。而写在 **另一个** "
 "包中的引用则不能，它在被写下的地方就会被拒绝，并指出该对象、它所私有的包，以及该引用所在的包："
 
 #: ../../source/config_objects.rst:209

@@ -25,7 +25,6 @@ msgid "Manufacturing"
 msgstr "Manufacturing"
 
 #: ../../source/howto/manufacturing.rst:5
-#, fuzzy
 msgid ""
 "What making the object takes: how each part is made, what is made and "
 "what is bought, where to buy it, and how it goes together. These are the "
@@ -36,7 +35,7 @@ msgstr ""
 "Что требуется для изготовления объекта: как изготавливается каждая "
 "деталь, что изготавливается, а что покупается, где это купить и как это "
 "собирается. Это вкладки **Manufacturing** Digital Thread и **CAM** среди "
-"вкладок Design; навыки называются ``mfg-``. См. "
+"вкладок Design; навыки называются ``manuf-``. См. "
 ":doc:`/digital_thread/lifecycle/manufacturing` и :doc:`/config_making`."
 
 #: ../../source/howto/manufacturing.rst:13
@@ -117,15 +116,14 @@ msgid "With an agent"
 msgstr "С агентом"
 
 #: ../../source/howto/manufacturing.rst:50
-#, fuzzy
 msgid ""
 "``/pc:manuf-add`` declares how a part is made, chooses the machine's "
 "settings for what the part has to do, produces the route, and looks at "
 "the result in section."
 msgstr ""
-"``/pc:mfg-add`` объявляет, как изготавливается деталь, выбирает настройки"
-" станка под то, что деталь должна делать, строит маршрут и рассматривает "
-"результат в разрезе."
+"``/pc:manuf-add`` объявляет, как изготавливается деталь, выбирает "
+"настройки станка под то, что деталь должна делать, строит маршрут и "
+"рассматривает результат в разрезе."
 
 #: ../../source/howto/manufacturing.rst:57
 msgid "Decide what to build and what to buy"
@@ -166,13 +164,12 @@ msgid ""
 msgstr ""
 
 #: ../../source/howto/manufacturing.rst:80
-#, fuzzy
 msgid ""
 "``/pc:manuf-bvb`` works out what can be bought and what can be made, "
 "weighs the two for each line, and records the choices where the IDE and "
 "``pc instructions`` read them."
 msgstr ""
-"``/pc:mfg-bvb`` выясняет, что можно купить и что можно изготовить, "
+"``/pc:manuf-bvb`` выясняет, что можно купить и что можно изготовить, "
 "взвешивает оба варианта для каждой строки и записывает выбор там, где его"
 " читают IDE и ``pc instructions``."
 
@@ -240,12 +237,11 @@ msgstr ""
 "``pc login <plugin>`` (см. :doc:`/config_bom`)."
 
 #: ../../source/howto/manufacturing.rst:139
-#, fuzzy
 msgid ""
 "``/pc:manuf-buy`` lists what has to be procured, asks every supplier that"
 " can provide it, and lays the quotes side by side. It never orders."
 msgstr ""
-"``/pc:mfg-buy`` перечисляет то, что нужно закупить, опрашивает каждого "
+"``/pc:manuf-buy`` перечисляет то, что нужно закупить, опрашивает каждого "
 "поставщика, который может это поставить, и раскладывает расценки рядом. "
 "Он никогда ничего не заказывает."
 
@@ -278,14 +274,13 @@ msgid "``pc supply order`` is reserved for ordering and does nothing yet."
 msgstr "``pc supply order`` зарезервирована для заказа и пока ничего не делает."
 
 #: ../../source/howto/manufacturing.rst:163
-#, fuzzy
 msgid ""
 "``/pc:manuf-buy-order`` quotes again, leaves out what you chose to build,"
 " and lays out exactly what to order from each supplier and at what price."
 " With your explicit yes to that list it hands it over for you to place, "
 "and it never fills in a checkout or a payment."
 msgstr ""
-"``/pc:mfg-buy-order`` снова запрашивает расценки, исключает то, что вы "
+"``/pc:manuf-buy-order`` снова запрашивает расценки, исключает то, что вы "
 "решили изготавливать, и выкладывает точно, что заказать у каждого "
 "поставщика и по какой цене. С вашего явного «да» этому списку он передаёт"
 " его вам для оформления и никогда не заполняет оформление заказа или "
@@ -376,14 +371,13 @@ msgstr ""
 ":doc:`/digital_thread/lifecycle/manufacturing_assembly`)."
 
 #: ../../source/howto/manufacturing.rst:252
-#, fuzzy
 msgid ""
 "``/pc:manuf-assy-instructions`` writes the instructions, reads them "
 "against the bill of materials and the Build vs Buy choices, looks at "
 "every step's picture, and fixes the assembly where a step cannot be "
 "followed."
 msgstr ""
-"``/pc:mfg-assy-instructions`` пишет инструкции, сверяет их со "
+"``/pc:manuf-assy-instructions`` пишет инструкции, сверяет их со "
 "спецификацией материалов и выбором Build vs Buy, рассматривает "
 "изображение каждого шага и исправляет сборку там, где шагу невозможно "
 "следовать."
