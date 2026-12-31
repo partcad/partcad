@@ -59,24 +59,26 @@ const extensionConfig = {
 };
 
 /**
- * The Digital Thread's renderer, bundled separately from the extension.
+ * A webview's renderer, bundled separately from the extension: the Digital
+ * Thread's ('viewer') or the Quotes view's ('quotes').
  *
  * It runs inside a webview, which is a browser context: it must not be built for
  * 'node' (no require, no Buffer) and it must be fully self-contained, because
  * the panel's CSP forbids loading anything from a CDN. That is why three.js is
  * bundled in rather than linked.
  *
- * @type WebpackConfig
+ * @param {string} name
+ * @returns {WebpackConfig}
  */
-const viewerConfig = {
-  name: 'viewer',
+const webviewConfig = (name) => ({
+  name,
   target: 'web',
   mode: 'none',
 
-  entry: './src/webview/viewer.ts',
+  entry: `./src/webview/${name}.ts`,
   output: {
     path: path.resolve(__dirname, 'dist'),
-    filename: 'viewer.js',
+    filename: `${name}.js`,
   },
   resolve: {
     extensions: ['.ts', '.js'],
@@ -109,6 +111,6 @@ const viewerConfig = {
   infrastructureLogging: {
     level: 'log',
   },
-};
+});
 
-module.exports = [extensionConfig, viewerConfig];
+module.exports = [extensionConfig, webviewConfig('viewer'), webviewConfig('quotes')];

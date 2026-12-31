@@ -1918,10 +1918,52 @@ A store whose stock is your own -- an inventory system such as InvenTree, ERPNex
       would otherwise be bought once for each of them.
     - `request["cart"]["skus"][<n>]["parts"]`: the parts that SKU is for
     - `output["price"]`: the total price of the cart
+    - `output["prices"]`: (optional) what each part comes to of that, all of its `count`: `{<id>: <price>}`, before
+      what is charged for the cart as a whole (postage, a fee, a discount). With it, PartCAD asks **once** for all
+      the parts of an assembly wherever it shows a price beside each, such as the IDE's **Buy** tab, and adds to each
+      its share of the rest. Without it, those places ask once more for every part. A part that is one item of a SKU
+      that is a set has no price of its own: leave it out
     - `output["currency"]`: what the price is in, an ISO 4217 code (see "What a quote is in" above)
     - `output["cartId"]`: the id of the cart (to be used for the order later)
     - `output["message"]`: (optional) what the price is of, printed beside it -- "the parts alone: shipping and
       tax are added when it is ordered", say
+
+    .. _providers-status:
+
+    **Answer at once, with a status.** A quote can need longer than a script has: it is stopped after three minutes.
+    So say how far it is, and PartCAD asks again:
+
+    .. code-block:: python
+
+      output = {
+          "status": "pending",
+          "message": "30 of 45 priced, and X gives 30 prices an hour",
+          "retryAfter": 740,
+          "state": {"priced": {...}, "ticket": "8f3a"},
+      }
+
+    - `request["nonBlocking"]`: `true` where whoever asks keeps what you answer and asks again, as every PartCAD
+      command and the IDE do. Then never wait in the script. Without it nobody asks again: wait as long as you can, and
+      fail when you no longer can, saying when to ask again.
+    - `output["status"]`: one of
+
+      - `"completed"`: the quote is in the answer. An answer without a status is this one;
+      - `"pending"`: the supplier is at work on it, or answers no more for now;
+      - `"connecting"`: the supplier has not been reached yet, or has not let you in yet;
+      - `"failed"`: there will be no quote; `output["error"]` says why. A script that raises an exception has failed too.
+
+    - `output["state"]`: what you need the next time -- the prices there are, a ticket, a cookie -- as JSON. PartCAD keeps
+      it on the machine of whoever asked, in a file nobody else can read, and shows it to nobody. A session belongs there,
+      and an API key does not.
+    - `request["state"]`: set when it is asked again: the state you answered, as it was. **Do not ask the supplier again
+      for what is in there**, or a quote that needs more than one hour's worth never ends. Take nothing from it that is
+      not of this cart and this account.
+    - `output["retryAfter"]`: (optional) in how many seconds to ask again, as the supplier says and without rounding down
+    - `output["message"]`: (optional) how far it is, in a line for the user
+    - `output["expire"]`, `output["expiresIn"]`: (optional) until when the quote holds, in seconds since 1970, or for how
+      many seconds. PartCAD keeps it until then, and otherwise for a week, and does not ask you again before.
+    - `request["requestId"]`: what PartCAD calls the request. It is the same whenever the same parts, as many of each, are
+      quoted for the same address, so it can be your own reference at the supplier.
 
   - `request["api"] == "order"`
 
@@ -1947,6 +1989,9 @@ A store whose stock is your own -- an inventory system such as InvenTree, ERPNex
       one is not reported as an order.
     - `output["url"]`, `output["message"]`: (optional) where to follow the order, and a line saying what it is
       -- to where, paid with what -- printed beside the total
+    - `request["nonBlocking"]`, `request["state"]`, `output["status"]`, `output["state"]`, `output["retryAfter"]`: as for
+      `"quote"`, the dry run and the order alike. Of an order, `output["state"]` has to hold what is ordered already, so
+      that it is not ordered again
 
     A provider must order nothing when it is handed neither `dryRun` nor `maxTotal`, and fail rather than answer
     something it cannot stand by. A dry run that fails orders nothing. An order that fails, or answers nothing, or
@@ -1985,10 +2030,18 @@ Manufacturer
 
         {
             "//pub/std/manufacturing/material/plastic:pla": {
-                "colors": [{"name": "red"}],
+                "colors": [{"name": ":black"}, {"name": "//acme/filament:white"}],
                 "finishes": [{"name": "none"}]
             }
         }
+
+      A name is a reference to a declaration (see :ref:`cmf-declarations`), read against the package of the provider: `":black"`
+      is the black that package declares, and a part gets it however it refers to it, by `"//acme/print:black"`, by the
+      short name of a dependency or through an alias. What is matched is the declaration, so another package's `black` is
+      another colour. A plain word, such as `"none"` or `"red"`, matches that word, and the name of a CSS colour also matches the
+      `//builtin/color:rgba` of the same value. A part it does not have the
+      material, the colour or the finish of is not routed to it, and a quote that finds nobody else says which of them it
+      was and what there is instead. In a cart, all three are named the way they are here.
     - `output["formats"]`: the list of supported formats (e.g. `["step"]`). A
       manufacturer is sent the part's CAD model in STEP, so one that does not
       list `"step"` is not routed anything, but for the printed parts of one that
@@ -2053,7 +2106,9 @@ Manufacturer
     - `output["price"]`: the total price of the cart
     - `output["currency"]`: what the price is in, an ISO 4217 code (see "What a quote is in" above)
     - `output["cartId"]`: the id of the cart (to be used for the order later)
-    - `output["message"]`: (optional) as a store's
+    - `output["prices"]`, `output["message"]`: (optional) as a store's
+    - `request["nonBlocking"]`, `request["state"]`, `output["status"]` and the rest of an answer that is not there yet: as a
+      store's
 
   - `request["api"] == "order"`
 

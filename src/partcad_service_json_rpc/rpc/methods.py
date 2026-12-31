@@ -76,6 +76,8 @@ _OPERATIONS = {
     # daemon without it would ignore, asking them all.
     "supply.find.list": operations.supply_find_list,
     "supply.quote.cart": operations.supply_quote_cart,
+    # One of either's requests to a supplier, asked again.
+    "supply.quote.request": operations.supply_quote_request,
     # 'pc supply open': where a supplier's inventory is. It is the client that
     # opens it, on its own screen; no method here opens anything.
     "supply.inventory": operations.supply_inventory,

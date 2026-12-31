@@ -567,6 +567,32 @@ def asking_nobody():
         _ASKING_NOBODY.reset(token)
 
 
+# Where why nobody makes a part is written down, for as long as somebody asks for it: see 'hearing_why'.
+_WHY: contextvars.ContextVar = contextvars.ContextVar("partcad_why_not_made_to_order", default=None)
+
+
+@contextlib.contextmanager
+def hearing_why():
+    """Give what is worked out while this is open a place to say why a part is not bought made to order.
+
+    '{part: {manufacturer: why}}', of the parts that manufacturers were asked
+    about and none makes. Such a part is procured as its stock, or as nothing
+    where it names none, and so is not in a cart at all: without this a part in
+    a colour nobody has is a quote of nothing, with nothing said.
+    """
+    why: dict = {}
+    token = _WHY.set(why)
+    try:
+        yield why
+    finally:
+        _WHY.reset(token)
+
+
+def in_words(refusals: dict) -> str:
+    """Why nobody makes a part, as 'hearing_why' has it: 'shop: it has no ...; other: it does not make ...'."""
+    return "; ".join("%s: %s" % one for one in refusals.items())
+
+
 async def manufacturers_async(ctx: "Context", part: "Shape", suppliers=None) -> list:
     """The manufacturers 'part' is routed to as its CAD model, as providers, in the order a cart asks them.
 
@@ -615,6 +641,10 @@ async def manufacturers_async(ctx: "Context", part: "Shape", suppliers=None) -> 
                 available.append(provider)
         except Exception as e:  # pylint: disable=broad-except
             pc_logging.debug("Not routing to '%s': %s" % (provider.name, e))
+            item.refusal_by_provider[provider.name] = "it could not be asked: %s" % e
+    why = _WHY.get()
+    if why is not None and not available and item.refusal_by_provider:
+        why[item.name] = dict(item.refusal_by_provider)
     return available
 
 

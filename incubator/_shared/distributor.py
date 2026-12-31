@@ -887,7 +887,7 @@ class Distributor(pm.Site):
 
     def quote(self, request):
         cart = request.get("cart") or {}
-        lines, total, currencies = [], Decimal(0), set()
+        lines, total, currencies, each = [], Decimal(0), set(), {}
         for vendor, sku, count, items in order_lines(cart):
             product, matched = self.offer(vendor, sku, items)
             if product is None:
@@ -897,6 +897,7 @@ class Distributor(pm.Site):
                 raise SiteError("%s: %s" % (self.NAME, reason))
             packs, quantity, price = product.order(items)
             total += price
+            each[(vendor, str(sku))] = price
             currencies.add(product.currency or self.currency)
             line = dict(self.describe_offer(product, matched), vendor=vendor, count=count, items=items)
             stocked = product.in_stock_for(quantity if product.per == "item" else packs)
@@ -911,6 +912,7 @@ class Distributor(pm.Site):
         answer = {
             "qos": cart.get("qos"),
             "price": float(total),
+            "prices": prices_of(cart, each),
             "expire": (datetime.now(timezone.utc) + QUOTE_TTL).timestamp(),
             # Nothing was put in a cart at the distributor.
             "cartId": None,
@@ -1018,6 +1020,20 @@ class Distributor(pm.Site):
 
 
 # --- the cart, as PartCAD hands it over ---------------------------------------------
+
+
+def prices_of(cart, each):
+    """What each part of a cart comes to, '{its name: price}', of what each SKU does: '{(vendor, SKU): price}'.
+
+    PartCAD asks once for all the parts of an assembly, and says of each what this says.
+    A SKU that several parts are ordered as is one thing to buy, and no one of them is its price.
+    """
+    prices = {}
+    for sku in cart.get("skus") or []:
+        names, what = sku.get("parts") or [], (sku["vendor"], str(sku["sku"]))
+        if len(names) == 1 and what in each:
+            prices[names[0]] = None if each[what] is None else float(each[what])
+    return prices
 
 
 def order_lines(cart):

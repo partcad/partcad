@@ -1065,7 +1065,8 @@ out to write where their names suggest reading:
 Each reads its parameter as strictly as it can be read: `inline` has to be `true` itself, and any `verify` but `false`
 verifies.
 
-`supply.find`, `supply.find.list`, `supply.quote`, `supply.quote.cart`, `supply.prices` and `supply.inventory` are a
+`supply.find`, `supply.find.list`, `supply.quote`, `supply.quote.cart`, `supply.quote.request`, `supply.prices` and
+`supply.inventory` are a
 viewer's: they ask a provider what something costs or where its page is, which the client opens, and buying is no method
 of the daemon's. The providers kept in this repository only read prices when they are asked
 for a quote. The plugin's contract would let one make a cart at the supplier to order later, and the rule for that is that

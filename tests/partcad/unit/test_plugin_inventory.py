@@ -311,6 +311,11 @@ def test_an_unknown_cost_is_not_a_cost_of_nothing(shop):
     """A price of None ranks last, and one of 0 first: the shelf would win over every store by not knowing."""
     said = shop.ask("quote", dict(STOCK, useCost=True), cart=cart(("mine", "CHIP", 1, 1)))
     assert said["price"] is None and said["message"] == "The Shelves has no cost for CHIP"
+    assert "currency" not in said
+    # Beside one that has a cost, that one's is in the currency the shelf has it in.
+    of = cart(("mine", "CHIP", 1, 1), ("mcmaster", "91290A113", 50, 100))
+    partly = shop.ask("quote", dict(STOCK, useCost=True), cart=of, userInfo={"currency": "eur"})
+    assert (partly["price"], partly["currency"]) == (None, "USD")
     with pytest.raises(RuntimeError, match="no cost for CHIP: enter it there, or turn 'useCost' off"):
         shop.order(dict(STOCK, useCost=True), said)
 
@@ -380,6 +385,26 @@ def test_no_price_is_said_and_not_ordered(shop):
     assert said["price"] is None and "no price for FS-1 of Free Samples" in said["message"]
     with pytest.raises(RuntimeError, match="no price for FS-1 of Free Samples: enter it there, and order again"):
         shop.order(BUY, said)
+
+
+def test_a_quote_says_what_each_part_comes_to(shop):
+    """PartCAD asks once for all the parts of an assembly, and shows this beside each."""
+    of = cart(("mcmaster", "91290A113", 50, 100), ("Bolt Depot", "BD-1", 10, 1))
+    said = shop.ask("quote", dict(STOCK, useCost=True), cart=of)
+    assert set(said["prices"]) == set(of["parts"]) and sum(said["prices"].values()) == pytest.approx(said["price"])
+    assert set(shop.ask("quote", STOCK, cart=of)["prices"].values()) == {0.0}
+    of = cart(("Free Samples", "FS-1", 1, 1), ("digikey", "296-1", 1, 1))
+    said = shop.ask("quote", BUY, cart=of)["prices"]
+    assert said["//test:FS-1"] is None and said["//test:296-1"] > 0
+
+
+def test_several_parts_of_one_sku_have_no_price_of_their_own(shop):
+    """A set is bought once for all of them."""
+    of = cart(("digikey", "296-1", 1, 1))
+    of["parts"]["//test:lid"] = dict(of["parts"]["//test:296-1"], item_in_sku="lid")
+    of["skus"][0]["parts"].append("//test:lid")
+    said = shop.ask("quote", BUY, cart=of)
+    assert said["prices"] == {} and said["price"] > 0
 
 
 def test_a_quote_is_in_one_currency(shop):

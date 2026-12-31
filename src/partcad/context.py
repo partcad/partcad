@@ -42,6 +42,7 @@ from .plugin_provider_data_cart import *
 from .plugin_request_provider_quote import ProviderRequestQuote
 from .project import Project
 from .qual.registry import builtin as all_tests
+from .quote_requests import Quotes, quote_of
 from .sync_threads import threadpool_manager
 
 if typing.TYPE_CHECKING:
@@ -1934,6 +1935,8 @@ class Context:
         'select_supplier()': it is what 'prepare_supplier_carts()' rebuilds the
         supplier carts from, and a name without its count is read as one of it.
         """
+        from . import procurement
+
         suppliers = {}
         for name, part_spec in cart.parts.items():
             suppliers_per_part = await self.find_part_suppliers(part_spec, cart)
@@ -1951,7 +1954,9 @@ class Context:
                 elif optional:
                     pc_logging.info(f"No supplier found for {name}: it is left out")
                 else:
-                    pc_logging.error(f"No supplier found for {name}")
+                    refusals = getattr(part_spec, "refusal_by_provider", None)
+                    why = f": {procurement.in_words(refusals)}" if refusals else ""
+                    pc_logging.error(f"No supplier found for {name}{why}")
 
             suppliers[str(part_spec)] = suppliers_per_part
 
@@ -2200,19 +2205,23 @@ class Context:
         return (chosen, cost) if available else None
 
     async def price_at_async(self, provider, part_item, cart=None) -> tuple[Optional[float], Optional[str]]:
-        """What 'provider' quotes for 'part_item' alone, as '(price, currency)'; '(None, None)' when it will not say."""
+        """What 'provider' quotes for 'part_item' alone, as '(price, currency)'; '(None, None)' when it will not say.
+
+        Or has not said yet, to somebody who asks again later ('cart.asking'): what is
+        chosen meanwhile is chosen among those that have, and again once all of them have.
+        """
         one = ProviderCart(qos=getattr(cart, "qos", None))
         item = one.add_item(part_item)
         try:
             await provider.load(item)
-            request = ProviderRequestQuote(one)
-            result = await provider.query_quote(request)
+            asking = getattr(cart, "asking", None) or Quotes(self)
+            result = quote_of(await asking.ask_async(provider, ProviderRequestQuote(one)))
         except Exception as e:  # pylint: disable=broad-except
             pc_logging.debug("No price from %s for %s as %s: %s" % (provider.name, part_item.name, part_item.sku, e))
             return None, None
         value = result.get("price") if isinstance(result, dict) else None
         try:
-            return (float(value), result.get("currency")) if value is not None else (None, None)
+            return (float(value), (result or {}).get("currency")) if value is not None else (None, None)
         except (TypeError, ValueError):
             return None, None
 
@@ -2261,8 +2270,11 @@ class Context:
             if await self.offer_at(provider, cart_item, cart, price=bool(getattr(cart, "cheapest", False))) is None:
                 some = supply_split.some_of(cart_item)
                 what = "Part %s is not available from %s" % (name, provider.name)
+                why = (getattr(cart_item, "refusal_by_provider", None) or {}).get(provider.name)
                 if some:
                     what = "%s has only %d of the %d %s" % (provider.name, some[0][1], cart_item.count, name)
+                elif why:
+                    what += ": %s" % why
                 if getattr(cart_item, "optional", False):
                     pc_logging.info(what + (": the rest is left out" if some else ": it is left out"))
                 else:
@@ -2339,10 +2351,14 @@ class Context:
         return supplier_carts
 
     async def supplier_carts_to_quotes(
-        self, preferred_suppliers: dict[str, ProviderCart]
+        self, preferred_suppliers: dict[str, ProviderCart], asking: Optional[Quotes] = None
     ) -> dict[str, ProviderRequestQuote]:
         """Given the list of suppliers, and a supplier-customized carts,
-        convert them to quotes"""
+        convert them to quotes: one request to each supplier, for all it is to supply.
+
+        'asking' is for somebody who keeps quotes, and is told what became of each
+        request: its 'rest()' says (see 'quote_requests')."""
+        asking = asking or Quotes(self)
         quotes = {}
         for provider_name, supplier_cart in preferred_suppliers.items():
 
@@ -2353,8 +2369,8 @@ class Context:
             if provider_name:
                 # If it's not 'None' which means no provider found
                 provider = self.get_provider(provider_name)
-                quote_result = await provider.query_quote(quote)  # pyright: ignore[reportOptionalMemberAccess]
-                quote.set_result(quote_result)
+                quote.record = await asking.ask_async(provider, quote)
+                quote.set_result(quote_of(quote.record))
             quotes[provider_name] = quote
         return quotes
 

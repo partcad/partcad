@@ -14,6 +14,7 @@ import typing
 from partcad_utils.parameters import parameter_value
 from partcad_utils.utils import canonical_instance_name, resolve_resource_path
 
+from . import cmf
 from . import logging as pc_logging
 from . import telemetry
 
@@ -21,6 +22,10 @@ if typing.TYPE_CHECKING:
     from .context import Context
     from .project import Project
     from .shape import Shape
+
+
+# What an item says it is made of and how it is to look, each a reference in full (see 'cmf.in_full').
+WORKED_IN = ("material", "color", "finish")
 
 
 def resolve_cart_item(item_spec: str):
@@ -41,9 +46,32 @@ def resolve_cart_item(item_spec: str):
 
 def _declared_parameter(object, name: str):
     """The value of the parameter 'name' the object declares, or None: what 'get_mcft' reads of a bought part."""
+    if getattr(object, "parameters_adopted", False):
+        # Its source's, which it was given as it was prepared.
+        return None
     parameters = (getattr(object, "config", None) or {}).get("parameters") or {}
     parameter = parameters.get(name)
     return parameter_value(parameter) if isinstance(parameter, dict) else None
+
+
+def _stated_in(ctx: "Context", object, name: str) -> str:
+    """The package whose declaration gives 'object' its parameter 'name': of a reference, the one of what it points at.
+
+    A name in it is read against that package (see 'cmf.in_full'), wherever the
+    reference is: 'get_mcft' answers with what the object pointed at declares.
+    """
+    seen = set()
+    package = object.project_name
+    while object is not None and id(object) not in seen:
+        seen.add(id(object))
+        package = object.project_name
+        config = getattr(object, "config", None) or {}
+        source = config.get("source_resolved")
+        declared = name in (config.get("parameters") or {}) and not getattr(object, "parameters_adopted", False)
+        if declared or not isinstance(source, str):
+            break
+        object = resolve_cart_object(ctx, source)
+    return package
 
 
 def print_data_of(object) -> dict | None:
@@ -172,6 +200,9 @@ class ProviderCartItem:
     # provider name, in the order to take it in: all of it, or so many, for a
     # line that is split between suppliers (see 'supply_split.split_lines_async').
     stock_by_provider: dict
+    # Why each supplier that was asked and does not make the item does not, by
+    # provider name: for whoever named one, or is left with nobody.
+    refusal_by_provider: dict
     # Set once a supplier's offer is chosen ('use_offer'): a count that changes
     # afterwards does not choose again.
     pinned: bool = False
@@ -187,6 +218,7 @@ class ProviderCartItem:
         self.price_by_provider = {}
         self.currency_by_provider = {}
         self.stock_by_provider = {}
+        self.refusal_by_provider = {}
 
     def _set_store_data(self, object, ctx=None):
         store_data = object.get_store_data()
@@ -298,13 +330,12 @@ class ProviderCartItem:
             # of is the store's to say, as it is for a part that names its own
             # SKU, so only what it declares is passed on and nothing is warned
             # about (see 'ShapeConfiguration.get_mcft').
-            self.material = _declared_parameter(object, "material")
-            self.color = _declared_parameter(object, "color")
-            self.finish = _declared_parameter(object, "finish")
+            for kind in WORKED_IN:
+                setattr(self, kind, cmf.in_full(ctx, kind, _declared_parameter(object, kind), object.project_name))
             return
-        self.material = await object.get_mcft("material", warn=warn)
-        self.color = await object.get_mcft("color", warn=warn)
-        self.finish = await object.get_mcft("finish", warn=warn)
+        for kind in WORKED_IN:
+            stated = await object.get_mcft(kind, warn=warn)
+            setattr(self, kind, cmf.in_full(ctx, kind, stated, _stated_in(ctx, object, kind)) if stated else stated)
         self.manufacturing = print_data_of(object)
 
     def compose(self):
@@ -357,6 +388,9 @@ class ProviderCart:
     # supplier and ordered the cheapest, rather than the first way a supplier
     # has it: '--cheapest'. See 'Context.find_part_suppliers'.
     cheapest: bool = False
+    # What asks the suppliers for prices while one is chosen, where whoever wants the quote keeps
+    # quotes: a 'quote_requests.Quotes'. See 'Context.price_at_async'.
+    asking: typing.Any = None
 
     def __init__(self, qos: typing.Optional[str] = None, ignore_missing: bool = False, cheapest: bool = False):
         self.parts = {}

@@ -170,7 +170,7 @@ export function shopsRoot(stateDir: string = internalStateDir()): string {
 }
 
 /** A shop's directory, by its alias: the one in use by default. */
-function shopDirectory(stateDir?: string, shop: string = currentShop()): string {
+export function shopDirectory(stateDir?: string, shop: string = currentShop()): string {
     const problem = aliasProblem(shop);
     if (problem) {
         throw new ShopError(problem);
@@ -178,15 +178,27 @@ function shopDirectory(stateDir?: string, shop: string = currentShop()): string 
     return path.join(shopsRoot(stateDir), shop);
 }
 
-/** Written beside the target and renamed over it, so that a reader - the CLI, another window - never sees half a file. */
-function writeJson(file: string, data: unknown): void {
-    fs.mkdirSync(path.dirname(file), { recursive: true });
+/**
+ * Written beside the target and renamed over it, so that a reader - the CLI, another window - never sees half a file.
+ *
+ * With `secret`, for its owner alone to read, and made as such a file rather than made so afterwards.
+ */
+export function writeJson(file: string, data: unknown, secret = false): void {
+    const directory = path.dirname(file);
+    fs.mkdirSync(secret ? path.dirname(directory) : directory, { recursive: true });
+    if (secret) {
+        // That one alone, and not whatever it is in, which is as it always is.
+        fs.mkdirSync(directory, { recursive: true, mode: 0o700 });
+    }
     const temporary = `${file}.${process.pid}.tmp`;
-    fs.writeFileSync(temporary, JSON.stringify(data, null, 2) + '\n', 'utf8');
+    fs.writeFileSync(temporary, JSON.stringify(data, null, 2) + '\n', {
+        encoding: 'utf8',
+        ...(secret ? { mode: 0o600 } : {}),
+    });
     fs.renameSync(temporary, file);
 }
 
-function readJson(file: string): unknown {
+export function readJson(file: string): unknown {
     try {
         return JSON.parse(fs.readFileSync(file, 'utf8'));
     } catch {

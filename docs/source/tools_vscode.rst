@@ -3,7 +3,7 @@ VS Code / IDE
 #############
 
 The PartCAD extension is the primary graphical interface to PartCAD. It adds a PartCAD workbench with an
-Explorer view for browsing packages, **My Shops** for the tools you make things with, and the **Digital Thread**
+Explorer view for browsing packages, **My Shops** for your tools and your quotes, and the **Digital Thread**
 panel over whichever object is selected, which says what the object is and is where its parameters are set.
 
 One extension, three editors: Visual Studio Code, :doc:`VSCodium </tools_vscodium>`, and the
@@ -123,6 +123,34 @@ you like, add tools to it from the workspace or from PartCAD's own, choose the d
 shop this workspace works with. The choice is the ``partcad.shop`` setting of the workspace. Until one is made it is
 the shop PartCAD is configured with, the ``shop`` option of ``~/.partcad/config.yaml``, which is ``default`` unless you
 changed it. :ref:`tools-ide` has every command of it.
+
+.. _vscode-quotes:
+
+Quotes
+======
+
+**Quotes**, under a shop in **My Shops**, opens the quotes that shop keeps (see :ref:`supply-quotes`), beside the code
+where the Digital Thread is. They are the ones that the **Buy** tab, ``pc supply quote`` and the AI agents asked for.
+
+.. image:: images/vscode-quotes.png
+   :alt: The quotes of a shop: a completed one with its prices, one whose supplier can be asked again later, and one that failed
+
+Each says what it is of, the supplier, its status, what it comes to and until when it holds. Click it for the price of each
+item, the delivery address, what the supplier said and the request id.
+
+- **Resume** goes on with a quote that is not there yet. Until the supplier can be asked again it is disabled, and the quote
+  says when that is. **Resume All** goes on with every one that can be.
+- **Request Again** asks the supplier anew: after it failed, or for a newer price. PartCAD asks you first where that
+  replaces a quote that still holds.
+- **Copy Order Command** copies the ``pc supply order`` command that orders a completed one. The editor orders nothing.
+- **Remove** takes a quote out of the shop. The supplier is not told.
+- The list can be narrowed to the completed ones, those in progress and those that failed, and searched by item, supplier
+  or request id.
+
+A quote that was asked for in another package can be read here, and is gone on with there: **Open That Folder** opens it.
+
+The **Buy** tab uses what the shop keeps too, so opening it again asks no supplier again. **Request New Quotes** under its
+table does, and **Show All Quotes** opens this view.
 
 Converting an object
 ====================
@@ -275,7 +303,7 @@ group is for). The Digital Thread opens on Design:
     A line that can be only one of the two has its switch fixed, and one that can be neither is marked
     **Incomplete**. The choices are kept on your machine, and ``pc instructions`` reads them too.
   - **Build** — for whatever is built: the order to make it in, with the instructions for the selected step.
-  - **Buy** — for whatever is bought: what it can be bought from, and a quote per supplier.
+  - **Buy** — for whatever is bought: what it can be bought from, and a quote per supplier (see :ref:`vscode-quotes`).
   - **Bill of Materials** — for a part or an assembly: what has to be procured to have it, as ``pc bom``
     lists it, with the colour, material and finish of each line. A made part is the stock it is made from, and a
     sub-assembly that declares a vendor and an SKU is one item ordered whole.

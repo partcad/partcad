@@ -4,9 +4,11 @@ How the viewer is built, what it may load, and how every 3D pane draws. A note o
 
 What holds for every pane, each of them load-bearing:
 
-- **Two webpack bundles, two tsconfigs.** The extension host is CommonJS; the webview is a browser context and
+- **Three webpack bundles, two tsconfigs.** The extension host is CommonJS; a webview is a browser context and
   three.js ships its addons as ES modules only, so `src/webview` compiles under `tsconfig.webview.json` (and is
-  excluded from `tsconfig.json`). `npm run compile` builds both.
+  excluded from `tsconfig.json`). `dist/viewer.js` is the Digital Thread and `dist/quotes.js` the Quotes view (see
+  [shops](./shops.md)), which has no three.js in it: do not import from `viewer.ts` or `scene.ts` there. `npm run compile`
+  builds all three.
 - **The listen options are platform-specific, and getting that wrong is silent.** `SO_REUSEPORT` lets a second
   window share the viewer port instead of losing it, and libuv implements it only where it also load-balances
   — Linux and the BSDs — *rejecting the bind with ENOTSUP everywhere else*. Asking for it unconditionally

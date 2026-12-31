@@ -38,6 +38,7 @@ import yaml.parser
 import yaml.scanner
 from packaging.specifiers import SpecifierSet
 
+from partcad_utils import ask_again
 from partcad_utils import conda as pc_conda
 from partcad_utils import config_report, framing
 from partcad_utils import impl_params as impl_params_mod
@@ -262,6 +263,20 @@ def _config_check_targets(ctx: "Context", params):
             entry_target = ctx.resolve_package_path(entry_package)
             if entry_target not in targets:
                 targets.append(entry_target)
+    # And a quote that is asked for again names them in its 'items', beside the
+    # supplier, whose configuration it is asked with.
+    quote = params.get("quote")
+    quote = quote if isinstance(quote, dict) else {}
+    quoted = quote.get("items")
+    for one_name in [
+        quote.get("provider"),
+        *(one.get("name") for one in (quoted if isinstance(quoted, list) else []) if isinstance(one, dict)),
+    ]:
+        one_package = split_resource_path(one_name)[0] if isinstance(one_name, str) else None
+        if one_package:
+            one_target = ctx.resolve_package_path(one_package)
+            if one_target not in targets:
+                targets.append(one_target)
     tools = params.get("tools")
     for tool in tools.values() if isinstance(tools, dict) else []:
         tool_package = split_resource_path(tool)[0] if isinstance(tool, str) else None
@@ -11678,9 +11693,15 @@ def supply_quote(session: "Session", params):
     every supplier that has it, cheapest first. An object that is itself a part
     is one line item with its own suppliers under it.
 
-    Each option is quoted from a cart holding that one line item, rather than
-    from one cart per supplier: a cart of the whole assembly comes back as a
-    single price for all of it, which cannot say what any one part costs.
+    A supplier is asked once, for all it has of them, and an option's price is what
+    that comes to for its line, with its share of the postage: ``together`` says what
+    the whole quote is of and for, which is what its ``cartId`` orders. One that does
+    not say what each comes to is asked about each on its own (see 'partcad.supply_quote').
+
+    With ``quotes``, what the client keeps of them, the answer has ``records``: what became of
+    each request to a supplier, for the client to keep. One that takes a while is not waited
+    for: its option says so (``status``), and the answer when to ask again (``retryAfter``,
+    in seconds). Whoever asked waits, and not this daemon (see 'partcad_utils.ask_again').
 
     ``choices`` (or ``bvb``, see ``_choices``) are the user's Build vs Buy
     choices: what they build is not quoted, what it is made of is (see
@@ -11709,19 +11730,32 @@ def supply_quote(session: "Session", params):
                 recursive=bool(params.get("recursive")),
                 cheapest=bool(params.get("cheapest")),
                 choices=_choices(params, path),
+                asking=_quotes(ctx, params),
             )
         )
     result["object"] = path
     return result
 
 
-async def _supply_quote_async(pc, ctx: "Context", path, qos, recursive, cheapest=False, choices=None):
+def _quotes(ctx: "Context", params):
+    """The quotes a request asks for, those its client has kept among them (see 'partcad.quote_requests').
+
+    ``quotes`` is what the client keeps of them, by request id. A client that says nothing of
+    it keeps none, and is waited for as long as a supplier's script is. ``refresh`` has
+    every supplier asked anew.
+    """
+    from partcad.quote_requests import Quotes
+
+    return Quotes(ctx, kept=params.get("quotes"), refresh=bool(params.get("refresh")))
+
+
+async def _supply_quote_async(pc, ctx: "Context", path, qos, recursive, cheapest=False, choices=None, asking=None):
     """The body of 'supply_quote', once the request has been made sense of: 'partcad.supply_quote.quote_async'."""
     from partcad import supply_quote
 
     try:
         return await supply_quote.quote_async(
-            ctx, path, qos=qos, recursive=recursive, cheapest=cheapest, choices=choices
+            ctx, path, qos=qos, recursive=recursive, cheapest=cheapest, choices=choices, asking=asking
         )
     except supply_quote.QuoteError as e:
         raise JsonRpcError(USAGE_ERROR, str(e)) from e
@@ -11775,16 +11809,41 @@ async def _supply_cart_async(pc, ctx: "Context", params, cheapest=False):
         ignore_missing=bool(params.get("ignore_missing")),
         cheapest=cheapest,
     )
-    try:
-        await cart.add_objects(
-            ctx,
-            [str(spec) for spec in objects],
-            recursive=bool(params.get("break_down")),
-            bvb=_canonical_bvb(bvb) or None,
-        )
-    except Exception as e:
-        raise JsonRpcError(USAGE_ERROR, "Nothing to supply: %s" % e) from e
+    from partcad import procurement
+
+    with procurement.hearing_why() as nobody_makes:
+        try:
+            await cart.add_objects(
+                ctx,
+                [str(spec) for spec in objects],
+                recursive=bool(params.get("break_down")),
+                bvb=_canonical_bvb(bvb) or None,
+            )
+        except Exception as e:
+            raise JsonRpcError(USAGE_ERROR, "Nothing to supply: %s" % e) from e
+    _say_who_makes_none(pc, ctx, cart, nobody_makes, params.get("provider"))
     return cart
+
+
+def _say_who_makes_none(pc, ctx, cart, nobody_makes: dict, named) -> None:
+    """Say of the parts no manufacturer makes, and that are not in the cart for it, why each does not.
+
+    An error where the supplier the user named is one of them, or where
+    nothing is left to buy: they asked for just that. A part that is bought as
+    what it is made from is what it always was, and is not worth a word.
+    """
+    from partcad import procurement
+
+    provider = ctx.get_provider(named) if named and nobody_makes else None
+    for name, refusals in nobody_makes.items():
+        if provider is not None and provider.name in refusals:
+            pc.logging.error("%s does not make %s: %s" % (provider.name, name, refusals[provider.name]))
+        elif not cart.parts:
+            pc.logging.error("Nobody makes %s: %s" % (name, procurement.in_words(refusals)))
+        else:
+            pc.logging.debug("Not bought made to order: %s: %s" % (name, procurement.in_words(refusals)))
+    if not cart.parts and not nobody_makes:
+        pc.logging.info("Nothing is to be bought: what was named is made, and not from anything it names")
 
 
 def supply_find(session: "Session", params):
@@ -11834,6 +11893,8 @@ def supply_find(session: "Session", params):
                         pc.logging.info(f"Provider {provider.name} cannot provide {part_spec.name}: left out.")
                         continue
                     some = "".join(f": it has {n} of the {part_spec.count}" for _, n in supply_split.some_of(part_spec))
+                    why = part_spec.refusal_by_provider.get(provider.name)
+                    some = some or (f": {why}" if why else "")
                     pc.logging.error(f"Provider {provider.name} cannot provide {part_spec.name}{some}.")
                     return None
                 suppliers[str(part_spec)].append(provider.name)
@@ -12047,24 +12108,26 @@ def _scrubbed_quote(value):
 def supply_quote_cart(session: "Session", params):
     """``pc supply quote``: one quote per supplier, for the cart the objects fill.
 
-    Not ``supply.quote``, which is the IDE's Buy tab and quotes each line item
-    on its own: this one puts the whole cart to the suppliers chosen for its
+    Not ``supply.quote``, which is the IDE's Buy tab and asks every supplier of
+    each line item: this one puts the whole cart to the suppliers chosen for its
     items, a cart per supplier, as an order would be placed - which is what its
     ``cartId`` is for. On the daemon for the reason 'supply_find' is. Takes
     what ``_supply_cart_async`` takes, ``provider`` as ``--provider`` and
     ``cheapest`` as ``--cheapest``.
 
     Returns ``{"quotes": {supplier: quote}, "leftOut": [{"name", "count"}]}``,
-    the quotes as ``pc supply quote --json`` prints them, and what nobody
-    supplies that the cart may go without. The readable listing is logged
-    unless ``json`` is set. None when the provider named is not found.
+    the quotes as ``pc supply quote --json`` prints them - each with the ``status`` it
+    has, and its ``requestId`` - and what nobody supplies that the cart may go without. The
+    readable listing is logged unless ``json`` is set. None when the provider named is not found.
 
     A line the first supplier has some of is in more than one of the quotes,
     each for what that supplier is to supply of it (see 'supply_split').
+
+    ``quotes`` and ``refresh`` are those of ``supply.quote``, and so are ``records`` and
+    ``retryAfter`` in the answer. A quote that failed is an error in the log. ``wait`` is said by
+    a client that asks again until there is no ``retryAfter``: nothing is listed to it before.
     """
     from partcad import supply_split
-    from partcad.render_overlay import price_label
-    from partcad.supply_quote import as_price
 
     ctx = _ctx(session, params)
     if ctx is None:
@@ -12074,6 +12137,8 @@ def supply_quote_cart(session: "Session", params):
     with pc.logging.Process("SupplyQuote", "this"), _supply_window(pc, "asking the suppliers for quotes"):
         cart = asyncio.run(_supply_cart_async(pc, ctx, params, cheapest=bool(params.get("cheapest"))))
         pc.logging.debug("Cart: %s" % str(cart.parts))
+        # Those that are asked for to choose by are quotes as well.
+        asking = cart.asking = _quotes(ctx, params)
 
         provider_name = params.get("provider")
         if provider_name:
@@ -12098,51 +12163,163 @@ def supply_quote_cart(session: "Session", params):
         missing = supply_split.missing(cart, preferred_suppliers)
         preferred_suppliers, left_out = ctx.drop_unsupplied_optional(cart, preferred_suppliers)
         supplier_carts = asyncio.run(ctx.prepare_supplier_carts(preferred_suppliers, cart))
-        quotes = asyncio.run(ctx.supplier_carts_to_quotes(supplier_carts))
+        quotes = asyncio.run(ctx.supplier_carts_to_quotes(supplier_carts, asking=asking))
         pc.logging.debug("Quotes: %s" % str(quotes))
+        rest = asking.rest()
+        # Whoever waits asks again: it is listed to them once, when it is done.
+        listed = not params.get("json") and not (params.get("wait") and ask_again.RETRY_AFTER in rest)
 
-        if not params.get("json"):
+        if listed:
             pc.logging.info("The following quotes are received:")
             for supplier in sorted(quotes.keys(), reverse=True):
-                quote = quotes[supplier]
-                if supplier:
-                    if not quote.result:
-                        pc.logging.info(f"\t\t{supplier}: No quote received")
-                        continue
-                    price = as_price(quote.result.get("price"))
-                    cart_id = quote.result.get("cartId")
-                    # In the currency it is in, which PartCAD has made sure
-                    # every quote says (see 'plugin_provider.with_currency').
-                    currency = quote.result.get("currency")
-                    # A quote may come with no price: a supplier that publishes
-                    # none says in its message what to ask for instead.
-                    label = "no price" if price is None else price_label(price, currency)
-                    pc.logging.info(f"\t\t{supplier}: {cart_id}: {label}")
-                    # What the price is of, where the supplier says: the
-                    # parts alone, before shipping and tax, say.
-                    if quote.result.get("message"):
-                        pc.logging.info(f"\t\t\t{quote.result['message']}")
-                else:
-                    pc.logging.info("No provider found:")
-
-                for part in quote.cart.parts.values():
-                    # Which SKU, where it is not the part's own: an alias's,
-                    # the pack or the store the supplier sells it as.
-                    via = getattr(part, "via", None)
-                    sold_as = f" (as {via}: {part.vendor} {part.sku})" if via else ""
-                    # And of how many, where the rest is another supplier's.
-                    needed = cart.parts[part.name].count if part.name in cart.parts else part.count
-                    of = f" (of {needed})" if needed != part.count else ""
-                    pc.logging.info(f"\t\t\t{part.name}#{part.count}{of}{sold_as}")
+                needed = {name: item.count for name, item in cart.parts.items()}
+                _list_quote(pc, supplier, quotes[supplier], needed)
+        _say_what_failed(pc, quotes)
+        if listed:
             if left_out:
                 pc.logging.info("Left out, as nobody supplies them:")
                 for name in left_out:
                     pc.logging.info(f"\t\t\t{name}#{missing.get(name, cart.parts[name].count)}")
 
     return {
-        "quotes": _scrubbed_quote(quotes),
+        "quotes": {name: _quote_for_json(quote) for name, quote in quotes.items()},
         "leftOut": [{"name": name, "count": missing.get(name, cart.parts[name].count)} for name in left_out],
+        **rest,
     }
+
+
+def _list_quote(pc, supplier: str, quote, needed=None) -> None:
+    """List one supplier's quote, or how far it is, and what it is of. 'needed' is how many of each the cart is for."""
+    from partcad.render_overlay import price_label
+    from partcad.supply_quote import as_price
+
+    record = quote.record or {}
+    status = record.get(ask_again.STATUS)
+    if not supplier:
+        pc.logging.info("No provider found:")
+    elif quote.result:
+        price = as_price(quote.result.get("price"))
+        cart_id = quote.result.get("cartId")
+        # In the currency it is in, which PartCAD has made sure
+        # every quote says (see 'plugin_provider.with_currency').
+        currency = quote.result.get("currency")
+        # A quote may come with no price: a supplier that publishes
+        # none says in its message what to ask for instead.
+        label = "no price" if price is None else price_label(price, currency)
+        pc.logging.info(f"\t\t{supplier}: {cart_id}: {label}")
+        # What the price is of, where the supplier says: the
+        # parts alone, before shipping and tax, say.
+        if quote.result.get("message"):
+            pc.logging.info(f"\t\t\t{quote.result['message']}")
+    elif status in ask_again.UNFINISHED:
+        pc.logging.info(f"\t\t{supplier}: {ask_again.in_words(record)}")
+    else:
+        pc.logging.info(f"\t\t{supplier}: No quote received")
+        if not status:
+            return
+    if record.get("id"):
+        pc.logging.info(f"\t\t\trequest {record['id']}")
+
+    for part in quote.cart.parts.values():
+        # Which SKU, where it is not the part's own: an alias's,
+        # the pack or the store the supplier sells it as.
+        via = getattr(part, "via", None)
+        sold_as = f" (as {via}: {part.vendor} {part.sku})" if via else ""
+        # And of how many, where the rest is another supplier's.
+        all_of_it = (needed or {}).get(part.name, part.count)
+        of = f" (of {all_of_it})" if all_of_it != part.count else ""
+        pc.logging.info(f"\t\t\t{part.name}#{part.count}{of}{sold_as}")
+
+
+def _say_what_failed(pc, quotes: dict) -> None:
+    """An error for each supplier that did not quote: what the client keeps says why, and a script reads the exit code."""
+    for supplier, quote in quotes.items():
+        record = quote.record or {}
+        # Said once, to somebody who asks again about the others.
+        if supplier and record.get(ask_again.STATUS) == ask_again.FAILED and not record.get("kept"):
+            pc.logging.error("%s did not quote: %s" % (supplier, record.get("error") or "it did not say why"))
+
+
+def _quote_for_json(quote) -> dict:
+    """A quote as ``--json`` prints it: what it is of, the answer, and where the request for it is."""
+    printed: Any = _scrubbed_quote(quote)
+    record = quote.record
+    if record:
+        printed["requestId"] = record["id"]
+        printed[ask_again.STATUS] = record[ask_again.STATUS]
+        said = (ask_again.RETRY_AFTER, ask_again.MESSAGE, ask_again.ERROR, ask_again.EXPIRES_IN)
+        printed.update({key: record[key] for key in said if record.get(key)})
+    return printed
+
+
+def supply_quote_request(session: "Session", params):
+    """Ask one supplier again for one quote: to go on with it, to retry it, or to have it anew.
+
+    ``pc supply quote --request-id``, and "Resume" and "Request again" in the IDE's Quotes view.
+    ``quote`` is the record the client keeps of it (see 'partcad_utils.quotes'): its
+    ``provider``, ``items`` and ``qos`` say what to ask, and its ``state`` where the supplier
+    was. With ``refresh`` it is asked for as if it never had been.
+
+    Answers what ``supply.quote.cart`` does, about the one. Its ``id`` is another where what is
+    asked for is no longer the same - the part was changed, or goes elsewhere: that is a
+    request of its own, which starts anew.
+    """
+    from partcad.plugin_provider_data_cart import ProviderCart, ProviderCartItem
+    from partcad.plugin_request_provider_quote import ProviderRequestQuote
+    from partcad.quote_requests import Quotes, quote_of
+
+    ctx: Optional["Context"] = _ctx(session, params)
+    if ctx is None:
+        return None
+    pc = session.partcad
+    record = params.get("quote")
+    items = record.get("items") if isinstance(record, dict) else None
+    if (
+        not isinstance(record, dict)
+        or not isinstance(record.get("provider"), str)
+        or not isinstance(items, list)
+        or not items
+        or not all(isinstance(one, dict) and one.get("name") and isinstance(one.get("count"), int) for one in items)
+    ):
+        raise JsonRpcError(USAGE_ERROR, "Name the quote to ask for again: its 'provider', and the 'items' it is of")
+
+    async def fill(provider):
+        # What this supplier's own cart held, line by line: nothing is to be chosen again.
+        cart = ProviderCart(qos=record.get("qos") or None)
+        for one in items:
+            item = ProviderCartItem()
+            await item.set_spec(ctx, "%s#%d" % (one["name"], one["count"]))
+            item.refresh_offers(ctx)
+            item = cart.add_item(item)
+            if one.get("via") and not item.use_offer(one["via"]):
+                raise ValueError("'%s' is no longer sold as '%s'" % (one["name"], one["via"]))
+            await provider.load(item)
+        return cart
+
+    async def ask(provider):
+        request = ProviderRequestQuote(await fill(provider))
+        request.record = await asking.ask_async(provider, request)
+        request.set_result(quote_of(request.record))
+        return request
+
+    with pc.logging.Process("SupplyQuote", "this"), _supply_window(pc, "asking the supplier for the quote"):
+        from partcad import procurement
+
+        provider = ctx.get_provider(record["provider"])
+        if not provider:
+            raise JsonRpcError(USAGE_ERROR, "Provider %s not found" % record["provider"])
+        # The aliases its package publishes count once it is loaded.
+        procurement.load_suppliers(ctx, {provider.name: {}})
+        asking = Quotes(ctx, kept={str(record.get("id")): record}, refresh=bool(params.get("refresh")))
+        try:
+            quote = asyncio.run(ask(provider))
+        except Exception as e:  # pylint: disable=broad-except
+            raise JsonRpcError(USAGE_ERROR, "It cannot be asked for again: %s" % e) from e
+        rest = asking.rest()
+        if not params.get("json") and not (params.get("wait") and ask_again.RETRY_AFTER in rest):
+            _list_quote(pc, provider.name, quote)
+        _say_what_failed(pc, {provider.name: quote})
+    return {"quotes": {provider.name: _quote_for_json(quote)}, "leftOut": [], **rest}
 
 
 # What can be bought, and so priced: see 'supply_prices'.
@@ -12155,12 +12332,14 @@ def supply_prices(session: "Session", params):
     What the IDE's 3D view writes on every component when "Component prices" is
     ticked, and what ``pc render --with-component-prices`` writes on a picture:
     the quote ``supply.quote`` answers -- one line item per thing to order, each
-    supplier asked for each on its own -- shared out over what the object is made
+    supplier asked once for all of them it has -- shared out over what the object is made
     of, by the rule in `partcad.component_prices`. Answered by the full name of
     each object (``<package>:<name>``), which is what every node of the tree the
     viewer shows carries, so a part placed a hundred times is one entry:
     ``{"object": ..., "prices": {name: {"price": <number>, "currency": <code or
-    None>}}}``. A component nobody quoted is absent rather than free.
+    None>}}}``. A component nobody quoted is absent rather than free, and so is one that
+    a supplier is still to quote: ``quotes``, ``records`` and ``retryAfter`` are those of
+    ``supply.quote``, and what that was told is not asked for again.
     """
     import asyncio
 
@@ -12182,8 +12361,9 @@ def supply_prices(session: "Session", params):
         raise JsonRpcError(USAGE_ERROR, "%s %s is not found" % (kind.capitalize(), path))
 
     with pc.logging.Process("Prices", package, object_name):
-        prices = asyncio.run(_component_prices_async(pc, ctx, shape, qos=params.get("qos") or None))
-    return {"object": path, "prices": prices}
+        asking = _quotes(ctx, params)
+        prices = asyncio.run(_component_prices_async(pc, ctx, shape, qos=params.get("qos") or None, asking=asking))
+    return {"object": path, "prices": prices, **asking.rest()}
 
 
 # What is made of a material: what has faces for the "Materials" callout to find.
@@ -12332,7 +12512,7 @@ async def _material_clusters_async(ctx: "Context", shape, distance, section=None
     return await measure.material_clusters(ctx, tree, distance, cacheable=cacheable)
 
 
-async def _component_prices_async(pc, ctx: "Context", shape, qos=None):
+async def _component_prices_async(pc, ctx: "Context", shape, qos=None, asking=None):
     """What each component of 'shape' costs, by full name: see 'supply_prices'.
 
     The price source a render's overlay carries, too, so that a picture and the
@@ -12345,7 +12525,7 @@ async def _component_prices_async(pc, ctx: "Context", shape, qos=None):
     if getattr(shape, "kind", None) not in _PRICED:
         return {}
     path = "%s:%s" % (shape.project_name, shape.name)
-    quote = await _supply_quote_async(pc, ctx, path, qos=qos, recursive=False)
+    quote = await _supply_quote_async(pc, ctx, path, qos=qos, recursive=False, asking=asking)
     names = await component_prices.component_names_async(shape)
     return await component_prices.prices_async(ctx, names, quote["items"])
 

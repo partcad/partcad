@@ -24,6 +24,7 @@ import base64
 import importlib.util
 import json
 import os
+import shutil
 import sys
 import types
 
@@ -328,12 +329,16 @@ def test_a_directory_the_container_has_is_not_sent_again(runtime, package, tmp_p
     monkeypatch.setattr(container_files, "_KNOWN", container_files.collections.OrderedDict())
     wire = runtime.endpoint.wire
     output = str(tmp_path / "result.glb")
-    command = ["python", os.path.join(WRAPPERS, "wrapper_export.py"), output, str(package), str(package / "solve.py")]
+    # A copy of this test's own: another test process that imports a stub of the
+    # wrappers compiles it beside its source, which is one more file to send.
+    wrappers = str(tmp_path / "wrappers")
+    shutil.copytree(WRAPPERS, wrappers, ignore=shutil.ignore_patterns("__pycache__"))
+    command = ["python", os.path.join(wrappers, "wrapper_export.py"), output, str(package), str(package / "solve.py")]
 
     def render(question):
         exitcode, stdout, errors = asyncio.run(
             runtime.run_async(
-                command, _serialize({"question": question}), output_files=[output], input_dirs=[WRAPPERS, str(package)]
+                command, _serialize({"question": question}), output_files=[output], input_dirs=[wrappers, str(package)]
             )
         )
         assert exitcode == 0, errors

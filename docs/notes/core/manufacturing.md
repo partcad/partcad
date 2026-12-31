@@ -326,3 +326,33 @@ The `manufacturing:` section, what is bought and what is made, and the routes of
   them. Both ask `allot_async()` who supplies a line besides what the lines before it have `taken`, and `take()` adds
   what is settled on to that, so a supplier's stock is counted once however it is quoted. A test's provider that has
   `is_part_available` and no `stock_of_async` is asked the former.
+
+- **A supplier is asked once for everything it supplies.** `prepare_supplier_carts()` always did it for
+  `pc supply quote`; `supply_quote.quote_async()`, which has to say a price *per line*, does it with the `prices` of the
+  answer (`_ask_together`), and shares out what is left of the total in proportion. A provider that answers none is
+  remembered (`Provider.prices_each`) and asked line by line. So are a set's items, a line that repeats a SKU, and what is
+  beyond the supplier's stock: no price in a joint quote is theirs alone. A share holds only while every line of the joint
+  quote is bought there: `totals()` charges what is left of one that is not for all the postage and fees, and gives it none
+  of the discount. What `--cheapest` and a split compare is
+  different carts, and stays one question each.
+- **A supplier is never waited for here**, because a script is stopped after three minutes and a context serves one request
+  at a time. A script answers at once with a status (`completed`, `pending`, `connecting`, `failed`) and the `state` it
+  goes on from; the words both ends use for that are `partcad_utils.ask_again`. `quote_requests.Quotes` is handed through
+  as `asking`: it is given what the client keeps (`quotes`, `{request id: record}`), asks a supplier only for what is not
+  in there, not before it said to come back, and `rest()` is what the daemon answers beside the prices: `records`, what
+  there is to keep of every request, with `retryAfter`, `message` and `progress`. Tell whether anything new came by
+  `progress`, since a `state` can have times in it.
+- **Nothing of a quote is kept here.** It is the client's, in its shop (`partcad_utils.quotes`, and its twin in the
+  extension). A caller that sends no `quotes`, not even `{}`, keeps none, and is waited for on its behalf for as long as a
+  script may run (`quote_requests.WAITS`): a `price:` requirement and the prices on a render.
+- **A name in a `parameters:` is read against the package that declares it.** A prepared enrich has its source's
+  parameters in its own configuration (`enrich.adopt_source_config`), so `Shape.parameters_adopted` says whose they are;
+  without it the source's `:black` became the enrich's `:black` once somebody had looked at the part.
+- **A request's id is what it is of and where it goes** (`request_id`): the provider and its parameters, the contents of
+  the cart and the address. Whatever is a secret is left out, since an id is shown, and so is when a STEP file was written,
+  which is in its header and would make every export another request.
+- **What a part is of is matched by the declaration a name stands for**, not by how the name is written:
+  `cmf.in_full()` makes what the part states mean the same in the provider's package, and `cmf.listed()` finds it among
+  what the provider lists. The cart then names it as the provider does, so a script looks it up in its own table. Why a
+  manufacturer does not make a part is `why_not_async()`, kept in `ProviderCartItem.refusal_by_provider`, and is said where
+  nobody else is left.

@@ -398,6 +398,20 @@ def lines_of(cart):
     return lines
 
 
+def prices_of(cart, each):
+    """What each part of a cart comes to, '{its name: price}', of what each SKU does: '{(vendor, SKU): price}'.
+
+    PartCAD asks once for all the parts of an assembly, and says of each what this says.
+    A SKU that several parts are ordered as is one thing to buy, and no one of them is its price.
+    """
+    prices = {}
+    for sku in cart.get("skus") or []:
+        names, what = sku.get("parts") or [], (sku["vendor"], str(sku["sku"]))
+        if len(names) == 1 and what in each:
+            prices[names[0]] = None if each[what] is None else float(each[what])
+    return prices
+
+
 def line_of(request):
     """The Line of an 'avail' request, which is about one part."""
     pieces = max(int(request.get("count") or 1), 1)
@@ -803,11 +817,13 @@ class Inventory(pm.Site):
         """(what the picks count as, its currency, a word on it): the price is None when it is not known."""
         if not self.use_cost:
             return Decimal(0), self.user_currency, "in stock already, so counted as free ('useCost' counts its cost)"
+        # Said where there is no price of all of it as well: it is the one the others' costs are in.
+        currency = self.one_currency(set().union(*(pick.currencies for pick in picks if pick.cost is not None)))
         unknown = sorted({pick.item.number for pick in picks if pick.cost is None})
         if unknown:
-            return None, None, "%s has no cost for %s" % (self.TITLE, ", ".join(unknown))
+            known = any(pick.cost is not None for pick in picks)
+            return None, currency if known else None, "%s has no cost for %s" % (self.TITLE, ", ".join(unknown))
         total = sum((pick.cost for pick in picks), Decimal(0))
-        currency = self.one_currency(set().union(*(pick.currencies for pick in picks)))
         return total, currency, "in stock already, at the cost %s has for it" % self.TITLE
 
     def one_currency(self, currencies):
@@ -844,10 +860,16 @@ class Inventory(pm.Site):
     def bill(self, buys):
         """(what the buys come to before tax and shipping, its currency, a word on it): None when a price is missing."""
         vendors = sorted({str(buy.offer.vendor) for buy in buys})
+        priced = [buy for buy in buys if buy.total is not None]
+        # Said where there is no price of all of it as well: it is the one the others' prices are in.
+        currency = self.one_currency({buy.offer.currency for buy in priced if buy.offer.currency})
         unpriced = sorted({buy.offer.sku for buy in buys if buy.total is None})
         if unpriced:
-            return None, None, "%s has no price for %s of %s" % (self.TITLE, ", ".join(unpriced), ", ".join(vendors))
-        currency = self.one_currency({buy.offer.currency for buy in buys if buy.offer.currency})
+            return (
+                None,
+                currency if priced else None,
+                "%s has no price for %s of %s" % (self.TITLE, ", ".join(unpriced), ", ".join(vendors)),
+            )
         total = sum((buy.total for buy in buys), Decimal(0))
         return total, currency, "from %s, before tax and shipping" % " and ".join(vendors)
 
@@ -917,15 +939,18 @@ class Inventory(pm.Site):
         if self.role == PURCHASING:
             buys = self.buys(lines)
             price, currency, message = self.bill(buys)
+            each = {(buy.line.vendor, buy.line.sku): buy.total for buy in buys}
             said = [self.describe_buy(buy) for buy in buys]
         else:
             picks = self.picks(lines)
             price, currency, message = self.worth(picks)
+            each = {(pick.line.vendor, pick.line.sku): pick.cost if self.use_cost else Decimal(0) for pick in picks}
             said = [self.describe_pick(pick) for pick in picks]
         answer = {
             "qos": cart.get("qos"),
             # None is "no price", which PartCAD ranks last; 0 would be "free", and win.
             "price": None if price is None else float(price),
+            "prices": prices_of(cart, each),
             "message": message,
             "expire": (datetime.now(timezone.utc) + QUOTE_TTL).timestamp(),
             "cartId": cart_id(self.NAME, self.role, lines),

@@ -2812,6 +2812,12 @@ class FakeCart:
         self.parts[copied.name] = copied
         return copied
 
+    def compose(self):
+        parts = {
+            name: {"count": part.count, "vendor": part.vendor, "sku": part.sku} for name, part in self.parts.items()
+        }
+        return {"parts": parts, "qos": self.qos, "skus": []}
+
 
 class FakeQuoteRequest:
     """Stand-in for ``partcad.plugin_request_provider_quote.ProviderRequestQuote``."""
@@ -2909,6 +2915,8 @@ def make_supply_session(monkeypatch):
         "//:cheap": FakeProvider("//:cheap", price=1.5, currency="USD", url="https://cheap.example"),
         "//:dear": FakeProvider("//:dear", price=4.0, currency="USD"),
     }
+    # Where it is to go: a quote is known by that too.
+    ctx.user_config = types.SimpleNamespace(user_info=lambda: {"country": "US"}, address=lambda: {"zipCode": "62701"})
     return session, ctx
 
 
