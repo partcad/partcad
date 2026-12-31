@@ -427,17 +427,18 @@ def test_a_refused_attach_takes_its_file_back_under_the_package_edit_lock(sessio
     from partcad import edit_lock
 
     held = []
-    remove = os.remove
+    detach = operations._detach_image
 
-    def removing(path):
+    def detaching(path):
         held.append(os.path.realpath(str(package / "partcad.yaml")) in getattr(edit_lock._HELD, "files", set()))
-        remove(path)
+        detach(path)
 
-    monkeypatch.setattr(operations.os, "remove", removing)
+    monkeypatch.setattr(operations, "_detach_image", detaching)
     content = base64.b64encode(PNG).decode("ascii")
     with pytest.raises(JsonRpcError, match="at most"):
         _edit(session, object="bracket", desc="x" * 1001, attach=[{"name": "photo.png", "content": content}])
     assert held == [True]
+    assert not (package / "images" / "photo.png").exists()
     assert not getattr(edit_lock._HELD, "files", set())
 
 
@@ -482,6 +483,32 @@ def test_a_directory_swapped_for_a_link_after_it_was_looked_at_is_not_written_in
         _edit(session, object="bracket", attach=[{"name": "photo.png", "content": base64.b64encode(PNG).decode()}])
     assert list(outside.iterdir()) == []
     assert (package / "partcad.yaml").read_text() == before
+
+
+@pytest.mark.skipif(os.open not in os.supports_dir_fd, reason="no directory handles here")
+def test_a_refused_attach_takes_nothing_back_through_a_directory_swapped_for_a_link(
+    session, package, monkeypatch, tmp_path_factory
+):
+    """The copy is removed where it was made: a file of its name where a link now leads is somebody else's."""
+    outside = tmp_path_factory.mktemp("elsewhere")
+    (outside / "photo.png").write_bytes(b"not this request's")
+    edit = description.edit
+
+    def then_swapped(*args, **kwargs):
+        # After the copy and before the refusal: 'images/' is moved aside and a link put in its place.
+        os.rename(package / "images", package / "moved")
+        os.symlink(outside, package / "images", target_is_directory=True)
+        return edit(*args, **kwargs)
+
+    monkeypatch.setattr(description, "edit", then_swapped)
+    with pytest.raises(JsonRpcError, match="at most"):
+        _edit(
+            session,
+            object="bracket",
+            desc="x" * 1001,
+            attach=[{"name": "photo.png", "content": base64.b64encode(PNG).decode()}],
+        )
+    assert (outside / "photo.png").read_bytes() == b"not this request's"
 
 
 def test_an_attached_file_is_added_to_the_list_the_file_has_now(session, package, monkeypatch):
