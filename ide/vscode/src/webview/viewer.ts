@@ -1484,6 +1484,8 @@ const sceneLoaded: Promise<Scene | undefined> = import(/* webpackMode: "eager" *
             view3d.setAnimate(false);
             viewCam.setAnimate(false);
         }
+        // And the same once WebGL stops working and the CPU takes over.
+        module.onDrawnInSoftware(() => turn(false));
         // Where the camera is, said in the view panel as it moves - however it
         // was moved: a drag, the damping after it, Animate, a SpaceMouse.
         module.onViewChange(follow3dCamera);

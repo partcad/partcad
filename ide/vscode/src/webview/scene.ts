@@ -131,6 +131,7 @@ import {
     disposeBoxes,
     lookOf,
     setConfiguredLook,
+    replaceSurface,
     softwareNotice,
     trianglesOf,
 } from './surface';
@@ -222,19 +223,19 @@ function loadingText(total: number, percent: number): string {
  * same face, goldenrod came out as a paler, yellower gold, and a red as a lighter
  * and pinker one.
  */
-const surface: Surface = await createSurface('the 3D view', { toneMapping: THREE.NeutralToneMapping });
+let surface: Surface = await createSurface('the 3D view', { toneMapping: THREE.NeutralToneMapping });
 
-/** Which of the three draws the 3D view (see 'Surface'). */
-export const backend = surface.backend;
-
-/** Whether the 3D view is drawn without a GPU at all, by the canvas painter. */
-export const software = surface.backend === 'software';
+/**
+ * Whether the 3D view is drawn without a GPU at all, by the canvas painter: from
+ * the start, or since WebGL stopped working ('drawInSoftware').
+ */
+let software = surface.backend === 'software';
 /**
  * Whether the 3D view is drawn by the CPU: the painter, or WebGPU on Chromium's
  * software adapter (see 'offscreenSurface'). The pane says so, and the model
  * does not turn on its own: a frame every 16 ms is what neither can afford.
  */
-export const onCpu = surface.onCpu === true;
+export let onCpu = surface.onCpu === true;
 /**
  * How a finished face is made where the window draws with WebGPU, whose node
  * materials take no shader patch (see 'finishNode.ts'); undefined everywhere
@@ -438,9 +439,18 @@ const ROOM_RIG = { probe: roomLight, ambient: ambientLight, hemisphere: hemisphe
 // 'applyLook' scales: the rig is PartCAD's default lighting, which a scene and
 // the user's settings may dim, brighten or turn off.
 const headlight = new THREE.DirectionalLight(0xffffff, 0.85);
-if (software) {
+
+/** Every light of the studio rig, and the strength it has at a 'studio' of 1: what 'applyLook' scales. */
+let studioRig: [THREE.Light, number][] = [roomLight, spotLight, stagePointLight, hemisphereLight, partPointLight].map(
+    (light) => [light, light.intensity],
+);
+/** The studio's ambient light at a 'studio' of 1, white: 'applyLook' adds the scene's to it. */
+let studioAmbient = ambientLight.intensity;
+
+/** Light the stage for the painter, in place of the rig above. */
+function lightForPainter(): void {
     scene.remove(roomLight, spotLight, stagePointLight, hemisphereLight, partPointLight);
-    ambientLight.intensity = 0.2;
+    studioAmbient = 0.2;
     // From above and to the left of the viewer rather than from the viewer: a
     // light from the eye lights every face it can see about equally, and flat
     // faces that differ by their angle alone then read as one.
@@ -449,14 +459,11 @@ if (software) {
     camera.add(headlight.target);
     headlight.target.position.set(0, 0, -1);
     scene.add(camera);
+    studioRig = [[headlight, headlight.intensity]];
 }
-
-/** Every light of the studio rig, and the strength it has at a 'studio' of 1: what 'applyLook' scales. */
-const STUDIO_RIG: [THREE.Light, number][] = (
-    software ? [headlight] : [roomLight, spotLight, stagePointLight, hemisphereLight, partPointLight]
-).map((light) => [light, light.intensity]);
-/** The studio's ambient light at a 'studio' of 1, white: 'applyLook' adds the scene's to it. */
-const STUDIO_AMBIENT = ambientLight.intensity;
+if (software) {
+    lightForPainter();
+}
 
 /**
  * How the stage is seen now: what the shown object says (a scene's own), over
@@ -482,7 +489,7 @@ window.addEventListener(LOOK_CHANGED, refreshLook);
 function applyLook(look: Look): void {
     drawnLook = look;
     surface.setBackground(look.background);
-    for (const [light, strength] of STUDIO_RIG) {
+    for (const [light, strength] of studioRig) {
         light.intensity = strength * look.studio;
     }
     // One ambient light, the studio's white and the scene's colour added up. In
@@ -490,7 +497,7 @@ function applyLook(look: Look): void {
     // that draws a face 'in that colour' has to undo - and the painter's, which
     // does not divide (see 'shade' in 'painter.ts').
     const scale = software ? 1 : Math.PI;
-    const ambient = linearOf(look.ambient).map((channel) => STUDIO_AMBIENT * look.studio + scale * channel);
+    const ambient = linearOf(look.ambient).map((channel) => studioAmbient * look.studio + scale * channel);
     const strongest = Math.max(...ambient);
     if (strongest > 0) {
         ambientLight.color.setRGB(
@@ -1050,14 +1057,14 @@ export function setPicking(handler: ((picked: Picked) => void) | undefined): voi
     surface.domElement.classList.toggle('picking', handler !== undefined);
 }
 
-surface.domElement.addEventListener('pointerdown', (event: PointerEvent) => {
+function onPointerDown(event: PointerEvent): void {
     pressed =
         event.button === 0 && pickHandler !== undefined
             ? { x: event.clientX, y: event.clientY, time: event.timeStamp }
             : undefined;
-});
+}
 
-surface.domElement.addEventListener('pointerup', (event: PointerEvent) => {
+function onPointerUp(event: PointerEvent): void {
     const down = pressed;
     pressed = undefined;
     if (
@@ -1073,7 +1080,14 @@ surface.domElement.addEventListener('pointerup', (event: PointerEvent) => {
     if (picked !== undefined) {
         pickHandler(picked);
     }
-});
+}
+
+/** Listen for clicks on the canvas the 3D view is drawn on now. */
+function listenForClicks(): void {
+    surface.domElement.addEventListener('pointerdown', onPointerDown);
+    surface.domElement.addEventListener('pointerup', onPointerUp);
+}
+listenForClicks();
 
 /** Whether 'object' is drawn: it and everything above it visible. */
 function drawnOnStage(object: THREE.Object3D): boolean {
@@ -2221,10 +2235,33 @@ class Geometry {
     private readonly faded = new Map<THREE.Material, THREE.Material>();
 
     /**
-     * 'side' is which sides of a face are drawn: both, unless the painter draws a
-     * solid (see 'showGeometry').
+     * 'closed' is whether the show is of solids, whose far side is never what is
+     * seen, rather than of a sketch, which is seen from both sides.
      */
-    constructor(private readonly side: THREE.Side) {}
+    constructor(private readonly closed: boolean) {}
+
+    /**
+     * Which sides of a face are drawn: both, unless the painter draws a solid.
+     *
+     * The painter orders whole triangles by their depth rather than each pixel,
+     * and a long thin triangle on the far side of a solid is drawn over the near
+     * side often enough to stripe it. A solid is closed, so its far side is never
+     * what is seen: drawn front-side only, it is not drawn at all. A sketch is a
+     * lamina that is seen from both sides, and keeps both (see 'load').
+     */
+    private get side(): THREE.Side {
+        return software && this.closed ? THREE.FrontSide : THREE.DoubleSide;
+    }
+
+    /** Draw the sides 'side' says with the materials made already: the painter may have taken over since. */
+    updateSides(): void {
+        if (this.side !== THREE.FrontSide) {
+            return;
+        }
+        for (const material of [...this.faces.values(), ...this.faded.values()]) {
+            material.side = THREE.FrontSide;
+        }
+    }
 
     /**
      * The material the faces of a shape of this appearance are drawn with.
@@ -2650,14 +2687,7 @@ async function drawShow(message: ShowMessage): Promise<void> {
     // Parsed before the tree is walked, and once per distinct shape: this is where
     // the time of opening a large assembly goes, and it is the step that does not
     // grow with the number of times a shape is placed.
-    //
-    // The software renderer orders whole triangles by their depth rather than each
-    // pixel, and a long thin triangle on the far side of a solid is drawn over the
-    // near side often enough to stripe it. A solid is closed, so its far side is
-    // never what is seen: drawn front-side only, it is not drawn at all. A sketch
-    // is a lamina that is seen from both sides, and keeps both (see
-    // 'Geometry.load').
-    const geometry = new Geometry(software && message.kind !== 'sketch' ? THREE.FrontSide : THREE.DoubleSide);
+    const geometry = new Geometry(message.kind !== 'sketch');
     const failedToParse = await geometry.load(object, total, superseded);
     if (superseded()) {
         return;
@@ -2792,6 +2822,8 @@ async function drawShow(message: ShowMessage): Promise<void> {
     }
     shownGeometry?.disposeMaterials();
     shownGeometry = geometry;
+    // WebGL may have stopped working while this was being read.
+    geometry.updateSides();
     content = group;
     callouts = made;
     // What a choice in the CMF tab finds an item's geometry by, and the choice
@@ -3322,9 +3354,6 @@ export function gridSpacing(): { major: number; minor: number } | undefined {
  */
 let preview: { caps: THREE.Mesh[]; materials: Map<number, THREE.Material>; turned: Set<THREE.Material> } | undefined;
 
-/** Whether this view can clip what it has: every GPU renderer can, the painter cannot. */
-export const previews = !software;
-
 /**
  * Clip the stage to 'box' - PartCAD's frame, millimetres - while a section slider
  * is moved, or stop (null). Answers whether it could: the painter cannot clip, and
@@ -3332,7 +3361,7 @@ export const previews = !software;
  * together, and the cut items are then drawn apart.
  */
 export function previewSection(box: Bounds | null): boolean {
-    if (!previews) {
+    if (software) {
         return false;
     }
     if (box === null || content === undefined) {
@@ -3538,21 +3567,20 @@ function buildProxies(group: THREE.Group): void {
     scene.add(proxies);
 }
 
-if (software) {
-    controls.addEventListener('start', () => {
-        if (proxies !== undefined && content !== undefined) {
-            content.visible = false;
-            proxies.visible = true;
-        }
-    });
-    controls.addEventListener('end', () => {
-        if (proxies !== undefined && content !== undefined) {
-            content.visible = true;
-            proxies.visible = false;
-        }
+// There are none but where the painter draws.
+controls.addEventListener('start', () => {
+    if (proxies !== undefined && content !== undefined) {
+        content.visible = false;
+        proxies.visible = true;
+    }
+});
+controls.addEventListener('end', () => {
+    if (proxies !== undefined && content !== undefined) {
+        content.visible = true;
+        proxies.visible = false;
         invalidate();
-    });
-}
+    }
+});
 
 // The canvas, and not the window: the canvas changes size without the window
 // doing so - the control pane appears with the first show, a strip of tabs over
@@ -3563,12 +3591,53 @@ if (software) {
 // the browser reports as an error - and 'host.ts' as the panel failing to start.
 new ResizeObserver(() => requestAnimationFrame(resizeCanvas)).observe(container);
 resizeCanvas();
-if (surface.setAnimationLoop !== undefined) {
-    surface.setAnimationLoop(animate);
-} else {
+
+/** Call 'animate' every frame, from the loop of what draws the stage or from the page's. */
+function startLoop(): void {
+    if (surface.setAnimationLoop !== undefined) {
+        surface.setAnimationLoop(animate);
+        return;
+    }
     const loop = () => {
         animate();
         requestAnimationFrame(loop);
     };
     requestAnimationFrame(loop);
 }
+startLoop();
+
+/** Who is told when the 3D view starts being drawn without a GPU: the panel, whose Animate box follows. */
+const softwareListeners = new Set<() => void>();
+
+export function onDrawnInSoftware(listener: () => void): void {
+    softwareListeners.add(listener);
+}
+
+/**
+ * Go on with the painter, 'next', where WebGL stopped working (see
+ * 'Surface.onReplaced'): everything this file does differently for it, done to
+ * what is on the stage. The model, what is ticked and where the camera is stay.
+ */
+function drawInSoftware(next: Surface): void {
+    // The painter clips nothing.
+    endPreview();
+    const before = surface;
+    surface = next;
+    software = true;
+    onCpu = true;
+    replaceSurface(before, next, controls);
+    listenForClicks();
+    container.appendChild(softwareNotice());
+    lightForPainter();
+    shownGeometry?.updateSides();
+    if (content !== undefined) {
+        buildProxies(content);
+    }
+    setAutoRotate(false);
+    resizeCanvas();
+    // And the background, which the painter has not been told.
+    refreshLook();
+    startLoop();
+    softwareListeners.forEach((listener) => listener());
+}
+surface.onReplaced?.(drawInSoftware);

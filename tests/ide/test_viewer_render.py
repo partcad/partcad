@@ -57,6 +57,8 @@ pytestmark = pytest.mark.skipif(
 REPO = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 EXTENSION = os.path.join(REPO, "ide", "vscode")
 ENTRY = os.path.join(os.path.dirname(__file__), "viewer_render", "entry.ts")
+# The page WebGL is taken away in, an ES module: the 3D view awaits as it loads.
+LOST_ENTRY = os.path.join(os.path.dirname(__file__), "viewer_render", "lost.ts")
 # Pinned, like every tool a CI job fetches. Bump it deliberately.
 ESBUILD = "esbuild@0.24.0"
 
@@ -160,32 +162,40 @@ def page_dir():
         pytest.fail("the extension's dependencies are not installed: run 'npm ci' in ide/vscode")
     root = tempfile.mkdtemp(prefix="partcad-viewer-render-")
     env = dict(os.environ, NODE_PATH=os.path.join(EXTENSION, "node_modules"))
-    bundled = subprocess.run(
-        [
-            npx,
-            "--yes",
-            ESBUILD,
-            ENTRY,
-            "--bundle",
-            "--format=iife",
-            "--log-level=warning",
-            "--resolve-extensions=.ts,.js",
-            "--outfile=%s" % os.path.join(root, "bundle.js"),
-        ],
-        cwd=EXTENSION,
-        env=env,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.STDOUT,
-        text=True,
-        timeout=600,
-    )
-    assert bundled.returncode == 0, "esbuild failed:\n%s" % bundled.stdout
+    for entry, kind, name in ((ENTRY, "iife", "bundle.js"), (LOST_ENTRY, "esm", "lost.js")):
+        bundled = subprocess.run(
+            [
+                npx,
+                "--yes",
+                ESBUILD,
+                entry,
+                "--bundle",
+                "--format=%s" % kind,
+                "--log-level=warning",
+                "--resolve-extensions=.ts,.js",
+                "--outfile=%s" % os.path.join(root, name),
+            ],
+            cwd=EXTENSION,
+            env=env,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            text=True,
+            timeout=600,
+        )
+        assert bundled.returncode == 0, "esbuild failed:\n%s" % bundled.stdout
     with open(os.path.join(root, "index.html"), "w", encoding="utf-8") as page:
         # 'surface.ts' reports to the extension host, which a plain page stands in for.
         page.write(
             "<!doctype html><html><body>"
             "<script>window.acquireVsCodeApi = () => ({ postMessage() {}, getState() {}, setState() {} });</script>"
             '<script src="bundle.js"></script></body></html>'
+        )
+    with open(os.path.join(root, "lost.html"), "w", encoding="utf-8") as page:
+        page.write(
+            "<!doctype html><html><head><style>canvas { display: block; width: 100%; height: 100%; }</style></head><body>"
+            '<div id="viewer"><div id="overlay"></div></div>'
+            "<script>window.acquireVsCodeApi = () => ({ postMessage() {}, getState() {}, setState() {} });</script>"
+            '<script type="module" src="lost.js"></script></body></html>'
         )
     yield root
     shutil.rmtree(root, ignore_errors=True)
@@ -254,8 +264,15 @@ def browser(page_url):
         shutil.rmtree(profile, ignore_errors=True)
 
 
-def _evaluate(url: str, expression: str):
+def _evaluate(
+    url: str,
+    expression: str,
+    ready: str = "typeof run === 'function' && typeof glassOnTheSurface === 'function'",
+    navigate: str | None = None,
+):
     """The value of 'expression', awaited, in the page at DevTools 'url', once the page has loaded its bundle.
+
+    'navigate' opens another page there first, afresh, and 'ready' is what says that it has loaded.
 
     The browser lists the page as soon as it opens it, before its script has
     run, so 'run' is waited for rather than assumed - with a minute of headroom,
@@ -269,24 +286,27 @@ def _evaluate(url: str, expression: str):
             async with http_session.ws_connect(url, max_msg_size=0) as ws:
                 counter = 0
 
-                async def evaluate(text):
+                async def call(method, params):
                     nonlocal counter
                     counter += 1
                     mine = counter
-                    params = {"expression": text, "awaitPromise": True, "returnByValue": True}
-                    await ws.send_json({"id": mine, "method": "Runtime.evaluate", "params": params})
+                    await ws.send_json({"id": mine, "method": method, "params": params})
                     while True:
                         message = await asyncio.wait_for(ws.receive_json(), 300)
                         if message.get("id") == mine:
-                            break
+                            return message
+
+                async def evaluate(text):
+                    params = {"expression": text, "awaitPromise": True, "returnByValue": True}
+                    message = await call("Runtime.evaluate", params)
                     if "exceptionDetails" in message.get("result", {}):
                         raise RuntimeError(message["result"]["exceptionDetails"])
                     return message["result"]["result"].get("value")
 
+                if navigate is not None:
+                    await call("Page.navigate", {"url": navigate})
                 deadline = time.monotonic() + 60
-                while (
-                    await evaluate("typeof run === 'function' && typeof glassOnTheSurface === 'function'") is not True
-                ):
+                while await evaluate(ready) is not True:
                     if time.monotonic() > deadline:
                         raise RuntimeError("the page did not load its bundle")
                     await asyncio.sleep(0.2)
@@ -740,3 +760,73 @@ def test_an_analysis_result_cut_to_a_section_is_coloured_again_cut(browser):
     assert answer["recutAsk"] == {"format": "glb", "field": "displacement", "section": {"x": [0, 3]}}, summary
     assert answer["wholeAsk"] == {"format": "glb", "field": "displacement"}, summary
     assert answer["wholeDrawn"] is True and answer["asks"] == 3, summary
+
+
+@pytest.fixture()
+def lose_webgl(browser, page_url):
+    """Take WebGL away from a pane, on a page of its own; the page every other test draws on is opened again after."""
+
+    def take(pane: str, how: str) -> dict:
+        answer = _evaluate(
+            browser,
+            "takeWebGLAway(%s, %s)" % (json.dumps(pane), json.dumps(how)),
+            ready="typeof takeWebGLAway === 'function'",
+            navigate=page_url.replace("index.html", "lost.html"),
+        )
+        print("takeWebGLAway %s %s: %s" % (pane, how, json.dumps(answer)))
+        assert answer["webgl"] is True, "this browser gave the pane no WebGL to take away"
+        return answer
+
+    yield take
+    _evaluate(browser, "true", navigate=page_url)
+
+
+def _drawn_on_the_cpu(answer: dict) -> None:
+    """The pane goes on with the painter, in one canvas, and says so: once, as an error."""
+    assert answer["canvases"] == 1 and answer["same"] is False and answer["painted"] is True, answer
+    assert answer["notices"] == 1, answer
+    assert [message["level"] for message in answer["messages"]] == ["error"], answer
+    assert "graphics card" in answer["messages"][0]["title"], answer
+
+
+@pytest.mark.parametrize("pane", ["scene", "analysis", "simulation"])
+def test_a_pane_whose_webgl_is_gone_goes_on_without_a_gpu(lose_webgl, pane):
+    """VS Code's GPU process crashed while a view was open: the canvas was a broken page's icon, and nothing said why.
+
+    The pane draws the same model from the same place with the painter - as many pixels of it, give or take its
+    edges - and an error says what happened. Lost while a section slider was dragged, which WebGL clips the model
+    for and the painter cannot, it is drawn whole. The wheel zooms on the canvas that took the other's place, and
+    Fit works, though the model was being dragged and the pointer was let go of after the canvas was gone.
+    """
+    answer = lose_webgl(pane, "gone")
+    _drawn_on_the_cpu(answer)
+    assert answer["before"] > 1000, answer
+    assert abs(answer["after"] - answer["before"]) < 0.05 * answer["before"], answer
+    if pane != "simulation":
+        assert answer["clipped"] is True, answer
+        assert 0.2 * answer["before"] < answer["half"] < 0.95 * answer["before"], answer
+        assert answer["clips"] is False, answer
+        assert answer["zoomed"] is True, answer
+    if pane == "scene":
+        # The panel is told, for its Animate box.
+        assert answer["told"] == 1 and answer["onCpu"] is True, answer
+        assert answer["fits"] is True, answer
+    if pane == "simulation":
+        assert answer["said"] == "software", answer
+
+
+@pytest.mark.parametrize("pane", ["scene", "analysis", "simulation"])
+def test_a_pane_given_its_webgl_back_goes_on_with_it(lose_webgl, pane):
+    """A laptop woken from sleep: the context comes back a moment later, and nobody has to be told."""
+    answer = lose_webgl(pane, "restored")
+    assert answer["canvases"] == 1 and answer["same"] is True and answer["painted"] is False, answer
+    assert answer["notices"] == 0 and answer["messages"] == [], answer
+    assert answer["before"] > 1000 and answer["after"] > 1000, answer
+
+
+def test_a_pane_whose_shaders_do_not_link_goes_on_without_a_gpu(lose_webgl):
+    """What a GPU process that died in the middle of a frame looks like: no shader links, and no log says why."""
+    answer = lose_webgl("scene", "shader")
+    _drawn_on_the_cpu(answer)
+    assert answer["after"] > 1000, answer
+    assert "shader" in answer["messages"][0]["details"][0], answer

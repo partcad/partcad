@@ -37,6 +37,13 @@
 // does not change while the window is open, and asking again would put the same
 // failure in the log once per analysis.
 //
+// WebGL may also stop working while a pane is open - the GPU process crashes, and
+// Chromium stops using the graphics card - and what a browser shows of such a
+// canvas is the icon of a broken page. So a WebGL surface says when its context is
+// gone for good ('contextLoss.ts') and hands the pane the canvas painter to go on
+// with ('Surface.onReplaced'), and an error says so once. The painter and not
+// WebGPU: it needs nothing of what has just crashed, and it is there at once.
+//
 // And whichever it is, a pane draws its background into the frame, opaque
 // ('setBackground'): the colour 'look.ts' resolves, rather than a transparent
 // canvas the browser lays over the editor. Each backend has to be told it its own
@@ -45,9 +52,12 @@
 //
 
 import * as THREE from 'three';
+import type { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 
 import { DEFAULT_COLOR } from './appearance';
 import { Rgb, pageRgb, panelBackground } from './background';
+import { reportMessage } from './banners';
+import { ContextWatch } from './contextLoss';
 import { el } from './dom';
 import { noWebGL, reportError } from './host';
 import { Look, LookSettings, SceneLook, linearOf, resolveLook, untoneMapped } from './look';
@@ -88,6 +98,12 @@ export interface Surface {
      * page, and a see-through face adds its light to it on every backend.
      */
     setBackground(rgb: Rgb): void;
+    /**
+     * Have 'handler' told, once, of what to draw with instead when this surface
+     * can draw no more: a WebGL context that is gone for good. The pane puts it
+     * in this one's place ('replaceSurface') and draws again.
+     */
+    onReplaced?(handler: (next: Surface) => void): void;
 }
 
 /** What the user set the panes' look to, as the extension host last said ('partcad.viewer.*'). */
@@ -178,7 +194,36 @@ function webglUnavailable(): string | undefined {
     return undefined;
 }
 
-function webglSurface(options: SurfaceOptions): Surface | undefined {
+/** Whether the user was told that WebGL stopped working, which every pane open then finds out for itself. */
+let lossSaid = false;
+
+/**
+ * Give up on the GPU in this window, for 'reason': say so, and what to draw 'what'
+ * with from here on.
+ *
+ * No pane opened later tries WebGL again - it would be drawn with what has just
+ * crashed - nor WebGPU, which is drawn by the same process.
+ */
+function withoutGpu(what: string, reason: string): Surface {
+    noWebGLReason = reason;
+    failed.add('webgl');
+    failed.add('webgpu');
+    reportError(`${what} lost WebGL, and draws without the GPU: ${reason}`);
+    if (!lossSaid) {
+        lossSaid = true;
+        reportMessage({
+            level: 'error',
+            title: 'VS Code stopped drawing with the graphics card',
+            text:
+                'The 3D models are now drawn without it, which is slower and less detailed. ' +
+                'To use the graphics card again, close every VS Code window and start VS Code again.',
+            details: [reason],
+        });
+    }
+    return softwareSurface();
+}
+
+function webglSurface(what: string, options: SurfaceOptions): Surface | undefined {
     const unavailable = webglUnavailable();
     if (unavailable !== undefined) {
         noWebGLReason = unavailable;
@@ -197,6 +242,26 @@ function webglSurface(options: SurfaceOptions): Surface | undefined {
     renderer.toneMapping = options.toneMapping ?? THREE.NoToneMapping;
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     let clipping: THREE.Plane[] = [];
+    let replaced: ((next: Surface) => void) | undefined;
+    const watch = new ContextWatch((reason) => replaced?.(withoutGpu(what, reason)));
+    // Three asks for the context back itself ('preventDefault'), and sets itself
+    // up again when it is given.
+    const onLost = (event: Event) =>
+        watch.lost((event as WebGLContextEvent).statusMessage || 'the WebGL context was lost');
+    const onRestored = () => watch.restored();
+    renderer.domElement.addEventListener('webglcontextlost', onLost);
+    renderer.domElement.addEventListener('webglcontextrestored', onRestored);
+    renderer.debug.onShaderError = (gl, program, vertex, fragment) => {
+        const log = [
+            gl.getProgramInfoLog(program),
+            gl.getShaderInfoLog(vertex as WebGLShader),
+            gl.getShaderInfoLog(fragment as WebGLShader),
+        ]
+            .map((text) => text?.trim())
+            .filter(Boolean)
+            .join('; ');
+        watch.lost(`a WebGL shader could not be used: ${log || 'the graphics driver did not say why'}`);
+    };
     return {
         backend: 'webgl',
         domElement: renderer.domElement,
@@ -205,8 +270,14 @@ function webglSurface(options: SurfaceOptions): Surface | undefined {
         setAnimationLoop: (callback) => renderer.setAnimationLoop(callback),
         info: renderer.info,
         dispose: () => {
+            watch.dispose();
+            renderer.domElement.removeEventListener('webglcontextlost', onLost);
+            renderer.domElement.removeEventListener('webglcontextrestored', onRestored);
             renderer.setAnimationLoop(null);
             renderer.dispose();
+        },
+        onReplaced: (handler) => {
+            replaced = handler;
         },
         setClippingPlanes: (planes) => {
             clipping = planes;
@@ -646,11 +717,12 @@ function softwareSurface(): Surface {
 /**
  * The first of WebGL, WebGPU and the canvas painter this window can give.
  *
- * 'what' names the pane, for the log line that says WebGPU would not start.
+ * 'what' names the pane, for the log lines that say WebGPU would not start, or
+ * that WebGL stopped working.
  */
 export async function createSurface(what: string, options: SurfaceOptions = {}): Promise<Surface> {
     if (!failed.has('webgl')) {
-        const surface = webglSurface(options);
+        const surface = webglSurface(what, options);
         if (surface !== undefined) {
             return surface;
         }
@@ -664,6 +736,25 @@ export async function createSurface(what: string, options: SurfaceOptions = {}):
         failed.add('webgpu');
     }
     return softwareSurface();
+}
+
+/**
+ * Put 'next' in the place of 'surface' on the page, under the same 'controls', and
+ * end 'surface' (see 'Surface.onReplaced').
+ *
+ * A canvas that had a WebGL context cannot be given a 2D one, so it is another
+ * element: what the pane itself listens for on it, it listens for again.
+ */
+export function replaceSurface(surface: Surface, next: Surface, controls: OrbitControls | undefined): void {
+    next.domElement.className = surface.domElement.className;
+    // Let go of first, so that a drag under way does not go on with a canvas that is
+    // gone. The controls then hear nothing of the pointer let go of, so its 'end' is
+    // sent here: what a pane holds back while it is dragged is not held back for good.
+    controls?.disconnect();
+    controls?.dispatchEvent({ type: 'end' });
+    surface.domElement.replaceWith(next.domElement);
+    controls?.connect(next.domElement);
+    surface.dispose();
 }
 
 /**

@@ -94,6 +94,19 @@ What holds for every pane, each of them load-bearing:
   answered for the rest from the first), so the Opacity slider faded one instance of a part, and a finish
   switched off, or a CMF choice taken away, came back on one. Every face material here is shared by every
   instance of its colour.
+- **WebGL that dies while a pane is open is replaced by the painter, in place.** A GPU process that crashes takes
+  every WebGL context with it, and Chromium stops using the graphics card once it has crashed a few times; the canvas
+  is then a broken page's icon. `contextLoss.ts` decides when a loss is for good - not given back within 3 s, or lost
+  again within 5 s of being given back - because one that passes (a laptop woken from sleep) is no reason to give up
+  the GPU. A shader that does not link counts as a loss: with no log from the compiler, it is what a GPU process
+  that died in the middle of a frame looks like. `Surface.onReplaced` then hands the pane a painter, an error says so
+  once per window (`reportMessage`), and no pane opened later tries WebGL or WebGPU again. **Whatever a pane does
+  differently for the painter it has to be able to do to what is already on the stage** - the light, which side
+  of a face is drawn, the boxes, a section being previewed - so nothing may be decided once from `software` as a module
+  loads or a pane is attached: see `drawInSoftware` in `scene.ts`, `cae.ts` and `simulation3d.ts`. The canvas is
+  another element afterwards, so a listener on `surface.domElement` has to be added again. A WebGPU surface that stops
+  drawing is not replaced: it reports, and stays as it is. `tests/ide/test_viewer_render.py` takes WebGL away from
+  each pane.
 - **Every 3D pane draws only when something changed, on every backend -- not every frame.** The render loop
   runs at the display's rate and draws only when `invalidate` (`scene.ts`) or `dirty` (`cae.ts`) says the
   picture changed: the camera moved (OrbitControls' `change`, which auto-rotation and damping fire too), a

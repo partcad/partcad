@@ -97,6 +97,7 @@ import {
     UNCLIPPED,
     boxesOf,
     createSurface,
+    replaceSurface,
     disposeBoxes,
     lookOf,
     softwareNotice,
@@ -162,6 +163,9 @@ class MeshView {
     private navigable: Navigable | undefined;
     private observer: ResizeObserver | undefined;
     private notice: HTMLElement | undefined;
+    /** Its light, which the painter is given less of ('light'). */
+    private readonly ambient = new THREE.AmbientLight(0xffffff);
+    private readonly hemisphere = new THREE.HemisphereLight(0xffffff, 0x444444);
     /** The whole result: what the view is framed on, and what is clipped while a section slider is moved. */
     private model: THREE.Object3D | undefined;
     /** The result cut to a section by PartCAD, drawn instead of the whole while nothing is being clipped. */
@@ -241,6 +245,7 @@ class MeshView {
         this.grid.matrixAutoUpdate = false;
         this.grid.userData[UNCLIPPED] = true;
         this.scene.add(this.grid);
+        this.scene.add(this.ambient, this.hemisphere);
         this.ready = createSurface('the analysis view').then((surface) => {
             if (this.disposed) {
                 // Replaced while the surface was being made: nobody will draw
@@ -299,45 +304,89 @@ class MeshView {
         };
         spaceMouse.attach(this.navigable);
 
+        this.light();
+        this.sayOnCpu();
+        // What is drawn - the whole result, or the cut in its place - is turned
+        // as its boxes, when the painter draws it and it is big enough to have any.
+        const turn = (object: THREE.Object3D | undefined, boxes: THREE.Group | undefined): void => {
+            if (boxes !== undefined && object?.visible === true) {
+                object.visible = false;
+                boxes.visible = true;
+            }
+        };
+        controls.addEventListener('start', () => {
+            turn(this.model, this.boxes);
+            turn(this.cut, this.cutBoxes);
+        });
+        controls.addEventListener('end', () => {
+            let turned = false;
+            for (const boxes of [this.boxes, this.cutBoxes]) {
+                if (boxes?.visible === true) {
+                    boxes.visible = false;
+                    turned = true;
+                }
+            }
+            if (turned) {
+                this.present();
+                this.dirty = true;
+            }
+        });
+
+        this.observer = new ResizeObserver(() => this.resize());
+        this.observer.observe(this.host);
+        surface.onReplaced?.((next) => this.drawInSoftware(next));
+    }
+
+    private light(): void {
         // The painter has no pi in its Lambert term (see 'painter.ts').
         const scale = this.software ? 1 / Math.PI : 1;
-        this.scene.add(new THREE.AmbientLight(0xffffff, AMBIENT_INTENSITY * scale));
-        this.scene.add(new THREE.HemisphereLight(0xffffff, 0x444444, HEMISPHERE_INTENSITY * scale));
+        this.ambient.intensity = AMBIENT_INTENSITY * scale;
+        this.hemisphere.intensity = HEMISPHERE_INTENSITY * scale;
+    }
 
+    private sayOnCpu(): void {
         if (this.surface?.onCpu === true) {
             this.notice = softwareNotice();
             this.host.appendChild(this.notice);
         }
-        if (this.software) {
-            // What is drawn - the whole result, or the cut in its place - is
-            // turned as its boxes, when it is big enough to have any.
-            const turn = (object: THREE.Object3D | undefined, boxes: THREE.Group | undefined): void => {
-                if (boxes !== undefined && object?.visible === true) {
-                    object.visible = false;
-                    boxes.visible = true;
-                }
-            };
-            controls.addEventListener('start', () => {
-                turn(this.model, this.boxes);
-                turn(this.cut, this.cutBoxes);
-            });
-            controls.addEventListener('end', () => {
-                let turned = false;
-                for (const boxes of [this.boxes, this.cutBoxes]) {
-                    if (boxes?.visible === true) {
-                        boxes.visible = false;
-                        turned = true;
-                    }
-                }
-                if (turned) {
-                    this.present();
-                }
-                this.dirty = true;
-            });
-        }
+    }
 
-        this.observer = new ResizeObserver(() => this.resize());
-        this.observer.observe(this.host);
+    /**
+     * Go on with the painter, 'next', where WebGL stopped working (see
+     * 'Surface.onReplaced'), with the result and its cut as they are looked at.
+     */
+    private drawInSoftware(next: Surface): void {
+        const before = this.surface;
+        if (this.disposed || before === undefined) {
+            return;
+        }
+        // The painter clips nothing: a slider being moved draws what there is.
+        this.endPreview();
+        this.present();
+        this.surface = next;
+        replaceSurface(before, next, this.controls);
+        this.light();
+        this.sayOnCpu();
+        if (this.model !== undefined) {
+            paintable(this.model);
+            this.boxes = this.boxesFor(this.model);
+        }
+        if (this.cut !== undefined) {
+            paintable(this.cut);
+            this.cutBoxes = this.boxesFor(this.cut);
+        }
+        this.lookAgain();
+        this.resize();
+    }
+
+    /** What 'object' is drawn as while it is turned, on the scene: its boxes, for a big one the painter draws. */
+    private boxesFor(object: THREE.Object3D): THREE.Group | undefined {
+        if (!this.software || trianglesOf(object) <= SOFTWARE_TRIANGLE_BUDGET) {
+            return undefined;
+        }
+        const boxes = boxesOf(object, DEFAULT_COLOR);
+        this.scene.add(boxes);
+        return boxes;
     }
 
     /**
@@ -374,10 +423,7 @@ class MeshView {
         this.model = object;
         fadeAllBut(object, this.highlighted);
         this.stage.add(object);
-        if (this.software && trianglesOf(object) > SOFTWARE_TRIANGLE_BUDGET) {
-            this.boxes = boxesOf(object, DEFAULT_COLOR);
-            this.scene.add(this.boxes);
-        }
+        this.boxes = this.boxesFor(object);
         // Sized by the whole result, and kept for its cuts: a section changes
         // what is drawn, not where PartCAD's origin is or how big the part is.
         // Before 'frame', which tells the view panel, whose readout says it.
@@ -463,10 +509,7 @@ class MeshView {
         this.cut = object;
         if (object !== undefined) {
             this.stage.add(object);
-            if (this.software && trianglesOf(object) > SOFTWARE_TRIANGLE_BUDGET) {
-                this.cutBoxes = boxesOf(object, DEFAULT_COLOR);
-                this.scene.add(this.cutBoxes);
-            }
+            this.cutBoxes = this.boxesFor(object);
         }
         this.cutDone(asked);
         this.present();
