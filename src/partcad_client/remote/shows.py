@@ -81,9 +81,10 @@ def deliver(tree: Any, options: dict) -> List[str]:
 
 
 def _options(function) -> frozenset:
+    """What of a show a server may say. Never 'port': where it is drawn is this machine's to say (#1150)."""
     import inspect
 
-    return frozenset(inspect.signature(function).parameters) - {"obj", "keep_camera", "reply_timeout"}
+    return frozenset(inspect.signature(function).parameters) - {"obj", "keep_camera", "reply_timeout", "port"}
 
 
 class Incoming:
