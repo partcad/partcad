@@ -94,6 +94,7 @@ import {
     ClippingGroup,
     SOFTWARE_TRIANGLE_BUDGET,
     Surface,
+    UNCLIPPED,
     boxesOf,
     createSurface,
     disposeBoxes,
@@ -238,6 +239,7 @@ class MeshView {
         host.classList.add('cae-canvas');
         this.scene.add(this.stage);
         this.grid.matrixAutoUpdate = false;
+        this.grid.userData[UNCLIPPED] = true;
         this.scene.add(this.grid);
         this.ready = createSurface('the analysis view').then((surface) => {
             if (this.disposed) {
@@ -348,10 +350,6 @@ class MeshView {
         // the result this one replaces.
         const cutsBefore = this.cutShown;
         const turn = ++this.showing;
-        this.frameOf =
-            extension === 'stl'
-                ? { size: 1, yUp: false, offset: [0, 0, 0] }
-                : { size: 0.001, yUp: true, offset: [0, 0, 0] };
         const object = extension === 'stl' ? loadStl(bytes) : await loadGltf(bytes, extension);
         await this.ready;
         if (this.disposed || this.surface === undefined || turn !== this.showing) {
@@ -363,6 +361,12 @@ class MeshView {
             dispose(object);
             return;
         }
+        // Only now: until here the result on screen, and the grid drawn with
+        // it, are still the one this replaces.
+        this.frameOf =
+            extension === 'stl'
+                ? { size: 1, yUp: false, offset: [0, 0, 0] }
+                : { size: 0.001, yUp: true, offset: [0, 0, 0] };
         if (this.software) {
             paintable(object);
         }
@@ -382,6 +386,9 @@ class MeshView {
         if (framed || !this.wasFramed) {
             this.frame(object);
             this.wasFramed = true;
+        } else {
+            // Not framed, so told here: the panel's readout of the cells.
+            this.onViewChange?.();
         }
         this.drawMarks();
         this.resize();

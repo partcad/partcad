@@ -56,7 +56,7 @@
 
 import { el, empty, Waiting } from './dom';
 import { Gizmo } from './gizmo';
-import { GRID_PLANES, GridPlane, GridPlanes, NO_GRID } from './grid';
+import { GRID_PLANES, GridPlane, GridPlanes, NO_GRID, formatGridLength } from './grid';
 import type { PanelChoice } from './messages';
 import {
     Bounds,
@@ -680,11 +680,11 @@ export class ViewPanel {
 
     /** How big the grid's major and minor cells are, in millimetres, beside the boxes; undefined says nothing. */
     public setGridSpacing(spacing: { major: number; minor: number } | undefined): void {
-        this.gridValue.textContent = spacing === undefined ? '' : `${formatLength(spacing.major)} mm`;
+        this.gridValue.textContent = spacing === undefined ? '' : `${formatGridLength(spacing.major)} mm`;
         this.gridValue.title =
             spacing === undefined
                 ? ''
-                : `Major lines every ${formatLength(spacing.major)} mm, minor lines every ${formatLength(spacing.minor)} mm`;
+                : `Major lines every ${formatGridLength(spacing.major)} mm, minor lines every ${formatGridLength(spacing.minor)} mm`;
     }
 
     /** A group's heading: its title, then 'beside' it, and 'buttons' at the far end. */

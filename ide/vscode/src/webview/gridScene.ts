@@ -14,8 +14,7 @@ import * as THREE from 'three';
 import { CSS2DObject } from 'three/examples/jsm/renderers/CSS2DRenderer.js';
 
 import { el } from './dom';
-import { GRID_PLANES, GridPlanes, GridSize, axesObject, axisMarks, gridObject } from './grid';
-import { formatLength } from './section';
+import { GRID_PLANES, GridPlanes, GridSize, axesObject, axisMarks, formatGridLength, gridObject } from './grid';
 
 /** A number or a name on an axis, at 'at' in PartCAD's frame, pinned by its top-left corner just off the axis. */
 function axisLabel(text: string, axis: number, at: number, className: string): CSS2DObject {
@@ -36,7 +35,7 @@ function axesGroup(size: GridSize): THREE.Group {
         }
         for (let axis = 0; axis < 3; axis++) {
             // A real minus sign, as wide as a digit's stroke, not a hyphen.
-            group.add(axisLabel(formatLength(mark).replace('-', '\u2212'), axis, mark, 'axis-number'));
+            group.add(axisLabel(formatGridLength(mark).replace('-', '\u2212'), axis, mark, 'axis-number'));
         }
     }
     const origin = new CSS2DObject(el('div', 'axis-label axis-number', '0'));

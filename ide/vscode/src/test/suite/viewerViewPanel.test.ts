@@ -24,7 +24,16 @@ import * as assert from 'assert';
 import * as THREE from 'three';
 
 import { enclosingRadius, fitDistance, fitProgress, matchOrthographic } from '../../webview/cameraView';
-import { axesLines, axisMarks, gridLines, gridSize, planeAxes, roundSpacing } from '../../webview/grid';
+import {
+    axesLines,
+    axisMarks,
+    formatGridLength,
+    gridLines,
+    gridSize,
+    MAX_CELLS_PER_SIDE,
+    planeAxes,
+    roundSpacing,
+} from '../../webview/grid';
 import { ShowNode } from '../../webview/messages';
 import {
     boundsOf,
@@ -1157,9 +1166,21 @@ suite('The view panel: the coordinate grid', () => {
         assert.strictEqual(gridSize({ min: [0, 0, 0], max: [2, 1, 1] }).minor, 0.02);
         // A 20 mm part far from the origin: the grid still reaches it.
         const far = gridSize({ min: [480, 0, 0], max: [500, 20, 5] });
-        assert.strictEqual(far.spacing, 2);
+        assert.strictEqual(far.spacing, 10);
         assert.ok(far.extent > 500);
         assert.strictEqual(Math.round(far.extent / far.spacing) * far.spacing, far.extent);
+        // Near the origin, the same part has ten cells across it.
+        assert.strictEqual(gridSize({ min: [0, 0, 0], max: [20, 20, 5] }).spacing, 2);
+    });
+
+    test('a small object far from the origin is under larger cells, not millions of lines', () => {
+        // 1 mm across at X = 10 m: 0.1 mm cells would be a hundred thousand each way.
+        const size = gridSize({ min: [10000, 0, 0], max: [10001, 1, 1] });
+        assert.ok(size.extent > 10001, 'the grid still reaches it');
+        assert.ok(size.extent / size.spacing <= MAX_CELLS_PER_SIDE);
+        const { positions } = gridLines('xy', size, 'minor');
+        assert.ok(positions.length / 6 < 5000, `${positions.length / 6} minor lines`);
+        assert.ok(axesLines(size).positions.length / 6 < 2000);
     });
 
     test('each plane is drawn on its two axes, its axes in their colours', () => {
@@ -1213,6 +1234,20 @@ suite('The view panel: the coordinate grid', () => {
         assert.deepStrictEqual(far, [-500, -400, -300, -200, -100, 0, 100, 200, 300, 400, 500]);
         // Small cells, without float noise.
         assert.ok(axisMarks({ spacing: 0.2, minor: 0.02, extent: 1.2 }).includes(0.6));
+    });
+
+    test('the numbers and the readout keep the digits tiny cells need', () => {
+        assert.strictEqual(formatGridLength(20), '20');
+        assert.strictEqual(formatGridLength(-2.5), '-2.5');
+        assert.strictEqual(formatGridLength(0), '0');
+        assert.strictEqual(formatGridLength(0.0002), '0.0002');
+        // A 0.002 mm object: neighbouring numbers differ, and none reads '0' but the origin.
+        const marks = axisMarks(gridSize({ min: [0, 0, 0], max: [0.002, 0.001, 0.001] }));
+        const labels = marks.map(formatGridLength);
+        for (let i = 1; i < labels.length; i++) {
+            assert.notStrictEqual(labels[i], labels[i - 1]);
+        }
+        assert.strictEqual(labels.filter((label) => label === '0').length, 1);
     });
 
     test('each axis is a line through the origin in its colour, with a cross at every major line', () => {

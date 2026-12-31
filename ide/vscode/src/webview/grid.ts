@@ -21,7 +21,7 @@
 
 import * as THREE from 'three';
 
-import { Bounds } from './section';
+import { Bounds, formatLength } from './section';
 
 export type GridPlane = 'xy' | 'xz' | 'yz';
 
@@ -34,6 +34,14 @@ export const NO_GRID: GridPlanes = { xy: false, xz: false, yz: false };
 
 /** About how many major cells the object spans along its largest dimension. */
 const CELLS_ACROSS = 10;
+
+/**
+ * At most how many major cells the grid reaches from the origin along an axis.
+ * An object small and far from the origin would otherwise be under millions of
+ * lines - 1 mm across at X = 10 m is a hundred thousand cells each way - so past
+ * this the cells grow instead, and the grid still reaches the object.
+ */
+export const MAX_CELLS_PER_SIDE = 100;
 
 /** How many minor cells a major one is split into, as millimetre paper is. */
 export const MINOR_PER_MAJOR = 10;
@@ -64,6 +72,15 @@ export interface GridSize {
 /** Which of the grid's lines: the major ones, the axes among them, or the minor ones between. */
 export type GridLevel = 'major' | 'minor';
 
+/**
+ * A length on the grid, in millimetres, as its numbers and its readout say it:
+ * as 'formatLength' does, but below 1 mm with the digits the cells need - their
+ * 0.0002 mm is not '0', nor 0.0012 and 0.0014 both '0.001'.
+ */
+export function formatGridLength(value: number): string {
+    return value !== 0 && Math.abs(value) < 1 ? String(Number(value.toPrecision(6))) : formatLength(value);
+}
+
 /** The round length nearest above 'length': 1, 2 or 5 times a power of ten. */
 export function roundSpacing(length: number): number {
     if (!(length > 0) || !Number.isFinite(length)) {
@@ -80,7 +97,8 @@ export function roundSpacing(length: number): number {
  * The cells, and how far the grid reaches, for an object in 'bounds' (PartCAD's
  * frame): about ten major cells across it, each of ten minor ones, and a major
  * cell past the furthest of it from the origin, so that the grid is under all
- * of it wherever it is.
+ * of it wherever it is - with larger cells where that would be more than
+ * MAX_CELLS_PER_SIDE of them.
  */
 export function gridSize(bounds: Bounds | undefined): GridSize {
     const sized = (spacing: number, extent: number): GridSize => ({
@@ -93,8 +111,8 @@ export function gridSize(bounds: Bounds | undefined): GridSize {
         return sized(10, 100);
     }
     const largest = Math.max(...[0, 1, 2].map((axis) => bounds.max[axis] - bounds.min[axis]));
-    const spacing = roundSpacing(largest / CELLS_ACROSS);
     const furthest = Math.max(...[...bounds.min, ...bounds.max].map(Math.abs));
+    const spacing = roundSpacing(Math.max(largest / CELLS_ACROSS, furthest / (MAX_CELLS_PER_SIDE - 1)));
     const cells = Math.max(1, Math.ceil(furthest / spacing - 1e-9) + 1);
     return sized(spacing, cells * spacing);
 }

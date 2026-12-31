@@ -125,6 +125,7 @@ import {
     ClippingGroup,
     SOFTWARE_TRIANGLE_BUDGET,
     Surface,
+    UNCLIPPED,
     boxesOf,
     createSurface,
     disposeBoxes,
@@ -3275,6 +3276,7 @@ let shownGridSize: GridSize | undefined;
  */
 const grid = new THREE.Group();
 grid.matrixAutoUpdate = false;
+grid.userData[UNCLIPPED] = true;
 scene.add(grid);
 
 /** Put the grid and the axes on the stage again, as the boxes say and sized for the object; or take them off. */
