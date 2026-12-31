@@ -46,6 +46,7 @@ from partcad_utils import (
     option_values,
     parameters,
     part_kinds,
+    quotes,
     shops,
 )
 
@@ -158,6 +159,45 @@ def _with_workshop(method: str, request: dict) -> dict:
     if method in _READS_ONE_OBJECTS_CHOICES and "choices" in request:
         shop.pop("bvb")
     return {**shop, **request}
+
+
+# Those that ask suppliers for quotes, which the shop keeps: they go on from what is kept of
+# each, and what becomes of them is kept (see 'partcad_utils.quotes').
+_ASKS_FOR_QUOTES = {"supply.prices", "supply.quote", "supply.quote.cart"}
+# And the one that is about a quote there is, which an agent names by its id.
+_ASKS_AGAIN = "supply.quote.request"
+
+
+def _with_quotes(method: str, request: dict, shop: str, workspace: str) -> dict:
+    """``request`` with the quotes 'shop' keeps, or with the one of them it is about, if that is of this workspace."""
+    kept = quotes.load_quotes(shop)
+    if method in _ASKS_FOR_QUOTES:
+        return {"quotes": quotes.to_send(kept), **request}
+    asked = request.get("quote")
+    if isinstance(asked, dict) and asked.get("items"):
+        return request
+    named = asked.get("id") if isinstance(asked, dict) else asked
+    quote = quotes.find_quote(kept, str(named or ""))
+    quotes.asked_in(quote, workspace)
+    return {**request, "quote": quotes.to_ask_again(quote)}
+
+
+def _keep_quotes(request: dict, result: Any, shop: str, workspace: str) -> None:
+    """Keep in 'shop' what became of the quotes, and leave out of the result what is the suppliers' alone."""
+    records = result.pop("records", None) if isinstance(result, dict) else None
+    if not records:
+        return
+    objects = request.get("objects") or []
+    # The one there was, unless it was described and not named.
+    asked = request.get("quote") or {}
+    before = next((quote for quote in quotes.load_quotes(shop) if quote["id"] == asked.get("id")), None)
+    if before:
+        objects, workspace = before.get("objects") or [], before.get("workspace") or workspace
+    elif request.get("object"):
+        objects = ["%s:%s" % (request.get("package") or "", request["object"])]
+    kept = quotes.keep(records, shop, workspace, objects)
+    if before:
+        quotes.replaced(before, kept, shop)
 
 
 def _names_not_a_file(method: str, request: dict) -> bool:
@@ -753,7 +793,25 @@ def build_server(bridge: Bridge, scope: PathScope) -> MCPServer:
                 pass  # a client that went away mid-call is not this call's failure
 
         params = _with_workshop(method, params)
-        return await anyio.to_thread.run_sync(lambda: bridge.call(method, params, needs_context, on_progress))
+        if method not in _ASKS_FOR_QUOTES and method != _ASKS_AGAIN:
+            return await anyio.to_thread.run_sync(lambda: bridge.call(method, params, needs_context, on_progress))
+
+        def ask_suppliers() -> Outcome:
+            # The one that is current now, whatever is chosen while the suppliers are asked.
+            try:
+                shop = shops.current()
+                request = _with_quotes(method, params, shop, bridge.root)
+            except shops.ShopError as e:
+                raise CallFailed(str(e), Outcome(method)) from e
+            outcome = bridge.call(method, request, needs_context, on_progress)
+            try:
+                _keep_quotes(request, outcome.result, shop, bridge.root)
+            except (OSError, shops.ShopError) as e:
+                # They are the answer all the same.
+                outcome.log.append("WARNING: The quotes could not be kept in the shop: %s" % e)
+            return outcome
+
+        return await anyio.to_thread.run_sync(ask_suppliers)
 
     async def design_inline(ctx: Context, verb: str, request: dict) -> Outcome:
         """`design.<verb>` with the file sent back (`inline`), or `render.inline` from a daemon from before it.

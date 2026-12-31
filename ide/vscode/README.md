@@ -61,7 +61,7 @@ and on the first that does otherwise.
 | **Analysis → Warpage** | For a part printed on a filament printer (`manufacturing: fff:`): how far each of its faces and edges comes out from the design once the print has cooled and is off the bed, the furthest first, each over the design's tolerance with a ✓ or a ✗ - `pc cae warpage`. Selecting one shows where it is, by fading the rest of the model, which is coloured by how much of the tolerance is used up. It shows the last answer and runs only when **Analyse** is pressed, since a run can take hours. **Process** says what the part is printed at and in, and **Edit** opens it in `partcad.yaml`. For any other part the tab is disabled, saying why. |
 | **Manufacturing → Build vs Buy** | For a part or an assembly: every part, piece of stock and sub-assembly it is made of, with a picture, a count, its size, weight and material, and a **Build**/**Buy** switch on each. A line that can only be bought or only be built has its switch fixed, saying why; a line that can be neither is marked **Incomplete**; building a line brings in what it is made of, buying it hides that. The choices are kept on this machine, in `~/.partcad/shops/<shop>/bvb/`, in the shop this workspace uses, and `pc instructions` reads them too. |
 | **Manufacturing → Build** | For whatever is built: the order to make it in - a part's stock first and the part last; an assembly's links, each built part preceded by the step that makes it, and with **Recursively** each built sub-assembly before the link that adds it. Selecting a step shows its page of the instructions: how to make a part (and its CAM toolpath, where it is cut), or the step that adds a link. |
-| **Manufacturing → Buy** | For whatever is bought: where it can be bought, and a quote per supplier. |
+| **Manufacturing → Buy** | For whatever is bought: where it can be bought, and a quote per supplier. Prices a supplier has to be waited for fill in as they come. Your shop keeps each quote, so opening the tab again asks nobody again. |
 | **Manufacturing → Bill of Materials** | For a part or an assembly: what has to be procured to have it, as `pc bom` lists it - a made part as the stock it is made from, a sub-assembly with a vendor and an SKU as one item ordered whole. |
 | **Manufacturing → Assembly** | For an assembly: the assembly instructions as a PDF or HTML document, with **Recursive** and **Build parts** (`pc instructions -r -b`) and **Save…**. Manufacturing is disabled for a scene, a sketch or an interface. |
 | **Qualification → Basic** | Always, and first: for an object of a package, every basic qualification test `pc qual test --basic` runs on the object, in the order they run, each marked passed, failed, warned, skipped or not applicable (saying why), and the one selected in the middle - what it found, what it is, when it applies and what to do when it fails, the same text as the documentation's list of tests. **Run again** asks once more. |
@@ -310,21 +310,25 @@ object instead. What it costs is in the Digital Thread's **Buy** tab.
 
 ## Your shops and your tools
 
-**My Shops**, under the PartCAD Explorer, is what you make things with: your shops, each
-with a list of tools - printers, routers, screwdrivers, vises - and with the Build vs Buy choices made in it. They are
+**My Shops**, under the PartCAD Explorer, is what you make things with: your shops, each with its **Tools** - printers,
+routers, screwdrivers, vises -, with the **Quotes** you asked for, and with the Build vs Buy choices made in it. They are
 kept on this machine, not in any package.
 
 - There is always one shop, *My garage* until you call it something else. **+** at the top of the view makes another.
-- **+** on a shop adds a tool to it: any part or assembly of the workspace with a `tool:` section, or one PartCAD comes
+- **+** on **Tools** adds a tool: any part or assembly of the workspace with a `tool:` section, or one PartCAD comes
   with, such as `//builtin/tools:screwdriver`. The first of a type is the default of that type, marked with a star.
 - The shop with the check mark is the one this workspace works with. **Use in This Workspace** on another one
   changes that, and is kept in the workspace's settings as `partcad.shop`. The `PartCAD` terminals and the MCP server
   of this window use the same one.
 - Click a tool to see it in the Digital Thread.
+- Click **Quotes** to see what suppliers were asked: what each quote comes to and until when it holds, how far the
+  others are, and why one failed. **Resume** goes on with one that is not there yet, **Request Again** asks for it anew,
+  and **Copy Order Command** copies the command that orders one. A quote is kept until its supplier says it ends, or for a
+  week.
 
 ![My Shops](https://github.com/partcad/partcad/blob/main/docs/source/images/vscode-shops.png?raw=true)
 
-The same is done on the command line with `pc manuf shops` and `pc manuf tools`.
+The same is done on the command line with `pc manuf shops`, `pc manuf tools` and `pc supply quote`.
 
 ## Inspecting published PartCAD packages
 

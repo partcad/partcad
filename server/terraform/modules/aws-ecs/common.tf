@@ -12,7 +12,7 @@ variable "name" {
 variable "partcad_version" {
   type        = string
   description = "The release of PartCAD to run. The default is the one this module came with."
-  default     = "0.10.170"
+  default     = "0.10.171"
 }
 
 variable "server_config" {

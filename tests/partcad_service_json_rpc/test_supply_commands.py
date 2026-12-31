@@ -9,6 +9,10 @@ In-process, against a real context: the cart they fill is PartCAD's own, and
 only the suppliers are stood in for where asking a real one would run a plugin.
 """
 
+import json
+import shutil
+import time
+
 import pytest
 
 import partcad as pc
@@ -30,9 +34,14 @@ MADE = "tests/partcad/unit/data/made_from_stock/partcad.yaml"
 # Made to order by manufacturers of the package's own: 'printer', which it names
 # as its supplier, and the others (see 'tests/partcad/unit/test_made_to_order.py').
 TO_ORDER = "tests/partcad/unit/data/made_to_order/partcad.yaml"
+# An assembly of three parts of a shop that gives two prices at a time (see
+# 'tests/partcad/unit/test_quote_requests.py').
+RATIONED = "tests/partcad/unit/data/rationed"
 # A screw with the east store's SKU, which the west store sells under an alias
 # (see 'tests/partcad/unit/test_offer_per_supplier.py').
 TWO_STORES = "tests/partcad/unit/data/two_stores/partcad.yaml"
+# Parts in colours a shop has, and in ones it has not (see 'tests/partcad/unit/test_supply_colours.py').
+COLOURS = "tests/partcad/unit/data/colours/partcad.yaml"
 
 
 def _session(path):
@@ -60,6 +69,7 @@ def test_they_are_methods_of_the_daemon():
     # A daemon from before it answers that it has no such method, and asks nobody.
     assert registry["supply.find.list"].__wrapped__ is operations.supply_find_list
     assert registry["supply.quote.cart"].__wrapped__ is operations.supply_quote_cart
+    assert registry["supply.quote.request"].__wrapped__ is operations.supply_quote_request
     assert registry["supply.inventory"].__wrapped__ is operations.supply_inventory
     # The address is what is answered: whose screen it is opened on is the client's to know.
     assert not [name for name in registry if name.startswith("supply.") and "open" in name]
@@ -110,7 +120,7 @@ def test_quote_fills_its_cart_with_the_build_vs_buy_choices(monkeypatch, choice,
     ctx = session.partcad_ctx
     # Nobody to put the carts to: the cart is what is under test.
     monkeypatch.setattr(ctx, "prepare_supplier_carts", lambda preferred, cart: _none())
-    monkeypatch.setattr(ctx, "supplier_carts_to_quotes", lambda carts: _none())
+    monkeypatch.setattr(ctx, "supplier_carts_to_quotes", lambda carts, asking=None: _none())
 
     answer = operations.supply_quote_cart(
         session, {"objects": ["//:kit"], "json": True, "bvb": {"//:kit": {"//:spacer": choice}}}
@@ -166,6 +176,10 @@ def test_every_package_the_objects_name_is_checked_for_edits():
     assert targets == ["//", "//vendor", "//other"]
     # Breaking assemblies down is not a walk over packages.
     assert recursive is False
+    # Those of a quote that is asked for again as well.
+    quote = {"provider": "//shop:shop", "items": [{"name": "//vendor:widget", "count": 1}, {"name": "//:kit"}, None]}
+    # And that of the supplier, whose configuration it is asked with.
+    assert operations._config_check_targets(_Ctx(), {"quote": quote})[0] == ["//", "//shop", "//vendor"]
 
 
 def test_the_suppliers_are_asked_inside_a_window_the_client_waits_out(monkeypatch):
@@ -187,7 +201,7 @@ def test_the_suppliers_are_asked_inside_a_window_the_client_waits_out(monkeypatc
     _asked(session)
     ctx = session.partcad_ctx
     monkeypatch.setattr(ctx, "prepare_supplier_carts", lambda preferred, cart: _none())
-    monkeypatch.setattr(ctx, "supplier_carts_to_quotes", lambda carts: _none())
+    monkeypatch.setattr(ctx, "supplier_carts_to_quotes", lambda carts, asking=None: _none())
 
     operations.supply_find(session, {"objects": ["//:spacer"], "json": True})
     operations.supply_quote_cart(session, {"objects": ["//:spacer"], "json": True})
@@ -415,7 +429,7 @@ def test_quote_with_a_provider_that_is_not_there_says_so(caplog):
 
 class _Quote:
     def __init__(self, result, parts):
-        self.result = result
+        self.result, self.record = result, None
         self.cart = type("_Cart", (), {"parts": parts})()
 
 
@@ -438,7 +452,7 @@ def test_quote_asks_the_provider_it_is_given_and_lists_what_came_back(monkeypatc
     async def prepare(preferred, cart):
         return {}
 
-    async def quotes(carts):
+    async def quotes(carts, asking=None):
         return {
             "//:shop": _Quote(
                 {"price": 1.5, "cartId": "C-1", "currency": "USD"},
@@ -563,6 +577,121 @@ def test_the_buy_tab_offers_a_shared_line_at_what_it_costs(choice, line, prices,
     assert sum(one["count"] for one in split["split"]) == items[line]["count"]
     assert not any("split" in one for one in items["beam"]["suppliers"])
     assert said["totals"] == [{"currency": "USD", "price": total}]
+
+
+#
+# A supplier that is to be asked again later (see 'partcad_utils.ask_again')
+#
+
+
+@pytest.mark.parametrize(
+    "method, params, priced",
+    [
+        (
+            operations.supply_quote_cart,
+            {"objects": ["//:kit"], "json": True},
+            lambda said: said["quotes"]["//:shop"].get("result"),
+        ),
+        (operations.supply_quote, {"package": "//", "object": "kit"}, lambda said: said["totals"]),
+    ],
+)
+def test_who_keeps_quotes_is_told_what_became_of_each_and_goes_on_from_there(tmp_path, caplog, method, params, priced):
+    shutil.copytree(RATIONED, tmp_path / "rationed")
+    session = _session(str(tmp_path / "rationed"))
+    first = method(session, {**params, "quotes": {}})
+    assert first["retryAfter"] == 0.01 and "//:shop: 2 of 3 are priced" in first["message"]
+    (pending,) = [one for one in first["records"] if one["status"] == "pending"]
+    assert (pending["provider"], pending["message"]) == ("//:shop", "2 of 3 are priced")
+    before = priced(first)
+
+    time.sleep(first["retryAfter"])
+    second = method(session, {**params, "quotes": _sent_back(first["records"])})
+    assert "retryAfter" not in second and priced(second) != before
+    assert {one["id"]: one["status"] for one in second["records"]}[pending["id"]] == "completed"
+    # And a third time nobody is asked: it is what was quoted.
+    asked = (tmp_path / "rationed" / "asked.jsonl").read_text()
+    third = method(session, {**params, "quotes": _sent_back(second["records"])})
+    assert priced(third) == priced(second) and all(one["kept"] for one in third["records"])
+    assert (tmp_path / "rationed" / "asked.jsonl").read_text() == asked
+    assert not [record for record in caplog.records if record.levelname == "ERROR"]
+
+
+def _sent_back(records):
+    """What a client that keeps 'records' sends of them, as it crosses to it and back."""
+    keys = ("status", "state", "answer", "message", "retryAfter", "expiresIn")
+    records = json.loads(json.dumps(records))
+    return {one["id"]: {key: one[key] for key in keys if one[key] is not None} for one in records}
+
+
+def test_the_prices_a_supplier_is_chosen_by_are_not_waited_for_either(tmp_path, caplog):
+    """'--cheapest' asks for a quote of each part alone: one that is to come is kept, and the choice is made again."""
+    shutil.copytree(RATIONED, tmp_path / "rationed")
+    package = tmp_path / "rationed" / "partcad.yaml"
+    package.write_text(package.read_text().replace("default: 2\n", "default: 0\n"))
+    session = _session(str(tmp_path / "rationed"))
+    began = time.monotonic()
+    answer = operations.supply_quote_cart(
+        session, {"objects": ["//:kit"], "cheapest": True, "json": True, "quotes": {}}
+    )
+    assert time.monotonic() - began < 60
+    ours = [one for one in answer["records"] if one["provider"] == "//:shop"]
+    assert len(ours) > 1 and {one["status"] for one in ours} == {"pending"} and answer["retryAfter"] == 0.01
+
+
+def test_a_supplier_that_is_named_and_does_not_make_it_says_why(caplog):
+    session = _session(COLOURS)
+    operations.supply_quote_cart(
+        session, {"objects": ["//:another_shops_black"], "provider": "//store:shop", "json": True, "quotes": {}}
+    )
+    (said,) = [record.getMessage() for record in caplog.records if record.levelname == "ERROR"]
+    assert said.startswith("//store:shop does not make //:another_shops_black: it does not make '//store:pla'")
+    assert "in the colour '//other:black': it has '//store:black'" in said
+
+
+def test_who_keeps_no_quotes_is_answered_when_there_is_one(tmp_path, caplog):
+    """An older client: what does not take long is waited for, and nothing of how is in the answer."""
+    shutil.copytree(RATIONED, tmp_path / "rationed")
+    session = _session(str(tmp_path / "rationed"))
+    answer = operations.supply_quote_cart(session, {"objects": ["//:kit"], "json": True})
+    assert answer["quotes"]["//:shop"]["result"]["price"] == 18.0
+    assert not {"retryAfter", "records", "message"} & set(answer)
+
+
+def test_one_quote_is_asked_for_again_by_what_was_kept_of_it(tmp_path, caplog):
+    shutil.copytree(RATIONED, tmp_path / "rationed")
+    session = _session(str(tmp_path / "rationed"))
+    ((record,),) = [operations.supply_quote_cart(session, {"objects": ["//:kit"], "quotes": {}})["records"]]
+    time.sleep(record["retryAfter"])
+    kept = json.loads(json.dumps({**record, "retryAfter": 0, "expiresIn": 3600}))
+    answer = operations.supply_quote_request(session, {"quote": kept, "json": True})
+    (done,) = answer["records"]
+    assert (done["id"], done["status"], done["answer"]["price"]) == (record["id"], "completed", 18.0)
+    assert answer["quotes"]["//:shop"]["requestId"] == record["id"] and "retryAfter" not in answer
+    # Anew, from nothing.
+    (again,) = operations.supply_quote_request(session, {"quote": done, "refresh": True, "json": True})["records"]
+    assert (again["id"], again["status"]) == (record["id"], "pending")
+    knew = [json.loads(line)["knew"] for line in (tmp_path / "rationed" / "asked.jsonl").read_text().splitlines()]
+    assert [len(one) for one in knew] == [0, 2, 0]
+
+
+@pytest.mark.parametrize(
+    "changes, why",
+    [
+        ({"provider": "//:nobody"}, "//:nobody"),
+        ({"items": [{"name": "//:gone", "count": 1}]}, "//:gone"),
+        ({"items": []}, "items"),
+        ({"items": [{"name": "//:bolt", "count": "many"}]}, "items"),
+        ({"provider": None}, "provider"),
+    ],
+)
+def test_a_quote_that_cannot_be_asked_for_again_says_why(tmp_path, caplog, changes, why):
+    shutil.copytree(RATIONED, tmp_path / "rationed")
+    session = _session(str(tmp_path / "rationed"))
+    quote = {"id": "00000000000000a1", "provider": "//:shop", "items": [{"name": "//:bolt", "count": 1}], **changes}
+    with pytest.raises(JsonRpcError) as refused:
+        operations.supply_quote_request(session, {"quote": quote})
+    assert why in str(refused.value) + caplog.text
+    assert not (tmp_path / "rationed" / "asked.jsonl").exists()
 
 
 def _opening(monkeypatch, answer):

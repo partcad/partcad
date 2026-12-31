@@ -4,7 +4,7 @@
   "description": "Build system and package manager for CAD files, and assembly modeling framework",
   "markdown": "github",
   "icon": "resources/logo_128x128.png",
-  "version": "0.10.170",
+  "version": "0.10.171",
   "serverInfo": {
     "name": "PartCAD",
     "module": "partcad"
@@ -995,6 +995,13 @@
         "enablement": "!partcad.editingExternally"
       },
       {
+        "command": "partcad.shops.showQuotes",
+        "category": "PartCAD",
+        "title": "Show the Quotes of My Shop",
+        "icon": "$(tag)",
+        "enablement": "!partcad.editingExternally"
+      },
+      {
         "command": "partcad.shops.copyToolPath",
         "category": "PartCAD",
         "title": "Copy the Path of a Tool",
@@ -1284,8 +1291,8 @@
         },
         {
           "command": "partcad.shops.addTool",
-          "when": "view == partcadShops && viewItem =~ /^shop;/",
-          "group": "inline@2"
+          "when": "view == partcadShops && viewItem =~ /^tools$/",
+          "group": "inline@1"
         },
         {
           "command": "partcad.shops.rename",
@@ -1299,8 +1306,13 @@
         },
         {
           "command": "partcad.shops.addTool",
-          "when": "view == partcadShops && viewItem =~ /^shop;/",
+          "when": "view == partcadShops && viewItem =~ /^(shop;|tools$)/",
           "group": "2_tools@1"
+        },
+        {
+          "command": "partcad.shops.showQuotes",
+          "when": "view == partcadShops && viewItem =~ /^(shop;|quotes$)/",
+          "group": "2_tools@2"
         },
         {
           "command": "partcad.shops.rename",

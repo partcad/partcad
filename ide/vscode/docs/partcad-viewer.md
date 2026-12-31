@@ -39,7 +39,7 @@ The Details drawer's Type is the list the Inspector had, with the same conversio
 | **Warpage** | parts printed on a filament printer (`manufacturing: fff:`) | the daemon's `cae.list` (whether it applies, or why not, and what the part is printed at) and `cae.analyze` (what `pc cae warpage` runs), asked for what it last answered (`stored`) until **Analyse** is pressed |
 | **Build vs Buy** | parts, assemblies | the daemon's `manufacturing.tree` and `manufacturing.details`, and the user's choices from `~/.partcad/shops/<shop>/bvb/`; the Color, Material and Finish columns from each node's `cmf` |
 | **Build** | whatever is built | the daemon's `manufacturing.plan` (the order `pc instructions` writes its pages in) |
-| **Buy** | whatever is bought | the daemon's `supply.quote` (the cart `pc supply quote` fills) |
+| **Buy** | whatever is bought | the daemon's `supply.quote` (the cart `pc supply quote` fills), going on from the quotes the shop keeps |
 | **Bill of Materials** | parts, assemblies | the daemon's `bom` (what `pc bom` prints), with each line's `cmf` as Color, Material and Finish columns |
 | **Assembly** | assemblies | the daemon's `assembly.guide` (the book `pc instructions -t html\|pdf` writes) |
 | **Basic**, **Topology** | everything | the daemon's `qual.report` with the tab's `subtypes` (the tests `pc qual test --basic`/`--topology <object>` runs, and `partcad/qual/catalog.py`) |
@@ -579,6 +579,7 @@ the protocol has no authentication.
 | `src/webview/assembly.ts` | The Assembly tab: the instructions in a format, with Save |
 | `src/webview/document.ts` | `partcad/document.py`'s model, drawn: a page, or the book paged through |
 | `src/webview/supply.ts` | The Buy tab: the list, and one item's suppliers |
+| `src/webview/quotesView.ts` | The Quotes view, a page and a bundle of its own: what a shop keeps of the quotes it asked for |
 | `src/webview/requirements.ts` | The Requirements tab: the marks, and the features with what validates each |
 | `src/webview/contents.ts` | A package's Contents tab: its README, parsed and copied node by node, and where each link goes |
 | `src/webview/test.ts` | The Test tab: every check with its mark, and the one selected - its verdict, findings, artifacts and text |
@@ -1113,6 +1114,7 @@ a part is one thing — and asks every supplier of each line item **on its own**
 per supplier: a cart of the whole assembly comes back as a single price for all of it, which cannot say what
 any one part costs. An assembly therefore opens on the list of things to order and clicking one zooms in on
 where that one can be bought; a part has no list to choose from and opens on the options themselves.
+Under it, "Request New Quotes" asks every supplier anew, and "Show All Quotes" opens the Quotes view of the shop.
 
 A package that declares no `suppliers:` is the ordinary case, not a failure, so the lookup is skipped for its
 items rather than run and reported: in the IDE `pc_logging.error` is a modal popup, and

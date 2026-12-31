@@ -13,7 +13,7 @@ from ....workshop import refusals
 
 @click.command(
     help=(
-        "Remove the shop with the alias SHOP. One that holds tools or Build vs Buy choices is removed with them only "
+        "Remove the shop with the alias SHOP. One that holds tools, quotes or Build vs Buy choices is removed with them only "
         "when '--force' says so. 'default' cannot be removed"
     )
 )

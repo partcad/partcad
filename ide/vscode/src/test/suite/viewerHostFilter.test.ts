@@ -48,6 +48,7 @@ import {
     simulateDrawRequest,
     simulateRunRequest,
 } from '../../common/backend';
+import { showMarks } from '../../common/showMarks';
 import { PartcadViewer, inFlightKey } from '../../viewer/PartcadViewer';
 import { ANALYSES } from '../../webview/messages';
 import { standIn } from './standIn';
@@ -606,12 +607,16 @@ suite('The Digital Thread host, and the view panel', () => {
             const { viewer, host, posted } = bracket();
             await host.showSection(7, { x: [0, 5] });
             // The name it was shown under, parameter values and all, and its kind.
-            assert.deepStrictEqual(asked[0], {
+            const { mark, ...request } = asked[0];
+            assert.deepStrictEqual(request, {
                 pkg: '//pkg',
                 name: 'bracket;length=10',
                 kind: 'assembly',
                 section: { x: [0, 5] },
             });
+            // And the mark of what is on screen: it is that object again, and
+            // its show is dropped if the user has moved on by the time it lands.
+            assert.strictEqual(mark, showMarks.current());
             assert.deepStrictEqual(posted[posted.length - 1], { type: 'sectionShown', token: 7 });
 
             fail = true;
@@ -840,11 +845,16 @@ suite('The Digital Thread host, and the view panel', () => {
 
 suite('The Digital Thread host, moving on', () => {
     /** The tokens each command was asked with, and a way to answer each call. */
-    const asked: { command: string; token: vscode.CancellationToken; answer: () => void }[] = [];
+    const asked: {
+        command: string;
+        args: Record<string, unknown>;
+        token: vscode.CancellationToken;
+        answer: () => void;
+    }[] = [];
     const registrations: vscode.Disposable[] = [];
 
     suiteSetup(() => {
-        for (const command of ['partcad.bom', 'partcad.cae', 'partcad.supplyQuote']) {
+        for (const command of ['partcad.bom', 'partcad.cae', 'partcad.supplyQuote', 'partcad.componentPrices']) {
             registrations.push(
                 standIn(
                     command,
@@ -852,6 +862,7 @@ suite('The Digital Thread host, moving on', () => {
                         new Promise((resolve) =>
                             asked.push({
                                 command,
+                                args,
                                 token: args.cancellation as vscode.CancellationToken,
                                 answer: () => resolve({}),
                             }),
@@ -900,6 +911,23 @@ suite('The Digital Thread host, moving on', () => {
         assert.strictEqual(asked[2].token.isCancellationRequested, false);
         asked.forEach((call) => call.answer());
         await Promise.all([first, other, second]);
+        viewer.dispose();
+    });
+
+    test('the Buy tab and the component prices say which quotes to ask for again', async () => {
+        const { viewer, host } = shown();
+        const pending = [
+            host.fetchTab({ tab: 'supply', token: 1, quotes: 'anew' }),
+            host.fetchTab({ tab: 'design', token: 2, quotes: 'more' }),
+            host.fetchTab({ tab: 'bom', token: 3 }),
+        ];
+        await until(() => asked.length === 3);
+        const sent = Object.fromEntries(asked.map((call) => [call.command, call.args]));
+        assert.strictEqual(sent['partcad.supplyQuote'].quotes, 'anew');
+        assert.strictEqual(sent['partcad.componentPrices'].quotes, 'more');
+        assert.ok(!('quotes' in sent['partcad.bom']));
+        asked.forEach((call) => call.answer());
+        await Promise.all(pending);
         viewer.dispose();
     });
 
@@ -965,6 +993,50 @@ suite('The Digital Thread host, moving on', () => {
             );
         }
         asked.forEach((call) => call.answer());
+        viewer.dispose();
+    });
+
+    test('what is chosen while the Quotes view is in front is brought in front of it', () => {
+        const viewer = new PartcadViewer(vscode.Uri.file(__dirname));
+        const nothing = { dispose: () => undefined };
+        const revealed: unknown[][] = [];
+        const panel = {
+            visible: false,
+            viewColumn: vscode.ViewColumn.Two,
+            reveal: (...how: unknown[]) => revealed.push(how),
+            webview: {
+                asWebviewUri: (uri: vscode.Uri) => uri,
+                postMessage: () => Promise.resolve(true),
+                onDidReceiveMessage: () => nothing,
+            },
+            onDidDispose: () => nothing,
+            onDidChangeViewState: () => nothing,
+            dispose: () => undefined,
+        };
+        viewer.restore(panel as unknown as vscode.WebviewPanel);
+        const show = (more = {}) =>
+            viewer.handle({ type: 'show', name: 'nut', kind: 'part', package: '//pkg', object: null, ...more });
+        // Behind a file it stays, as it always has, and behind quotes in another column.
+        show();
+        const quotes = { viewColumn: vscode.ViewColumn.Three, visible: true };
+        viewer.neighbour = () => quotes;
+        show();
+        assert.deepStrictEqual(revealed, []);
+        quotes.viewColumn = vscode.ViewColumn.Two;
+        // Both behind a file.
+        quotes.visible = false;
+        show();
+        assert.deepStrictEqual(revealed, []);
+        quotes.visible = true;
+        // The same object drawn another way was not chosen now.
+        show({ keepCamera: true });
+        assert.deepStrictEqual(revealed, []);
+        show();
+        // The focus stays where it was chosen.
+        assert.deepStrictEqual(revealed, [[undefined, true]]);
+        panel.visible = true;
+        show();
+        assert.strictEqual(revealed.length, 1);
         viewer.dispose();
     });
 

@@ -193,6 +193,7 @@ import {
     sendMessage,
     sendState,
     showObject,
+    showQuotes,
     fetchExplode,
     showSection,
     videoFullscreen,
@@ -312,7 +313,8 @@ import { playRun3d, stageBodies3d } from './simulation3d';
 import { createVideoPlayer } from './videoPlayer';
 import { spaceMouse } from './spacemouse';
 import { controlValues, snapshot, videoStates } from './state';
-import { SupplyView, formatPrice } from './supply';
+import { formatPrice } from './format';
+import { PricesToCome, SupplyView } from './supply';
 import { TabSpec, Tabs } from './tabs';
 import { FindingCard } from './finding';
 import { Finding, TestView, findingOf } from './test';
@@ -381,7 +383,29 @@ setMessageSink((message) => sendMessage(message));
 /** The tabs whose panes are rebuilt from scratch on every show. */
 const DATA_TABS: TabId[] = ['bom', 'supply'];
 
-const supplyView = new SupplyView(panes.supply);
+const supplyView = new SupplyView(panes.supply, {
+    askAnew: () => {
+        if (!awaiting.has('supply')) {
+            panes.supply.replaceChildren(working('Asking the suppliers again…'));
+            request('supply', { quotes: 'anew' });
+        }
+    },
+    showQuotes: () => showQuotes(),
+});
+/** The Buy tab asks again for the prices a supplier could not give yet, while it is still about this object. */
+const pricesToCome = new PricesToCome(() => {
+    if (requested.has('supply') && !awaiting.has('supply')) {
+        request('supply', { quotes: 'more' });
+    }
+});
+/** And so do the prices written on the components, while they are. */
+const componentPricesToCome = new PricesToCome(() => {
+    if (requested.has('design') && !awaiting.has('design')) {
+        request('design', { quotes: 'more' });
+    }
+});
+/** Whether what the Buy tab waits for is the rest of what it shows. */
+let morePrices = false;
 const cmfView = new CmfView(panes.cmf, (choice) => showInDesign(choice));
 
 /**
@@ -1796,6 +1820,13 @@ function askPrices(): void {
  * already arrived is kept, so ticking the box again shows it at once.
  */
 function stopPrices(): void {
+    if (!labels.get('componentPrices')) {
+        // What is on its way is no longer to be written on anything, and is asked for when it is.
+        if (componentPricesToCome.waiting) {
+            requested.delete('design');
+        }
+        componentPricesToCome.forget();
+    }
     if (!awaiting.has('design')) {
         return;
     }
@@ -1823,10 +1854,13 @@ function onPrices(data: PricesData | undefined, error: string | undefined): void
     }
     prices = { object: identify(shown), texts };
     scene?.setComponentPrices(texts);
+    const again = componentPricesToCome.answered(data);
     labelBoxes3d.setNote(
-        Object.keys(texts).length === 0
-            ? 'No supplier quoted a price for any of these. Declare a supplier in partcad.yaml to see prices.'
-            : undefined,
+        again !== undefined
+            ? `${data.message ?? 'Some of these are still to be quoted'}: asked again at ${again.toLocaleTimeString()}.`
+            : Object.keys(texts).length === 0
+              ? 'No supplier quoted a price for any of these. Declare a supplier in partcad.yaml to see prices.'
+              : undefined,
     );
 }
 
@@ -3420,6 +3454,14 @@ const requested = new Set<TabId>();
 function request(tab: TabId, extra: Omit<FetchTabMessage, 'type' | 'tab' | 'token'> = {}): void {
     lastToken += 1;
     awaiting.set(tab, lastToken);
+    if (tab === 'supply') {
+        morePrices = extra.quotes === 'more';
+        if (!morePrices) {
+            pricesToCome.forget();
+        }
+    } else if (tab === 'design' && extra.quotes === undefined) {
+        componentPricesToCome.forget();
+    }
     fetchTab({ type: 'fetchTab', tab, token: lastToken, ...extra });
 }
 
@@ -5560,7 +5602,12 @@ function render(tab: TabId, pane: HTMLElement, data: unknown): void {
             renderBom(pane, data as BomData);
             return;
         case 'supply':
-            supplyView.render(data as SupplyData, shown?.kind ?? null);
+            supplyView.render(
+                data as SupplyData,
+                shown?.kind ?? null,
+                pricesToCome.answered(data as SupplyData),
+                morePrices,
+            );
             return;
         default:
             return;

@@ -18,6 +18,8 @@ class ProviderRequestQuote(PluginRequestProvider):
     cart: ProviderCart
     # What the provider quoted.
     result: typing.Optional[dict] = None
+    # What became of the request, a quote or not (see 'quote_requests').
+    record: typing.Optional[dict] = None
 
     def __init__(self, cart: typing.Optional[ProviderCart] = None):
         super().__init__()
@@ -30,6 +32,7 @@ class ProviderRequestQuote(PluginRequestProvider):
         composed: dict[str, typing.Any] = {
             "cart": self.cart.compose(),
         }
+        composed.update(self.protocol())
         if self.result is not None:
             composed["result"] = self.result
         return composed

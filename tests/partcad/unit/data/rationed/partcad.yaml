@@ -1,0 +1,58 @@
+desc: >
+  An assembly of three parts one shop sells, which gives so many prices each
+  time it is asked and says when to ask it for the rest. The third part is
+  sold by a second shop as well, which gives one number for all it is asked.
+
+suppliers:
+  shop:
+  other:
+
+providers:
+  shop:
+    type: store
+    path: shop.py
+    parameters:
+      # How many parts it prices, or orders, each time it is asked.
+      ration:
+        type: int
+        default: 2
+      sells:
+        type: string
+        default: BOLT PLATE KNOB
+      # Whether it says what each part of a quote comes to.
+      each:
+        type: bool
+        default: true
+      fee:
+        type: float
+        default: 6.0
+  other:
+    type: enrich
+    source: shop
+    with:
+      ration: 100
+      sells: KNOB BOLT
+      each: false
+      fee: 90.0
+
+parts:
+  bolt:
+    type: cadquery
+    path: cube.py
+    vendor: acme
+    sku: BOLT
+  plate:
+    type: cadquery
+    path: cube.py
+    vendor: acme
+    sku: PLATE
+  knob:
+    type: cadquery
+    path: cube.py
+    vendor: acme
+    sku: KNOB
+
+assemblies:
+  kit:
+    type: assy
+    desc: Two bolts, a plate and a knob

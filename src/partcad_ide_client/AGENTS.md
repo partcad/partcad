@@ -53,6 +53,11 @@ starts from them; a name alone says what was *asked for*. `ViewerMessage.params`
 `ide/vscode/src/viewer/protocol.ts` is the other end, and `tests/partcad_client/test_vscode_object_header.py` holds
 the two together.
 
+**A show carries the mark of the request it was made for** (`KEY_MARK`), when that request gave one
+(`partcad_utils.shows.MARK`). The IDE drops a show carrying a mark of its own that it has moved on from -- a render
+it cancelled too late to stop -- and draws every other, one with no mark included. `ViewerMessage.mark` in
+`ide/vscode/src/viewer/protocol.ts` and `ide/vscode/src/common/showMarks.ts` are the other end.
+
 **A show can carry the viewer tab to open on** (`KEY_TAB`, one of `VIEWER_TABS` or `VIEWER_STUDIES`), which is how
 `pc ide view --analysis-fea-static` reaches the window that draws the object. The two are mirrored by `TAB_GROUPS`
 and `STUDY_TABS` in `ide/vscode/src/webview/messages.ts`, and `tests/partcad_ide_client/unit/test_protocol.py` reads that file

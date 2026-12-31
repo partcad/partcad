@@ -110,6 +110,7 @@ def test_the_default_shop_is_called_my_garage_until_it_is_called_something_else(
         "desc": None,
         "tools": 0,
         "choices": 0,
+        "quotes": 0,
     }
     assert shops.label("default") == "'My garage' (default)"
     shops.describe_shop("default", name="  The shed ")
@@ -127,6 +128,7 @@ def test_shops_are_made_changed_and_removed(state):
         "desc": "Behind the house",
         "tools": 0,
         "choices": 0,
+        "quotes": 0,
     }
     # One directory where the file system does not tell the case of a letter.
     with pytest.raises(shops.ShopError, match="already"):

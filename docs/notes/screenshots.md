@@ -14,6 +14,7 @@ up to date.
 | `vscode1.png` | VS Code with the extension: the PartCAD side bar, `examples/wormgear.assy` from `//pub/robotics/parts/gobilda` in the editor, the assembly in the Digital Thread, PartCAD's log in the terminal. Cut to below the title bar | `README.md`, `docs/source/index.rst`, `ide/vscode/README.md` (the Marketplace page) | `shoot.mjs vscode1` |
 | `vscode2.png` | The same for `feature_interface:connect-mates`, an assembly with parameters, which the Parameters drawer under the object's header lists. Cut to below the title bar | `ide/vscode/README.md` | `shoot.mjs vscode2` |
 | `vscode-shops.png` | **My Shops** in the side bar, with two shops made for the picture, and the screwdriver of one of them in the Digital Thread | `docs/source/config_tools.rst`, `ide/vscode/README.md` | `shoot.mjs vscode-shops` |
+| `vscode-quotes.png` | The **Quotes** view of a shop beside **My Shops**: a completed quote with its details open, one to resume later, and one that failed. The quotes are made up for the picture, and no supplier is asked | `docs/source/tools_vscode.rst` | `shoot.mjs vscode-quotes` |
 | `interface-m3.png` | The interface `m3`: a port drawn as its axes and its boundary sketch | `docs/source/config_interfaces.rst` | `shoot.mjs interface-m3` |
 | `interface-orientation.png` | `example-motor` seen from above, its four NEMA-17 mounting ports each pointing its X axis at the next one | `docs/source/config_interfaces.rst` | `shoot.mjs interface-orientation` |
 | `interface-orientation-2.png` | The same view with the motor faded out, so only the ports are left | `docs/source/config_interfaces.rst` | taken with the one above |
@@ -269,7 +270,13 @@ The same layout, with `feature_interface` expanded and `connect-mates` opened an
 `examples/feature_tools` opened as the workspace, with an internal state directory of the run's own (`scratchShops`):
 two shops, made with `pc manuf`, so that the picture shows neither the taker's shops nor changes them. The first
 `screwdriver` row of My Shops is clicked, which shows it in the Digital Thread, and the picture is cut to the side bar
-and the panel. The side bar is 420 wide.
+and the panel. The side bar is 420 wide, and the My Shops pane 260 pixels high.
+
+### `vscode-quotes.png`
+
+The same workspace and the same two shops, with three quotes written into the first one's directory (`scratchQuotes`) the
+way `partcad_utils/quotes.py` writes them, by suppliers that do not exist. **Quotes** of the first shop is clicked, and the
+completed quote opened.
 
 ### `interface-m3.png`
 

@@ -143,6 +143,12 @@ What answers each tab of the IDE's viewer. The rest of the methods are in [metho
 * `params.object` answers `applied` beside `parameters`: the value of each parameter the object named is built
   with, an instance's among them (`bolt;length=10`). And every show carries them (`KEY_PARAMS`,
   `Shape.applied_parameters`), which is how the header says what `pc ide view -p ...` was built with.
+* A request may mark its shows (`showMark`, `partcad_utils.shows.MARK`): a string of the client's own, taken out of
+  the parameters by the registry (`_shown_to_whoever_asked`, so no operation reads it) and put on every show made
+  until the operation returns (`KEY_MARK`), on this machine's editor and in the show sent back to a client on
+  another. A show is not an answer, and a request cancelled past its last safe point still shows what it built:
+  the mark is how the editor tells that show from the one it asked for since, and drops it. A request that gives
+  none marks nothing.
 * `qual.report` (and its older name `test.report`), behind the Digital Thread's Qualification tabs: every test
   `pc qual test <object>` runs of the `subtypes` asked for (`basic`, `topology`, `sim`, `other`; all of them when
   absent), as a list -- each with its subtype, its verdict (`passed`, `failed`, `warned`, `skipped`,
@@ -172,8 +178,8 @@ network in reach: `bom`, `assembly.guide`, `supply.quote` and the three behind t
 rather than writing a file -- `assembly.guide` is the instruction book `pc render -t html|pdf` writes, as
 `partcad.document`'s renderer-independent model with the illustrations inlined (they live in a temporary
 directory that is deleted as soon as the document is built); `supply.quote` fills the cart `pc supply quote`
-fills and quotes each line item on its own, because a cart of the whole assembly comes back as one price for
-all of it. Note that `supply.quote` deliberately does *not* go through `Context.find_suppliers()`: that reports "no
+fills and answers a price for each line item, asking a supplier once for all of them where its answer says what each
+comes to, and line by line where it does not. Note that `supply.quote` deliberately does *not* go through `Context.find_suppliers()`: that reports "no
 suppliers" as an error, and in the IDE an error is a modal popup, one per part.
 
 `pc supply quote` itself is `supply.quote.cart`, not `supply.quote`: it puts the whole cart to the suppliers chosen
@@ -184,6 +190,14 @@ client's Build vs Buy choices (`bvb`, or the Buy tab's `choices`) and fill the c
 builds is not quoted (see `partcad_utils.shops`). The two CLI ones do their work inside a waiting window of
 `SUPPLY_WINDOW_SECONDS` with a `reason` (see `timeouts` in `src/partcad_utils/AGENTS.md`): a supplier's first request can be
 minutes of silence starting its sandbox, and the client's default five minutes gave up on exactly that on Windows.
+
+`supply.quote`, `supply.quote.cart` and `supply.prices` take `quotes`, what the client's shop keeps of the ones it asked
+for (`partcad_utils.quotes.to_send`), and answer `records`, what it is to keep now (`keep`): see `quote_requests.py` in
+[manufacturing.md](../core/manufacturing.md). `refresh: true` asks every supplier anew. `supply.quote.request` is about
+one of them, `{quote: {id, provider, items, qos, ...}}`, which is how "Resume" and `--request-id` ask: it fills a cart
+with those items again, and the id it answers with is another one if what they are has changed since. **A record's `state`
+is between a supplier and PartCAD**: no client shows it, and the MCP server takes it out of what an agent reads. An older
+daemon answers no `records`, and nothing is kept. `pc supply order` runs in the client.
 
 `supply.find.list` (`pc supply find --list`, and the editor's "Find in...") answers in `supply.find`'s shape **without
 asking anybody**. It is a method and not a parameter of `supply.find` because a daemon from before it would ignore the

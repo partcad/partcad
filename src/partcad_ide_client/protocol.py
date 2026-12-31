@@ -319,6 +319,16 @@ KEY_METADATA = "metadata"
 # *asked for*, in the spelling of whoever asked. Absent from a PartCAD older
 # than the key and for an object that declares no parameters.
 KEY_PARAMS = "params"
+# On a show message: what the request that made the show marked its shows with
+# ('partcad_utils.shows.MARK'), as that request gave it -- a string that means
+# something to whoever asked and to nobody else. A show is pushed, not answered,
+# so an IDE that asked for one object and then for another cannot otherwise tell
+# which of the two a show is of; a request it cancelled past the last point it
+# could be stopped at still shows what it built, after what replaced it. The IDE
+# drops a show carrying a mark of its own that is not the newest it gave, and
+# draws every other: one with a mark it does not know (another window's), and
+# one with none -- 'pc ide view', a notebook, a PartCAD older than the key.
+KEY_MARK = "mark"
 # On a show message: the tab of the Digital Thread to open on, or absent to
 # stay on whichever one is open. One of the ids in VIEWER_TABS and
 # VIEWER_STUDIES -- what 'pc ide view --design-2d' and its siblings ask for. It travels *with* the show

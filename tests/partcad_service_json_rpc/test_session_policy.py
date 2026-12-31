@@ -207,6 +207,46 @@ def test_what_is_served_draws_in_nobody_s_editor(served, workspace, monkeypatch,
         getattr(operations, "inspect_" + kind)(served, params)
 
 
+def test_a_request_s_mark_goes_on_what_it_shows_and_not_to_the_operation(served, monkeypatch):
+    """`partcad_utils.shows.MARK`: how an editor tells the show of a request it has moved on from."""
+    import partcad_ide_client
+    from partcad import viewer
+    from partcad_service_json_rpc.rpc import methods
+
+    drawn, sent, asked = [], [], []
+    # What it showed last is the process's, and not this test's to leave behind.
+    monkeypatch.setattr(viewer, "_previously_displayed", None)
+    monkeypatch.setattr(partcad_ide_client, "show", lambda *args, **options: drawn.append(options.get("mark")))
+    served.emitter.set_sink(lambda event, payload: sent.append((event, payload)))
+
+    def shows_something(session, params):
+        asked.append(dict(params))
+        asyncio.run(viewer.show(None, {"gltf": b"glTF"}, name="arm", kind="part", package="//robot"))
+
+    monkeypatch.setitem(methods._OPERATIONS, "inspect.object", shows_something)
+    call = methods.build_registry()["inspect.object"]
+
+    # On this machine: the show the editor is sent says whose it is.
+    served.policy = None
+    call(served, {"object": "arm", shows.MARK: "window/3"})
+    call(served, {"object": "arm"})
+    # Not a string, or an empty one: no mark, rather than one nobody gave.
+    call(served, {"object": "arm", shows.MARK: 3})
+    call(served, {"object": "arm", shows.MARK: ""})
+    assert drawn == ["window/3", None, None, None]
+    # No operation is handed a parameter it does not know.
+    assert asked == [{"object": "arm"}] * 4
+    # And it is over with the request: the next one is not marked by the last.
+    assert shows.mark() is None
+
+    # From a client on another machine: it goes with the show that is sent back,
+    # which that machine's editor is handed as it is.
+    call(served, {"object": "arm", shows.MARK: "window/4", shows.RETURN: 9})
+    [(_, payload)] = [one for one in sent if one[0] == shows.EVENT]
+    assert payload[shows.FOR] == 9 and payload[shows.OPTIONS]["mark"] == "window/4"
+    assert asked[-1] == {"object": "arm"}
+
+
 def _registry_showing(monkeypatch, name="inspect.object"):
     """The registry as it is served, with one operation that shows something, as `partcad.viewer` is asked to."""
     from partcad import viewer

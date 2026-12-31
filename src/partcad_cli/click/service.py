@@ -38,6 +38,11 @@ if typing.TYPE_CHECKING:
 _LEVELS = {"info": logging.INFO, "warn": logging.WARNING, "error": logging.ERROR}
 
 
+def say(message: str) -> None:
+    """Say something of this command's own, in the log the daemon's is drawn in."""
+    _on_event("info", message)
+
+
 def _on_event(method, params) -> None:
     """Render a server-to-client notification through the shared logging setup."""
     if method == "log":

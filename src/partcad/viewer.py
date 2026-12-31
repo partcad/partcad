@@ -149,6 +149,10 @@ async def show(
     'params' is the values the object was built with, by parameter
     ('protocol.KEY_PARAMS'), which the viewer's header says it with.
 
+    What the request being served marked its shows with ('partcad_utils.shows.MARK')
+    goes with this one ('protocol.KEY_MARK'): it is how an editor that has moved on
+    from what it asked for knows this show is of that, and not of what it shows now.
+
     Never raises: a show is a side effect of browsing a package, and neither a
     missing IDE nor a shape that will not tessellate should fail the command
     that asked for it.
@@ -174,6 +178,7 @@ async def show(
             "look": look,
             "exploded": exploded or None,
             "params": params or None,
+            "mark": shows.mark(),
             "configured_look": _configured_look(ctx),
         }
         return take(ctx, tree, {key: value for key, value in options.items() if value is not None})
@@ -211,6 +216,7 @@ async def show(
             **({"look": look} if look else {}),
             **({"exploded": True} if exploded else {}),
             **({"params": params} if params else {}),
+            **({"mark": shows.mark()} if shows.mark() else {}),
             configured_look=_configured_look(ctx),
         )
         return True

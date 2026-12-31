@@ -88,6 +88,11 @@ the manufacturer that would make it, where the package has one that answers, or
 by a shop's reply to a `/pc:manuf-buy-rfq`. Write a price into the sheet only from
 a quote or from a figure the user gave, with its source and its date.
 
+An entry without a `result` has no price yet (`status`, `/pc:manuf-buy` §5). Do not
+leave the line out and do not count it as nothing: run the command again when its
+`retryAfter` has passed, or put the line in the sheet as not quoted yet, and say so
+beside the total.
+
 Quotes come back in the supplier's currency. The user's own is
 `resolved.currency` in `pc --no-ansi system locale show --json 2>/dev/null`
 (see `/pc:manuf-buy-rfq` §3): name it at the top of the cost basis, keep every

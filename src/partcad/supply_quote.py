@@ -17,9 +17,14 @@ the prices on every component of a render are its answer shared out (see
 (see 'partcad.requirements'). Two places asking would be two answers to what
 one bracket costs.
 
-Each option is quoted from a cart holding that one line item, rather than from
-one cart per supplier: a cart of the whole assembly comes back as a single
-price for all of it, which cannot say what any one part costs.
+A supplier is asked once, for every line item it has ('_ask_together'): a
+manufacturer that limits how often it is asked is asked once for an assembly, and
+postage is paid once for a parcel. What one line costs is what the supplier says each
+of them comes to ('prices' in its answer), with its share of what is asked for the
+lot of them - the postage, a fee for a small order - so that the lines add up to the quote.
+A supplier that gives one number for all of it says nothing about any one of them, and
+is asked about each on its own; so are the items of a set, which is one thing to order
+however many of its items there are, and a line that another took the last of.
 
 A line that a supplier has some of, and says how many, can be bought from it and
 the ones after it (see 'supply_split'): that is one more option, whose price is
@@ -28,12 +33,16 @@ what a supplier has, as they do in the cart that is ordered: what the best offer
 for one takes is gone for those after it, in the order the cart holds them.
 """
 
+import copy
 import itertools
 import math
 import typing
 
+from partcad_utils import ask_again
+
 from . import logging as pc_logging
 from . import supply_split
+from .quote_requests import Quotes, quote_of
 
 if typing.TYPE_CHECKING:
     from .context import Context
@@ -45,7 +54,14 @@ class QuoteError(ValueError):
 
 
 async def quote_async(
-    ctx: "Context", path: str, qos=None, recursive: bool = False, cheapest: bool = False, choices=None, currency=None
+    ctx: "Context",
+    path: str,
+    qos=None,
+    recursive: bool = False,
+    cheapest: bool = False,
+    choices=None,
+    currency=None,
+    asking: typing.Optional[Quotes] = None,
 ) -> dict:
     """``{"items": [...], "totals": [...]}``: each line item of 'path' with every supplier's option, and what they add up to.
 
@@ -55,6 +71,9 @@ async def quote_async(
     not quoted, what it is made of is. 'totals' is 'totals()' of the items.
     'currency' is the one all of it is to be bought in: what a line takes of what
     a supplier has is by its cheapest option in it, not by its cheapest number.
+    'asking' is for somebody who keeps quotes (see 'quote_requests'): the option of a supplier
+    that has none yet says so, in its 'status' and its 'retryAfter', and the answer carries
+    'asking.rest()'.
     """
     from .plugin_provider_data_cart import ProviderCart, resolve_cart_object
 
@@ -65,19 +84,26 @@ async def quote_async(
     except Exception as e:
         raise QuoteError("Nothing to supply for %s: %s" % (path, e)) from e
 
+    # Those that are asked for to choose by are quotes as well.
+    asking = cart.asking = asking or Quotes(ctx)
+    suppliers = {name: await item_suppliers(ctx, cart_item, cart) for name, cart_item in cart.parts.items()}
+    together = await _ask_together(ctx, cart, suppliers, qos, asking)
+
     items = []
     # What the lines so far take of what each supplier has.
     taken: dict = {}
     for name, cart_item in cart.parts.items():
         options = []
-        for supplier_name in await item_suppliers(ctx, cart_item, cart):
+        for supplier_name in suppliers[name]:
             if not supply_split.has_left(cart_item, supplier_name, taken):
                 continue
-            option = await supplier_option(ctx, cart_item, supplier_name, qos)
+            option = together.get((supplier_name, name))
+            if option is None:
+                option = await supplier_option(ctx, cart_item, supplier_name, qos, asking)
             if option is not None:
                 options.append(option)
         shares, ones = await supply_split.allot_async(ctx, cart, cart_item, taken)
-        options.extend(await split_options(ctx, cart_item, shares, ones, qos))
+        options.extend(await split_options(ctx, cart_item, shares, ones, qos, asking))
         # Cheapest first: what this is read for is which of them to order from.
         # A supplier that answered with no price at all sorts last rather than
         # winning by comparing as zero.
@@ -114,7 +140,117 @@ async def quote_async(
         )
 
     items.sort(key=lambda item: item["name"])
-    return {"items": items, "totals": totals(items)}
+    return {"items": items, "totals": totals(items), **asking.rest()}
+
+
+async def _ask_together(ctx: "Context", cart, suppliers: dict, qos, asking: Quotes) -> dict:
+    """What each supplier asks for each line it has, from one request to it for all of them: '{(supplier, line): option}'.
+
+    'suppliers' are those of each line of 'cart', by its name. A line is left out,
+    for 'quote_async()' to ask about on its own where it comes to that:
+
+    * of a set ('item_in_sku'), and of one SKU with another line: it is one thing to
+      order, and what each of them needs of it is not a share of it ('set_offers');
+    * that the supplier has too few of once the lines before it have theirs;
+    * and every line of a supplier it is the only one of, or that did not say what each of
+      them comes to - or would not quote them together, which one of them can be the reason of.
+    """
+    together: dict = {}
+    for supplier_name in dict.fromkeys(name for names in suppliers.values() for name in names):
+        provider = ctx.get_provider(supplier_name)
+        # Found out the first time it is asked, for as long as it is loaded.
+        if provider is None or getattr(provider, "prices_each", None) is False:
+            continue
+        lines: dict = {}
+        taken: dict = {}
+        ordered = set()
+        for name, cart_item in cart.parts.items():
+            if supplier_name not in suppliers[name]:
+                continue
+            sold_as = _sold_as(cart_item, supplier_name)
+            if sold_as is False or sold_as in ordered or not supply_split.has_left(cart_item, supplier_name, taken):
+                continue
+            if sold_as:
+                ordered.add(sold_as)
+            supply_split.take(cart_item, [(supplier_name, cart_item.count)], {}, taken)
+            lines[name] = cart_item
+        if len(lines) < 2:
+            continue
+        options = await _options_together(provider, supplier_name, list(lines.values()), qos, asking)
+        for name, option in zip(lines, options or []):
+            together[(supplier_name, name)] = option
+    return together
+
+
+def _sold_as(cart_item, provider_name: str):
+    """What a line is ordered from one supplier as: (vendor, SKU), None for a part made to order, False for one of a set."""
+    item = copy.copy(cart_item)
+    if hasattr(item, "use_offer_of"):
+        item.use_offer_of(provider_name)
+    if getattr(item, "item_in_sku", None):
+        return False
+    return (item.vendor, item.sku) if item.vendor and item.sku else None
+
+
+async def _options_together(provider, provider_name: str, lines: list, qos, asking: Quotes):
+    """The option of each of 'lines' at one supplier, asked for all of them at once; None where they are to be asked for one by one."""
+    from .plugin_provider_data_cart import ProviderCart
+    from .plugin_request_provider_quote import ProviderRequestQuote
+
+    cart = ProviderCart(qos=qos)
+    try:
+        items = [await _loaded(cart, provider, provider_name, cart_item) for cart_item in lines]
+        record = await asking.ask_async(provider, ProviderRequestQuote(cart))
+    except Exception as e:  # pylint: disable=broad-except
+        pc_logging.debug("No quote from %s for %d items together: %s" % (provider_name, len(lines), e))
+        return None
+    options = [{**_offer(provider, provider_name, item), "requestId": record["id"]} for item in items]
+    if record["status"] in ask_again.UNFINISHED:
+        return [_to_come(option, record) for option in options]
+    result = quote_of(record)
+    if result is None:
+        pc_logging.debug("No quote from %s for %d items together: %s" % (provider_name, len(lines), record["error"]))
+        asking.forget(record)
+        return None
+    price, prices = as_price(result.get("price")), result.get("prices")
+    names = [item.name for item in items]
+    if price is None and isinstance(prices, dict):
+        # There is no price of all of it because there is none of some of it.
+        return [
+            {
+                **_quoted(option, result),
+                "price": as_price(prices.get(name)),
+                "together": {"price": None, "items": names},
+            }
+            for name, option in zip(names, options)
+        ]
+    each = _shared_out(price, prices, names)
+    if each is None or not isinstance(prices, dict):
+        provider.prices_each = False
+        asking.forget(record)
+        pc_logging.debug("%s does not say what each of several items comes to: asked for one at a time" % provider_name)
+        return None
+    whole = {"price": price, "items": names, "each": [as_price(prices.get(name)) for name in names]}
+    return [{**_quoted(option, result), "price": share, "together": whole} for option, share in zip(options, each)]
+
+
+def _shared_out(price: typing.Optional[float], prices, names: list) -> typing.Optional[list]:
+    """What each of 'names' costs of a quote of 'price' for all of them, or None where the quote does not say.
+
+    'prices' is what the supplier says each comes to on its own account. What it asks
+    beyond their sum - or, with a discount, below it - is for all of them, and each has
+    the share of it that it has of the sum.
+    """
+    if price is None or not isinstance(prices, dict):
+        return None
+    said = [as_price(prices.get(name)) for name in names]
+    each = [one for one in said if one is not None and one >= 0]
+    if len(each) != len(names):
+        return None
+    total = sum(each)
+    if total <= 0:
+        return [price / len(each)] * len(each)
+    return [price * one / total for one in each]
 
 
 async def item_suppliers(ctx, cart_item, cart) -> list:
@@ -147,7 +283,63 @@ async def item_suppliers(ctx, cart_item, cart) -> list:
     return await ctx.find_part_suppliers(cart_item, cart)
 
 
-async def supplier_option(ctx: "Context", cart_item, provider_name: str, qos=None):
+async def _loaded(cart, provider, provider_name: str, cart_item):
+    """'cart_item' added to a cart for one supplier, ready to be quoted: the item as it is in there."""
+    item = cart.add_item(cart_item)
+    # Ordered the way this supplier was found to have it: its own SKU, or the
+    # alias's it sells it as (see 'Context.offer_at').
+    if hasattr(item, "use_offer_of"):
+        item.use_offer_of(provider_name)
+    # Loading is what makes it a supplier cart rather than a plain one: a
+    # manufacturer needs the CAD model in a format it accepts before it can
+    # say what making the part would cost.
+    await provider.load(item)
+    return item
+
+
+def _offer(provider, provider_name: str, item) -> dict:
+    """An option before there is a quote: who it is from, and what the item is ordered as there."""
+    option = {
+        "name": provider_name,
+        "desc": getattr(provider, "desc", None) or None,
+        "url": getattr(provider, "url", None),
+        "currency": provider_currency(provider),
+    }
+    if getattr(item, "via", None):
+        option.update({"via": item.via, "vendor": item.vendor, "sku": item.sku, "count_per_sku": item.count_per_sku})
+    return option
+
+
+def _quoted(option: dict, result: dict) -> dict:
+    """An option with what its quote says."""
+    return {
+        **option,
+        # What the quote says it is in, which PartCAD makes sure it says
+        # ('plugin_provider.with_currency'); the configuration's only
+        # where there was no quote to say it.
+        "currency": result.get("currency") or option["currency"],
+        "price": as_price(result.get("price")),
+        "cartId": result.get("cartId"),
+        "expire": result.get("expire"),
+        "etaMin": result.get("etaMin"),
+        "etaMax": result.get("etaMax"),
+        "qos": result.get("qos"),
+    }
+
+
+def _to_come(option: dict, record: dict) -> dict:
+    """An option of a supplier that has no quote yet: how far it is, and when to ask it again."""
+    return {
+        **option,
+        ask_again.STATUS: record[ask_again.STATUS],
+        ask_again.RETRY_AFTER: record[ask_again.RETRY_AFTER],
+        "error": ask_again.in_words(record),
+    }
+
+
+async def supplier_option(
+    ctx: "Context", cart_item, provider_name: str, qos=None, asking: typing.Optional[Quotes] = None
+):
     """What one supplier asks for one line item: a dict with its 'price' and 'currency', or its 'error'."""
     from .plugin_provider_data_cart import ProviderCart
     from .plugin_request_provider_quote import ProviderRequestQuote
@@ -157,53 +349,27 @@ async def supplier_option(ctx: "Context", cart_item, provider_name: str, qos=Non
         return None
 
     cart = ProviderCart(qos=qos)
-    item = cart.add_item(cart_item)
-    # Ordered the way this supplier was found to have it: its own SKU, or the
-    # alias's it sells it as (see 'Context.offer_at').
-    if hasattr(item, "use_offer_of"):
-        item.use_offer_of(provider_name)
-    option = {
-        "name": provider_name,
-        "desc": getattr(provider, "desc", None) or None,
-        "url": getattr(provider, "url", None),
-        "currency": provider_currency(provider),
-    }
-    if getattr(item, "via", None):
-        option.update({"via": item.via, "vendor": item.vendor, "sku": item.sku, "count_per_sku": item.count_per_sku})
-
+    item = None
     try:
-        # Loading is what makes it a supplier cart rather than a plain one: a
-        # manufacturer needs the CAD model in a format it accepts before it can
-        # say what making the part would cost.
-        await provider.load(item)
-        request = ProviderRequestQuote(cart)
-        request.set_result(await provider.query_quote(request))
+        item = await _loaded(cart, provider, provider_name, cart_item)
+        record = await (asking or Quotes(ctx)).ask_async(provider, ProviderRequestQuote(cart))
     except Exception as e:
         # One supplier that will not quote is not a failure of the request: the
         # others still have prices, and why this one did not is worth showing.
         pc_logging.debug("No quote from %s for %s: %s" % (provider_name, cart_item.name, e))
-        option["error"] = str(e)
-        return option
+        return {**_offer(provider, provider_name, item or cart.parts.get(cart_item.name)), "error": str(e)}
 
-    result = request.result or {}
-    option.update(
-        {
-            # What the quote says it is in, which PartCAD makes sure it says
-            # ('plugin_provider.with_currency'); the configuration's only
-            # where there was no quote to say it.
-            "currency": result.get("currency") or option["currency"],
-            "price": as_price(result.get("price")),
-            "cartId": result.get("cartId"),
-            "expire": result.get("expire"),
-            "etaMin": result.get("etaMin"),
-            "etaMax": result.get("etaMax"),
-            "qos": result.get("qos"),
-        }
-    )
-    return option
+    option = {**_offer(provider, provider_name, item), "requestId": record["id"]}
+    if record["status"] in ask_again.UNFINISHED:
+        return _to_come(option, record)
+    if record["status"] == ask_again.FAILED and record["error"]:
+        return {**option, "error": record["error"]}
+    return _quoted(option, quote_of(record) or {})
 
 
-async def split_options(ctx: "Context", cart_item, shares, ones, qos=None) -> list:
+async def split_options(
+    ctx: "Context", cart_item, shares, ones, qos=None, asking: typing.Optional[Quotes] = None
+) -> list:
     """The option of buying a line item from more than one supplier: a list of one, or of none where it is not split.
 
     'shares' and 'ones' are 'supply_split.allot_async()' of it. Where even
@@ -218,7 +384,7 @@ async def split_options(ctx: "Context", cart_item, shares, ones, qos=None) -> li
 
     split = []
     for name, count in shares:
-        option = await supplier_option(ctx, ones[name], name, qos)
+        option = await supplier_option(ctx, ones[name], name, qos, asking)
         if option is None:
             return []
         split.append({**option, "count": count})
@@ -293,8 +459,12 @@ def totals(items) -> list:
     supplier: the cheapest of those that quoted every item of it - or from the
     suppliers one of its items is split between (see 'set_offers'). A set that
     cannot be had that way is left out, as an item nobody priced is.
+
+    Of the items one supplier quoted together, some can be cheapest from another: those left are
+    what the supplier says each comes to, and all it asks for beside them (see '_together_costs').
     """
     found = {}
+    together: dict = {}
     for item in items:
         if _in_set(item):
             continue
@@ -302,13 +472,34 @@ def totals(items) -> list:
         if best is None or best.get("price") is None:
             continue
         currency = best.get("currency") or ""
+        whole = best.get("together")
+        if whole and whole.get("price") is not None:
+            _whole, chosen = together.setdefault((best["name"], best.get("requestId"), currency), (whole, {}))
+            chosen[item["name"]] = best["price"]
+            continue
         found[currency] = found.get(currency, 0.0) + best["price"]
+    for (_name, _id, currency), (whole, chosen) in together.items():
+        found[currency] = found.get(currency, 0.0) + _together_costs(whole, chosen)
     for members in _sets(items):
         offers = set_offers(members)
         if offers:
             price, currency, _name = min(offers)
             found[currency] = found.get(currency, 0.0) + price
     return [{"currency": currency or None, "price": price} for currency, price in sorted(found.items())]
+
+
+def _together_costs(whole: dict, chosen: dict) -> float:
+    """What the lines 'chosen' cost of those one supplier priced together: '{line: its share of the price}'.
+
+    All of them cost what was quoted. Fewer have the postage or the small-order fee of the whole to
+    themselves, and no discount that was for all of them: as near as can be said without asking again.
+    """
+    if len(chosen) == len(whole["items"]):
+        return whole["price"]
+    each = dict(zip(whole["items"], whole.get("each") or []))
+    if not all(name in each for name in chosen):
+        return sum(chosen.values())
+    return sum(each[name] for name in chosen) + max(whole["price"] - sum(each.values()), 0.0)
 
 
 def _in_set(item) -> bool:

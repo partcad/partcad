@@ -78,6 +78,10 @@ elif __name__ == "quote":
     # One line per SKU, with how many of it to order already worked out: a SKU
     # that is a set of several parts is ordered once for all of them.
     price = 0
+    # What each part comes to of that, all of it: PartCAD asks once for everything
+    # an assembly needs, and shows this beside each. A SKU that several parts are
+    # ordered as is no one part's price, and is left out.
+    prices = {}
     for line in request["cart"]["skus"]:
         vendor = line["vendor"]
         sku = line["sku"]
@@ -87,10 +91,13 @@ elif __name__ == "quote":
             raise Exception("Not enough stock")
 
         price += stock[(vendor, sku)][1] * float(items)
+        if len(line["parts"]) == 1:
+            prices[line["parts"][0]] = stock[(vendor, sku)][1] * float(items)
 
     output = {
         "qos": request["cart"]["qos"],
         "price": price,
+        "prices": prices,
         "expire": (NOW + timedelta(hours=1)).timestamp(),
         # What to order, so that 'order' needs nothing else: a real store
         # would answer the id of a cart it keeps.

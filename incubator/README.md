@@ -11,7 +11,9 @@ git push git@github.com:partcad/partcad-svc-commerce-digikey.git digikey:main
 ```
 
 A repository needs what a directory here does not carry: a `LICENSE` (Apache 2.0, as the
-scripts say), a `.gitignore` for `__pycache__/`, and a CI job running its `pytest`. The
+scripts say), a `.gitignore` for `__pycache__/`, a `.gitattributes` with `* text=auto eol=lf`
+where its tests hold a shared file to a digest (Git for Windows checks out CRLF otherwise, and
+the digest differs), and a CI job running its `pytest`. The
 index's `svc/commerce/partcad.yaml` then pins it beside the other stores (see
 [Into the index](#into-the-index)). Nothing here is built, packaged or tested by
 PartCAD's CI (the linters still read it); each package's tests are run by hand, as below.
@@ -65,6 +67,25 @@ pinned SHA-256. Each builds and publishes its image from its own repository, und
 digest of what it is built from, which its `partcad.yaml` pins. They share a toolkit
 ([`_shared_slicer/slicer.py`](_shared_slicer/README.md)) the way the distributors share theirs:
 the job, the model on the bed, finding and running the slicer, and reading the program back.
+
+## Print services as manufacturers
+
+Two services that print what they are sent, each a `manufacturer` provider that says what it prints on (`tools:`), so
+that PartCAD plans, checks and analyses a part for that printer. They were incubated here and have repositories of
+their own:
+
+| Package | Service | It is sent | So its print is |
+| --- | --- | --- | --- |
+| [partcad/svc-manufacturing-additive-3dapi](https://github.com/partcad/svc-manufacturing-additive-3dapi) | [3DAPI](https://dapi.digital): PLA and PETG on a Bambu Lab P1S | a slicer's project, with the walls, layers and infill the part was analysed with (`takes: project`) | sliced by 3DAPI with those settings: the file it says it will print is read back and compared, and refused where it differs |
+| [partcad/svc-manufacturing-additive-x3d](https://github.com/partcad/svc-manufacturing-additive-x3d) | [X3D Studios](https://x3dstudios.com): five plastics on a Bambu Lab H2S or P2S | a mesh, and the settings it has a field for (`takes: model`) | sliced by X3D its own way: the analysis is what to expect of it |
+
+Both were written from the services' documentation. X3D's has since logged in, priced, ordered and cancelled at X3D
+itself, with a test key; no live key was used and nothing has been printed. **Nothing has been sent to 3DAPI**, so that
+one does not belong in the index before somebody with an account has quoted and ordered its `bracket`.
+The project the first one writes was sliced by OrcaSlicer 2.3.1, which kept every setting it was given. They share a
+toolkit ([`_shared_print/printing.py`](_shared_print/README.md)): the model as a mesh, the way up it is printed; the
+part's settings and colour; the calls, the money and the quote; and what an order keeps to. Both need PartCAD 0.10.165,
+the first with `tools:` in a provider.
 
 ## Distributors as both a store and a catalogue
 
@@ -274,6 +295,25 @@ dependencies:
     revision: <commit>
 ```
 
+The print services go in `svc/manufacturing/partcad.yaml`, beside SendCutSend:
+
+```yaml
+  # 3DAPI: prints PLA and PETG from a project with the part's own settings. Needs an integrator account.
+  3dapi:
+    desc: 3DAPI, prints on Bambu Lab P1S printers with the settings a part was analysed with.
+    type: git
+    url: https://github.com/partcad/svc-manufacturing-additive-3dapi
+    track: main
+    revision: <commit>
+  # X3D Studios: prints PLA, PETG, ABS, ASA and TPU, sliced its own way. Needs an account.
+  x3d:
+    desc: X3D Studios, prints in five plastics and ships to 25 countries.
+    type: git
+    url: https://github.com/partcad/svc-manufacturing-additive-x3d
+    track: main
+    revision: <commit>
+```
+
 The render type goes in a `render/partcad.yaml` of its own, as `//pub/render/vdmc`:
 
 ```yaml
@@ -298,6 +338,12 @@ package's own. The toolkit's own tests run here:
 (cd incubator/_shared_slicer && pytest -c /dev/null --rootdir . .)
 ```
 
+So do the print services', which need no PartCAD, and the CAD kernel (`cadquery-ocp-novtk`) for the tests of a model:
+
+```shell
+(cd incubator/_shared_print && pytest -c /dev/null --rootdir . .)
+```
+
 and so do the render type's, with PartCAD's sources on the path (its round trip is skipped,
 saying why, unless `PC_VDMC_BIN` names a build of the reference software):
 
@@ -313,6 +359,7 @@ checkouts of the packages' repositories beside this one:
 incubator/_shared/copy.sh ../partcad-svc-commerce-digikey ../partcad-svc-commerce-octopart \
   ../partcad-svc-commerce-mscmaster-carr ../partcad-svc-commerce-mouser
 incubator/_shared_slicer/copy.sh ../partcad-prusa ../partcad-cura ../partcad-orca
+incubator/_shared_print/copy.sh ../svc-manufacturing-additive-x3d ../svc-manufacturing-additive-3dapi
 ```
 
 A slicer package's image tag is a digest of its `Dockerfile` and its `verify_image.py`, neither

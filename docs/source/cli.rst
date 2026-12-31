@@ -3202,7 +3202,7 @@ Workflow commands
   - ``pc supply quote`` — Get a quote from suppliers. Each supplier is quoted the part the way it sells it --
     its own SKU, or an alias's (see :ref:`bought-through-alias`). ``--cheapest`` prices every way each
     supplier has each part, packs included, and orders the cheapest. A line that a supplier has only some of can be
-    split between it and the next (see :ref:`supply-split`).
+    split between it and the next (see :ref:`supply-split`). Your shop keeps every quote (see :ref:`supply-quotes`).
   - ``pc supply order`` — Order a quote, once you have seen what it comes to and agreed (see :ref:`supply-order`).
   - ``pc supply open`` — Open a supplier's inventory in your browser, on one item if you name one (see
     :ref:`supply-open`).
@@ -3241,9 +3241,76 @@ Workflow commands
   they are made of, the way a scene's contents are treated. An item that a scene and an assembly both need is the
   assembly's to fail over.
 
+  Each supplier is asked once, for one cart with everything of the request it supplies: an assembly with forty parts
+  that one service prints is one quote with forty lines, and one cart id to order. The same goes for the IDE's **Buy**
+  tab, the prices on a render's components and a ``price:`` requirement, where the supplier says what each part of its
+  quote comes to; one that does not is asked once more for each part there.
+
+  Some suppliers need a while, or answer so many requests an hour. ``quote`` does not wait for them unless ``--wait``
+  is given: it says how far each quote is, and goes on from there the next time (see :ref:`supply-quotes`).
+
   Every price is printed in the currency it is in. A provider that does not say which is taken to quote in its
   ``currency`` parameter, and one that does not declare that either in US dollars, with a warning (see
   :ref:`providers`).
+
+.. _supply-quotes:
+.. _supply-wait:
+
+***************************
+The quotes your shop keeps
+***************************
+
+A quote can take a while: a service slices a model before it prices it, and one that gives thirty prices an hour needs
+two hours for an assembly of forty. ``pc supply quote`` does not wait for that. It says what each supplier said, and
+keeps it in the shop you use (see :ref:`tools-shop`), so that the same command goes on from there:
+
+.. code-block:: text
+
+  $ pc supply quote -p x3d:x3d :frame
+  The following quotes are received:
+      //x3d:x3d: 30 of 40 priced, and X3D gives 30 prices an hour: ask again in 24 min
+          request 522e6e762c9b2e49
+          //:frame_corner#8
+          ...
+  1 of 1 quotes is still to come. Go on from 15:00:03 with the same command, or with
+  'pc supply quote --request-id 522e6e762c9b2e49'; '--wait' waits for all of them
+
+A quote is one of four things:
+
+- **completed**: there is a price, and usually a cart id to order it by;
+- **pending**: the supplier is at work on it, or gives no more prices for now;
+- **connecting**: the supplier has not been reached yet, or has not let you in yet;
+- **failed**: there will be none, and it says why. Asking for the same again tries again.
+
+.. code-block:: shell
+
+  pc supply quote :frame                       # ask, or go on from what the shop keeps
+  pc supply quote --wait :frame                # wait until every supplier has quoted or refused
+  pc supply quote --refresh :frame             # ask anew, whatever there is
+  pc supply quote --list                       # what the shop keeps, asking nobody; '--json' for all of it
+  pc supply quote --request-id 522e            # go on with that one, or try it again
+  pc supply quote --request-id 522e --refresh  # ask for that one anew
+  pc supply quote --forget 522e                # remove it
+
+- **What is quoted already is not asked for again.** That is a quote's *request id*: it is worked out from what is
+  quoted -- the parts, their models, how they are made and how many -- and from where it is delivered. Change any of
+  them and it is another request, asked for as such. The start of an id is enough wherever one is asked for.
+- **A quote is kept until its supplier says it ends**, and for a week where the supplier does not say. Then it is gone
+  from the shop.
+- ``--wait`` waits as long as the supplier says, and not less, and longer each time that asking brought nothing new,
+  up to fifteen minutes. What there is by then is kept, so Ctrl-C loses nothing.
+- A command that did not get every quote yet has not failed. With ``--json``, such a supplier's entry has a ``status``, a
+  ``requestId`` and, usually, a ``message`` and ``retryAfter`` in seconds, in place of a ``result``.
+- Each quote is a file of its own, ``~/.partcad/shops/<shop>/quotes/<request id>.json``, on this machine and never on
+  a PartCAD server. It says what you make, where it goes, and what the supplier needs to know you again, so nobody but you
+  can read it.
+- The IDE keeps them in the same place, and shows them: see :ref:`vscode-quotes`. So does the MCP server, for the AI
+  agents it serves.
+- ``pc supply order`` does not wait either, unless ``--wait`` is given. An order of many parts can be stopped with some of
+  them ordered: it says so. PartCAD keeps nothing of an order from one run to the next, so whether ordering the same cart
+  again orders only the rest is up to the provider. Check with it before you do.
+- What keeps no quotes, a ``price:`` requirement and the prices on a render's components, gives a supplier as long as a
+  provider's script may run, and then reports what it said.
 
 .. _supply-split:
 
@@ -3341,6 +3408,7 @@ hold up, you are told that it *may* have been ordered and to check with the prov
 not that nothing was ordered, which ``pc supply order`` cannot know.
 
 - ``--dry-run`` only prints the total.
+- ``--wait`` (``-w``) waits where the provider says to ask again later, instead of failing (see :ref:`supply-quotes`).
 - ``--yes`` (``-y``) orders without asking, for the total it prints. With no terminal to ask in -- a script, an
   agent -- nothing is ordered without it.
 - ``--json`` prints the provider's answer.

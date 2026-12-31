@@ -172,6 +172,9 @@ def adopt_source_config(obj: "Shape", source: "Shape", source_name: str) -> None
     and what it stores under 'config' cannot come out differently.
     """
     enrich_config = obj.config
+    if "parameters" not in enrich_config:
+        # Prepared again, it has them, and they are the source's all the same.
+        obj.parameters_adopted = True
     source_config = resolve_store_properties(source.get_final_config(), enrich_config)
     obj.config = {
         key: value

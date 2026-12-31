@@ -8,6 +8,7 @@
 # Licensed under Apache License, Version 2.0.
 #
 
+import contextlib
 import contextvars
 import itertools
 import typing
@@ -77,6 +78,26 @@ def command_generation() -> int:
 
 class LoginUnsupported(Exception):
     """The plugin has no 'login' to answer: nothing to log in to, or a script that predates it."""
+
+
+# Where what plugins report goes instead of the log, for whoever answers it to somebody: see 'hearing_errors'.
+_HEARD: contextvars.ContextVar = contextvars.ContextVar("partcad_plugin_errors", default=None)
+
+
+@contextlib.contextmanager
+def hearing_errors():
+    """Collect what plugins report while this is open, a list of lines, and log none of it.
+
+    For a caller that hands on why there is no answer, in the answer: a quote's (see
+    'partcad.quote_requests'). An error in the log as well is said twice, and in the IDE
+    it is a popup about what is on the screen already.
+    """
+    heard: list = []
+    token = _HEARD.set(heard)
+    try:
+        yield heard
+    finally:
+        _HEARD.reset(token)
 
 
 class Plugin:
@@ -186,6 +207,10 @@ class Plugin:
 
     def error(self, msg: str):
         assert self.config is not None
+        heard = _HEARD.get()
+        if heard is not None:
+            heard.append(msg)
+            return
         mute = self.config.get("mute", False)
         if mute:
             self.errors.append(msg)

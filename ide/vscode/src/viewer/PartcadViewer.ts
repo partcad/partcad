@@ -10,11 +10,13 @@ import * as path from 'path';
 import * as vscode from 'vscode';
 import { InFlight, isCancellation } from '../common/cancellation';
 import { bytesOf } from '../common/framing';
+import { Asking } from '../common/quotes';
 import { readAllChoices, readChoices, writeChoices } from '../common/shops';
 import { traceError, traceInfo, traceVerbose } from '../common/log/logging';
 import { activity, ActivitySnapshot, Level, WorkHandle } from '../common/activity';
 import { ViewerLookSettings, getViewerLookFromSetting, getViewerPerformanceDebugFromSetting } from '../common/settings';
 import { SaveTarget, designShown, preferredTypes, recordShown, saveTo } from '../common/saveTo';
+import { ShowMarks, showMarks } from '../common/showMarks';
 import { resolvedStateDir } from '../common/stateDir';
 import * as utils from '../utils';
 import { declaredName } from '../common/objectParams';
@@ -233,6 +235,8 @@ const FILE_TABS = new Set([...RENDER_TABS, 'assembly']);
 interface FetchTabRequest extends RenderRequest {
     tab: string;
     token: number;
+    /** On the Buy tab and for the component prices: which quotes to ask for again; see 'Asking' in 'common/quotes.ts'. */
+    quotes?: Asking;
     implementation?: string;
     /** On an analysis tab: the remesh plugin's full name, or false for none; absent, the scenario's own. */
     remesh?: string | false;
@@ -509,10 +513,15 @@ export class PartcadViewer implements vscode.Disposable {
     /**
      * 'memento' is where the view panels' boxes are kept between windows: the
      * extension's 'globalState'. Left out, they are not kept ('panelChoices.ts').
+     *
+     * 'marks' says which of the shows this window asked for is still wanted
+     * ('common/showMarks.ts'): what a show made here begins another of, and
+     * what a show arriving is held to ('handle').
      */
     constructor(
         private readonly extensionUri: vscode.Uri,
         private readonly memento?: vscode.Memento,
+        private readonly marks: ShowMarks = showMarks,
     ) {
         // What PartCAD is doing, drawn as the panel's banners whenever it changes.
         const stopActivity = activity.onChange(() => this.postActivitySoon());
@@ -542,13 +551,25 @@ export class PartcadViewer implements vscode.Disposable {
         return this.panel !== undefined;
     }
 
+    /** The column the viewer is in, where it is open. */
+    public get column(): vscode.ViewColumn | undefined {
+        return this.panel?.viewColumn;
+    }
+
+    /** Where the Quotes view is, if it is open: the two share a column, whichever was opened first. */
+    public neighbour: () => Pick<vscode.WebviewPanel, 'viewColumn' | 'visible'> | undefined = () => undefined;
+
+    private newColumn(): vscode.ViewColumn {
+        return this.neighbour()?.viewColumn ?? vscode.ViewColumn.Beside;
+    }
+
     /** Open the viewer (or bring it forward) without changing what it displays. */
     public reveal(preserveFocus = true): void {
         if (this.panel !== undefined) {
             this.panel.reveal(undefined, preserveFocus);
             return;
         }
-        this.create(vscode.ViewColumn.Beside, preserveFocus);
+        this.create(this.newColumn(), preserveFocus);
         if (this.lastShow !== undefined) {
             // Reopening after a close should not leave an empty canvas when we
             // still know what was in it. Its geometry is still here, decoded; a
@@ -577,7 +598,7 @@ export class PartcadViewer implements vscode.Disposable {
      * No tab is asked for: a declaration's panel has the one.
      */
     public showDeclaration(pkg: string, name: string, kind: string): void {
-        this.handle({ type: MSG_SHOW, name, kind, package: pkg, object: null });
+        this.showHere({ type: MSG_SHOW, name, kind, package: pkg, object: null });
     }
 
     /**
@@ -589,7 +610,7 @@ export class PartcadViewer implements vscode.Disposable {
      * about any object, with the package as both the package and the name.
      */
     public showPackage(pkg: string): void {
-        this.handle({ type: MSG_SHOW, name: pkg, kind: 'package', package: pkg, object: null });
+        this.showHere({ type: MSG_SHOW, name: pkg, kind: 'package', package: pkg, object: null });
     }
 
     /**
@@ -601,7 +622,22 @@ export class PartcadViewer implements vscode.Disposable {
      * required to be and what became of it, as it asks about any object.
      */
     public showSoftware(pkg: string, name: string): void {
-        this.handle({ type: MSG_SHOW, name, kind: 'software', package: pkg, object: null });
+        this.showHere({ type: MSG_SHOW, name, kind: 'software', package: pkg, object: null });
+    }
+
+    /**
+     * Show something this host makes the show of itself, with no render behind
+     * it: a package, software, a colour, a material or a finish.
+     *
+     * It is on screen at once, and nothing comes after it. So a render asked
+     * for before it and still under way has to be told apart when its show
+     * arrives, or the panel ends up on the object the user moved off: this
+     * begins a mark, which makes every show asked for before it stale
+     * ('common/showMarks.ts').
+     */
+    private showHere(message: ViewerMessage): void {
+        this.marks.begin();
+        this.handle(message);
     }
 
     /** Whether the panel shows this object now, with whatever values: what a conversion asks before it shows it again. */
@@ -682,6 +718,16 @@ export class PartcadViewer implements vscode.Disposable {
         if (message.type !== MSG_SHOW) {
             return;
         }
+        if (this.marks.stale(message.mark)) {
+            // Asked for by this window, which has asked for something else
+            // since: a render cancelled past the last point it could be stopped
+            // at, showing what it built all the same. What replaced it is on
+            // screen, or on its way.
+            traceVerbose(
+                `Digital Thread: not showing '${message.package ?? ''}:${message.name ?? ''}', asked for before what is shown now`,
+            );
+            return;
+        }
 
         let object: ViewerNode | null;
         try {
@@ -692,14 +738,29 @@ export class PartcadViewer implements vscode.Disposable {
             return;
         }
 
-        this.lastShow = { ...message, object };
+        // "The same object again" is whoever sent the show's to say, by what
+        // it showed last - and what it showed last is not always what is on
+        // screen: a show of its own that was dropped above, or one this host
+        // made since. Kept only for the object the panel shows, so that the
+        // ticks, the section and the settings tried are never another's.
+        const again =
+            this.lastShow !== undefined &&
+            this.lastShow.package === message.package &&
+            this.lastShow.name === message.name;
+        this.lastShow = { ...message, object, keepCamera: message.keepCamera === true && again };
         // A file rendered for the previous object is not this one's to save.
         this.forgetRendered();
 
         // Showing something is what opens the viewer: the user asked to inspect
         // an item, and an inspection with nowhere to draw is not useful.
         if (this.panel === undefined) {
-            this.create(vscode.ViewColumn.Beside, true);
+            this.create(this.newColumn(), true);
+        } else if (!this.panel.visible && message.keepCamera !== true) {
+            // Behind the Quotes view, which has its column: what was chosen since is to be seen.
+            const quotes = this.neighbour();
+            if (quotes?.visible === true && quotes.viewColumn === this.panel.viewColumn) {
+                this.panel.reveal(undefined, true);
+            }
         }
         this.post(this.lastShow);
     }
@@ -948,6 +1009,8 @@ export class PartcadViewer implements vscode.Disposable {
                     // What the 3D view is cut to, so that a material is called
                     // out only where something is drawn.
                     args.section = message.section;
+                } else {
+                    args.quotes = message.quotes;
                 }
                 post({ data: await vscode.commands.executeCommand(command, args) });
                 return;
@@ -1081,6 +1144,9 @@ export class PartcadViewer implements vscode.Disposable {
                 // the name it resolves this one to (see 'common/shops.ts').
                 args.bvb = readAllChoices((await resolvedStateDir()).path);
             }
+            if (tab === 'supply') {
+                args.quotes = message.quotes;
+            }
             if (analysis) {
                 args.analysis = tab;
                 args.scenario = message.scenario;
@@ -1158,6 +1224,10 @@ export class PartcadViewer implements vscode.Disposable {
         // panel holds the request, and this host says what came of it instead.
         const asking = this.panel;
         const target = this.lastShow;
+        // The mark of the object on screen, taken before anything is awaited:
+        // it is that object shown again, and a show of it arriving after the
+        // user has moved on is dropped like any other ('common/showMarks.ts').
+        const mark = this.marks.current();
         if (!target?.package || !target.name) {
             post({ error: 'PartCAD did not say which package this object belongs to.' });
             return;
@@ -1175,6 +1245,7 @@ export class PartcadViewer implements vscode.Disposable {
                 // section alone is the request it always was.
                 ...(drawing.extraDetails !== undefined ? { extraDetails: drawing.extraDetails } : {}),
                 ...(drawing.cam ? { cam: drawing.cam } : {}),
+                mark,
             })) as { stats?: unknown } | null | undefined;
             // What a product came to, for the CAM tab; nothing for any other drawing.
             post(answer?.stats !== undefined && answer?.stats !== null ? { stats: answer.stats } : {});
@@ -2327,6 +2398,8 @@ export class PartcadViewer implements vscode.Disposable {
                     if (message.package) {
                         void vscode.commands.executeCommand('partcad.openInExplorer', message.package);
                     }
+                } else if (message.type === 'showQuotes') {
+                    void vscode.commands.executeCommand('partcad.shops.showQuotes');
                 } else if (message.type === 'openDeclaration') {
                     // Where the object says how it is printed, for the Warpage
                     // tab: what "Go to Declaration" opens, further in.
@@ -2559,7 +2632,7 @@ export class PartcadViewer implements vscode.Disposable {
     private html(webview: vscode.Webview): string {
         const scriptUri = webview.asWebviewUri(utils.joinPath(this.extensionUri, 'dist', 'viewer.js'));
         const styleUri = webview.asWebviewUri(utils.joinPath(this.extensionUri, 'resources', 'css', 'viewer.css'));
-        const nonce = getNonce();
+        const nonce = utils.getNonce();
 
         // No network: the geometry arrives over postMessage and is parsed from
         // memory, so the viewer never issues a network request. Nothing here may
@@ -2828,15 +2901,6 @@ function forWebview(node: ViewerNode, send: ReadonlySet<string>): WebviewNode {
         );
     }
     return result;
-}
-
-function getNonce(): string {
-    let text = '';
-    const possible = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
-    for (let i = 0; i < 32; i++) {
-        text += possible.charAt(Math.floor(Math.random() * possible.length));
-    }
-    return text;
 }
 
 /** How long the Digital Thread's webview has to collect its state and take the screenshot. */

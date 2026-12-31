@@ -39,6 +39,10 @@ class InventoryUnsupported(Exception):
 
 @telemetry.instrument()
 class Provider(Plugin):
+    # Whether its quote of several parts says what each of them comes to ('prices'), once
+    # one has been asked for: False has it asked about one part at a time (see 'supply_quote').
+    prices_each: typing.Optional[bool] = None
+
     def __init__(self, name: str, config: dict[str, typing.Any] = {}, target_project_name=None):
         super().__init__(name, config, target_project_name)
 

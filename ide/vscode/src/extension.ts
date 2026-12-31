@@ -10,6 +10,7 @@
 import * as vscode from 'vscode';
 import { PartcadBackend, restartBackend, setDefaultStateDir, standAside, terminalText } from './common/backend';
 import { declare } from './common/declare';
+import { setLoadedPackage } from './common/loadedPackage';
 import { registerLogger, traceError, traceInfo, traceLog, traceVerbose } from './common/log/logging';
 import {
     checkIfConfigurationChanged,
@@ -40,6 +41,7 @@ import { isFeedEvent } from './viewer/payloads';
 import { activity } from './common/activity';
 import { ActivityNotifications } from './common/activityNotifications';
 import { PartcadViewerServer } from './viewer/PartcadViewerServer';
+import { QuotesPanel } from './viewer/QuotesPanel';
 import { ExplorerItemLike, collectIdeState } from './ideState';
 import * as PartcadItem from './PartcadItem';
 import { examples } from './examples';
@@ -392,6 +394,7 @@ async function activateTrusted(context: vscode.ExtensionContext): Promise<void> 
                 }),
                 lsClient.onNotification('?/partcad/packageLoaded', async ({ configPath, root }) => {
                     lastConfigPath = configPath;
+                    setLoadedPackage(configPath);
                     lastRoot = root;
 
                     await vscode.commands.executeCommand('setContext', 'partcad.activated', true);
@@ -447,6 +450,7 @@ async function activateTrusted(context: vscode.ExtensionContext): Promise<void> 
                     await vscode.commands.executeCommand('setContext', 'partcad.failed', true);
                 }),
                 lsClient.onNotification('?/partcad/packageLoadFailed', async () => {
+                    setLoadedPackage(undefined);
                     await vscode.commands.executeCommand('setContext', 'partcad.packageLoaded', false);
                     await vscode.commands.executeCommand('setContext', 'partcad.beingLoaded', false);
                     await vscode.commands.executeCommand('setContext', 'partcad.packageContentsBeingLoaded', false);
@@ -1526,11 +1530,26 @@ location: [[100, 0, 0], [0, 0, 1], 0]
     // What a link selects a row in (see 'PartcadExplorer.reveal').
     partcadExplorer.setView(partcadExplorerView);
 
+    /* What suppliers quoted for the things one of the user's shops had them quote for,
+       in the Digital Thread's column. */
+    const quotes = new QuotesPanel(context.extensionUri, () => partcadViewer?.column);
+    partcadViewer.neighbour = () => quotes.place;
+    context.subscriptions.push(
+        quotes,
+        vscode.window.registerWebviewPanelSerializer(QuotesPanel.viewType, {
+            async deserializeWebviewPanel(panel: vscode.WebviewPanel, state: unknown) {
+                quotes.restore(panel, state);
+            },
+        }),
+    );
+
     /* And the shops things are made in, beneath it. What the Digital Thread says of
        an object's making is asked again when the shop in use changes. */
     new PartcadShops(serverId, {
         shopChanged: () => partcadViewer?.shopChanged(),
         reveal: async (kind, pkg, name) => await partcadExplorer?.reveal(kind, pkg, name),
+        showQuotes: (shop) => quotes.show(shop),
+        quotesChanged: () => quotes.refresh(),
     }).register(context);
 
     /* What shows an object: the render asked for, and what is on screen asked of the panel. */

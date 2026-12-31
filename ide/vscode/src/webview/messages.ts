@@ -1139,6 +1139,12 @@ export interface FetchTabMessage {
     tab: FetchedId;
     token: number;
     /**
+     * On the Buy tab and for the component prices, what of the quotes the shop keeps: 'more' asks
+     * for the ones that were to come, and 'anew' for all of them as if none ever had been. Unsaid,
+     * what the shop has is used (see 'askForQuotes' in 'common/quotes.ts').
+     */
+    quotes?: 'more' | 'anew';
+    /**
      * Who should run this analysis, as '<package>:<file type>'.
      *
      * Only the analysis tabs send it, and only once the user has typed one and
@@ -1982,6 +1988,18 @@ export interface SupplyOption {
     count?: number;
     /** What each supplier supplies of the item, where no one supplier is to supply all of it. */
     split?: SupplyOption[];
+    /**
+     * The quote this is part of, where the supplier was asked for several items at once:
+     * what all of it comes to, and of what. 'cartId' orders all of it, and 'price' is this
+     * item's share.
+     */
+    together?: { price?: number | null; items: string[] };
+    /** Of a supplier that has no price yet: how many seconds until it can be asked again. 'error' says so. */
+    retryAfter?: number;
+    /** And how far it is: still at it, or not reached yet. */
+    status?: 'pending' | 'connecting' | 'failed';
+    /** What the quote is known by in the shop that keeps it. */
+    requestId?: string;
 }
 
 /** One thing to order: a part, or a sub-assembly that is sold assembled. */
@@ -2008,6 +2026,14 @@ export interface SupplyData {
     items: SupplyItem[];
     /** Per currency: two suppliers quoting in different ones cannot be added up. */
     totals: SupplyTotal[];
+    /**
+     * Where a supplier has prices to come: in how many seconds to ask again, why, and what is
+     * the same for as long as nothing more is known. The daemon does not wait for it, and
+     * neither does the request (see 'partcad_utils.ask_again').
+     */
+    retryAfter?: number;
+    message?: string;
+    progress?: string;
 }
 
 /** One thing an analysis has to say about the part. */
@@ -2427,6 +2453,10 @@ export interface ComponentPrice {
 export interface PricesData {
     object: string;
     prices: Record<string, ComponentPrice>;
+    /** Where some are to come, as in 'SupplyData'. */
+    retryAfter?: number;
+    message?: string;
+    progress?: string;
 }
 
 /**

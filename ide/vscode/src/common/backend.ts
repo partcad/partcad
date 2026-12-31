@@ -39,9 +39,12 @@ import {
     stepOf,
 } from './externalOpen';
 import { AttachmentMessageReader, AttachmentMessageWriter } from './framing';
+import { loadedPackage } from './loadedPackage';
+import { askForOneAgain, askForQuotes } from './quotes';
 import { withWorkshop, WORKSHOP_METHODS } from './shops';
 import { traceError, traceInfo } from './log/logging';
 import { runAsTask } from './loginTask';
+import { marked, showMarks } from './showMarks';
 import { identity, INSTANTIATE_METHOD, pendingSubassemblies, requestParams } from './staging';
 import { cliBeside, ensureServiceExecutable, locateCommand, resolveServicePath, ServiceResolution } from './provision';
 import { InventoryAnswer, readInventoryAnswer } from './supplyOpen';
@@ -51,6 +54,7 @@ import { utf8Env } from './utf8Env';
 import { initInvocation } from './workspaceFolderEnv';
 import { getDevelIndexFromSetting, getInternalStateDirFromSetting, getServiceChannelFromSetting } from './settings';
 import {
+    currentShop,
     fallbackStateDir,
     parseStateDirReport,
     ResolvedStateDir,
@@ -774,6 +778,23 @@ class JsonRpcBackend implements PartcadBackend {
     }
 
     /**
+     * Make a request that asks suppliers for quotes, with those the shop in use keeps, and keep what comes of it.
+     *
+     * On this machine, like the rest of a shop (see 'quotes.ts'): a supplier that has quoted is not
+     * asked again, and one that was still at it goes on from there. 'how' is what is asked for otherwise.
+     */
+    private async quoted(method: string, params: any, a: any): Promise<any> {
+        const { path: stateDir } = await resolvedStateDir();
+        return askForQuotes(
+            (sent) => this.send(method, sent, a.cancellation),
+            params,
+            { shop: currentShop(), stateDir, workspace: loadedPackage() },
+            [`${params.package}:${params.object}`],
+            a.quotes,
+        );
+    }
+
+    /**
      * Make one request, building whatever the service says it needs first.
      *
      * An assembly the service would have to build sub-assemblies for comes back
@@ -1124,21 +1145,18 @@ class JsonRpcBackend implements PartcadBackend {
         // selection replaces the one being rendered, the Digital Thread when the
         // object or the tab moves on (see `cancellation.ts`). Commands are run
         // in this process, so it arrives as the object it is.
-        reg('partcad.showPart', (a) =>
-            this.send('inspect.part', { package: a.pkg, name: a.name, params: a.params }, a.cancellation),
-        );
-        reg('partcad.showSketch', (a) =>
-            this.send('inspect.sketch', { package: a.pkg, name: a.name, params: a.params }, a.cancellation),
-        );
-        reg('partcad.showInterface', (a) =>
-            this.send('inspect.interface', { package: a.pkg, name: a.name, params: a.params }, a.cancellation),
-        );
-        reg('partcad.showAssembly', (a) =>
-            this.send('inspect.assembly', { package: a.pkg, name: a.name, params: a.params }, a.cancellation),
-        );
-        reg('partcad.showScene', (a) =>
-            this.send('inspect.scene', { package: a.pkg, name: a.name, params: a.params }, a.cancellation),
-        );
+        //
+        // `a.mark`, on the requests that show something, is what the daemon puts
+        // on each show the request makes, so that the Digital Thread can drop one
+        // it has moved on from (see `showMarks.ts`). Given by whoever asks, as it
+        // asks: by the time a command runs, something newer may have been asked for.
+        const inspect = (method: string) => (a: any) =>
+            this.send(method, marked({ package: a.pkg, name: a.name, params: a.params }, a.mark), a.cancellation);
+        reg('partcad.showPart', inspect('inspect.part'));
+        reg('partcad.showSketch', inspect('inspect.sketch'));
+        reg('partcad.showInterface', inspect('inspect.interface'));
+        reg('partcad.showAssembly', inspect('inspect.assembly'));
+        reg('partcad.showScene', inspect('inspect.scene'));
         // The Digital Thread's section sliders, on the 3D tab: the object on
         // screen shown again, cut by a box ('inspect.object' with 'section'),
         // which the daemon sends over the viewer protocol like any show. The
@@ -1152,15 +1170,18 @@ class JsonRpcBackend implements PartcadBackend {
         reg('partcad.showSection', (a) =>
             this.send(
                 'inspect.object',
-                {
-                    package: a.pkg,
-                    object: a.name,
-                    ...(a.kind && a.kind !== 'part' ? { [a.kind]: true } : {}),
-                    section: a.section ?? null,
-                    // eslint-disable-next-line @typescript-eslint/naming-convention
-                    ...(typeof a.extraDetails === 'boolean' ? { extra_details: a.extraDetails } : {}),
-                    ...(a.cam ? { cam: a.cam } : {}),
-                },
+                marked(
+                    {
+                        package: a.pkg,
+                        object: a.name,
+                        ...(a.kind && a.kind !== 'part' ? { [a.kind]: true } : {}),
+                        section: a.section ?? null,
+                        // eslint-disable-next-line @typescript-eslint/naming-convention
+                        ...(typeof a.extraDetails === 'boolean' ? { extra_details: a.extraDetails } : {}),
+                        ...(a.cam ? { cam: a.cam } : {}),
+                    },
+                    a.mark,
+                ),
                 a.cancellation,
             ),
         );
@@ -1469,13 +1490,24 @@ class JsonRpcBackend implements PartcadBackend {
             ),
         );
         reg('partcad.supplyQuote', (a) =>
-            this.send(
+            this.quoted(
                 'supply.quote',
                 // As for 'bom' above: what the user builds is not quoted.
                 { package: a.pkg, object: a.name, qos: a.qos, recursive: a.recursive, bvb: a.bvb },
-                a.cancellation,
+                a,
             ),
         );
+        // One quote of a shop asked for again, as the Quotes view shows it: gone on
+        // with or retried, and with 'refresh' asked for as if it never had been.
+        reg('partcad.supplyQuoteAgain', async (a) => {
+            const { path: stateDir } = await resolvedStateDir();
+            return askForOneAgain(
+                (params) => this.send('supply.quote.request', params, a.cancellation),
+                a.quote,
+                { shop: a.shop, stateDir },
+                a.refresh === true,
+            );
+        });
         // "Find in..." (see 'findIn.ts'): 'pc supply find --list', who would be
         // asked and nobody asked, and 'pc supply find --provider', whether that
         // one has it. The first is a method of its own, so that a daemon from
@@ -1577,15 +1609,7 @@ class JsonRpcBackend implements PartcadBackend {
         // ('partcad.component_prices'). The quote goes out to the suppliers, so it
         // can be cancelled like a tab's request.
         reg('partcad.componentPrices', (a) =>
-            this.send(
-                'supply.prices',
-                {
-                    package: a.pkg,
-                    object: a.name,
-                    kind: a.kind,
-                },
-                a.cancellation,
-            ),
+            this.quoted('supply.prices', { package: a.pkg, object: a.name, kind: a.kind }, a),
         );
         // Where each material of an object is, cluster by cluster, for the 3D
         // view's "Materials" callouts: worked out in a sandbox from the object's
@@ -1648,7 +1672,11 @@ class JsonRpcBackend implements PartcadBackend {
             this.send('add.scene', { kind: a.kind, path: a.path, package: a.packageName, replace: a.replace === true }),
         );
         reg('partcad.packagePath', (a) => this.send('package.path', { package: a.packageName, callback: a.callback }));
-        reg('partcad.inspectFile', (path) => this.send('inspect.file', { path: typeof path === 'string' ? path : '' }));
+        // What a file defines, shown: something else to be on screen, so it
+        // begins a mark of its own, here where it is asked for (`showMarks.ts`).
+        reg('partcad.inspectFile', (path) =>
+            this.send('inspect.file', marked({ path: typeof path === 'string' ? path : '' }, showMarks.begin())),
+        );
         // Through the CLI, not over this connection. Checking an ASSY file is
         // the client's own work on the client's own file -- usually one the
         // editor has not saved -- so it never goes to the daemon, and it keeps

@@ -76,6 +76,8 @@ _OPERATIONS = {
     # daemon without it would ignore, asking them all.
     "supply.find.list": operations.supply_find_list,
     "supply.quote.cart": operations.supply_quote_cart,
+    # One of either's requests to a supplier, asked again.
+    "supply.quote.request": operations.supply_quote_request,
     # 'pc supply open': where a supplier's inventory is. It is the client that
     # opens it, on its own screen; no method here opens anything.
     "supply.inventory": operations.supply_inventory,
@@ -307,10 +309,21 @@ def _shown_to_whoever_asked(fn):
     event of its request. For one that does not, a server shows nothing
     at all: the editor on this machine, if there is one, is somebody else's. Here,
     so that no operation can show something past it.
+
+    And so that what it shows says which request it is of, where the request gave
+    a mark (``partcad_utils.shows.MARK``): taken out of the parameters here, since
+    no operation reads it, and put on every show made until the operation returns.
     """
 
     @functools.wraps(fn)
     def show(session, params):
+        mark = params.get(shows.MARK) if isinstance(params, dict) else None
+        if mark is not None:
+            params = {key: value for key, value in params.items() if key != shows.MARK}
+        with shows.marked(mark if isinstance(mark, str) and mark else None):
+            return shown(session, params)
+
+    def shown(session, params):
         wanted = params.get(shows.RETURN) if isinstance(params, dict) else None
         if wanted is not None:
             params = {key: value for key, value in params.items() if key != shows.RETURN}

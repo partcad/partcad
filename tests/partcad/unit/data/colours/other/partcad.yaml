@@ -1,0 +1,6 @@
+desc: Another shop's colours, one of them by the same name
+
+colors:
+  black: { desc: Black, display: "#101010" }
+materials:
+  petg: { desc: PETG, density: 1270 }

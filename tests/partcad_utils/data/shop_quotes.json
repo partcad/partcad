@@ -1,0 +1,95 @@
+{
+  "": "What a shop's quotes are read as, by PartCAD (tests/partcad_utils/test_quotes.py) and by the IDE (ide/vscode/src/test/suite/quotes.test.ts).",
+  "now": 1767100000,
+  "files": {
+    "00000000000000a1.json": {
+      "id": "00000000000000a1", "provider": "//x3d:x3d", "qos": null, "destination": "Springfield, IL, 62701, US",
+      "items": [{"name": "//:knob", "count": 2, "price": 7.5}, {"name": "//:lid", "count": 1, "price": 4.5}],
+      "status": "completed", "message": "Postage included", "error": "", "state": null,
+      "answer": {"price": 12.0, "currency": "USD", "cartId": "x3d1.abc", "message": "Postage included"},
+      "workspace": "/work/robot", "objects": ["//:kit"],
+      "asked": 1767090000, "updated": 1767090000, "askAt": null, "expires": 1767162000
+    },
+    "00000000000000b2.json": {
+      "id": "00000000000000b2", "provider": "//3dapi:3dapi", "qos": "fast", "destination": "",
+      "items": [{"name": "//:knob", "count": 2, "via": "//shop:knob"}],
+      "status": "pending", "message": "30 of 45 are priced", "error": "", "state": {"k": "f00d", "started": ["q1"]},
+      "answer": null, "workspace": "/work/robot", "objects": [],
+      "asked": 1767096400, "updated": 1767099400, "askAt": 1767100740, "expires": 1767704200
+    },
+    "00000000000000c3.json": {
+      "id": "00000000000000c3", "provider": "//3dapi:3dapi", "qos": null, "destination": "",
+      "items": [{"name": "//:lid", "count": 1}], "status": "connecting", "message": "", "error": "", "state": null,
+      "answer": null, "workspace": "/work/robot", "objects": [],
+      "asked": 1767099000, "updated": 1767099000, "askAt": 1767099060, "expires": 1767703800
+    },
+    "00000000000000d4.json": {
+      "id": "00000000000000d4", "provider": "//x3d:x3d", "qos": null, "destination": "",
+      "items": [{"name": "//:lid", "count": 9}], "status": "failed", "message": "", "error": "there is no API key",
+      "state": null, "answer": null, "workspace": "/work/robot", "objects": [],
+      "asked": 1767098000, "updated": 1767098000, "askAt": null, "expires": 1767702800
+    },
+    "00000000000000e5.json": {
+      "id": "00000000000000e5", "provider": "//x3d:x3d", "items": [], "status": "completed", "answer": {"price": 1.0},
+      "updated": 1767000000, "expires": 1767100000
+    },
+    "00000000000000f6.json": {"id": "another", "provider": "//x3d:x3d", "items": [], "status": "failed", "expires": 1767702800},
+    "00000000000000f7.json": {"id": "00000000000000f7", "provider": "//x3d:x3d", "items": [], "status": "maybe", "expires": 1767702800},
+    "00000000000000f8.json": ["not", "a", "quote"],
+    "notes.json": {"id": "notes", "provider": "//x3d:x3d", "items": [], "status": "failed", "expires": 1767702800}
+  },
+  "read": ["00000000000000b2", "00000000000000c3", "00000000000000d4", "00000000000000a1"],
+  "removed": ["00000000000000e5.json"],
+  "sent": {
+    "00000000000000a1": {
+      "status": "completed", "message": "Postage included", "expiresIn": 62000,
+      "answer": {"price": 12.0, "currency": "USD", "cartId": "x3d1.abc", "message": "Postage included"}
+    },
+    "00000000000000b2": {
+      "status": "pending", "message": "30 of 45 are priced", "state": {"k": "f00d", "started": ["q1"]},
+      "retryAfter": 740, "expiresIn": 604200
+    },
+    "00000000000000c3": {"status": "connecting", "message": "", "retryAfter": 0, "expiresIn": 603800},
+    "00000000000000d4": {"status": "failed", "message": "", "expiresIn": 602800}
+  },
+  "askedAgain": {
+    "id": "00000000000000b2", "provider": "//3dapi:3dapi", "qos": "fast",
+    "items": [{"name": "//:knob", "count": 2, "via": "//shop:knob"}],
+    "status": "pending", "message": "30 of 45 are priced", "state": {"k": "f00d", "started": ["q1"]},
+    "retryAfter": 740, "expiresIn": 604200
+  },
+  "records": [
+    {
+      "id": "00000000000000b2", "provider": "//3dapi:3dapi", "qos": "fast", "destination": "Berlin, 10115, DE",
+      "items": [{"name": "//:knob", "count": 2, "via": "//shop:knob"}],
+      "status": "pending", "message": "40 of 45 are priced", "error": "", "state": {"k": "f00d"}, "answer": null,
+      "retryAfter": 60.5, "expiresIn": null
+    },
+    {
+      "id": "00000000000000c3", "provider": "//3dapi:3dapi", "qos": null, "destination": "",
+      "items": [{"name": "//:lid", "count": 1, "price": 3.0}],
+      "status": "completed", "message": "", "error": "", "state": null, "answer": {"price": 3.0, "currency": "EUR"},
+      "retryAfter": null, "expiresIn": 3600
+    },
+    {
+      "id": "00000000000000a1", "provider": "//x3d:x3d", "qos": null, "destination": "", "items": [], "kept": true,
+      "status": "completed", "message": "", "error": "", "state": null, "answer": {"price": 12.0}, "expiresIn": 62000
+    }
+  ],
+  "written": {
+    "00000000000000b2.json": {
+      "id": "00000000000000b2", "provider": "//3dapi:3dapi", "qos": "fast", "destination": "Berlin, 10115, DE",
+      "items": [{"name": "//:knob", "count": 2, "via": "//shop:knob"}],
+      "status": "pending", "message": "40 of 45 are priced", "error": "", "state": {"k": "f00d"}, "answer": null,
+      "workspace": "/work/robot", "objects": ["//:kit"],
+      "asked": 1767096400, "updated": 1767100000, "askAt": 1767100060, "expires": 1767704800
+    },
+    "00000000000000c3.json": {
+      "id": "00000000000000c3", "provider": "//3dapi:3dapi", "qos": null, "destination": "",
+      "items": [{"name": "//:lid", "count": 1, "price": 3.0}],
+      "status": "completed", "message": "", "error": "", "state": null, "answer": {"price": 3.0, "currency": "EUR"},
+      "workspace": "/work/robot", "objects": ["//:kit"],
+      "asked": 1767099000, "updated": 1767100000, "askAt": null, "expires": 1767103600
+    }
+  }
+}

@@ -35,7 +35,9 @@ import partcad as pc
 from partcad.plugin_provider import declared_currency
 from partcad.plugin_request_provider_order import ProviderRequestOrder
 from partcad.render_overlay import price_label
+from partcad_utils import ask_again
 
+from ... import waiting
 from ...cli_context import CliContext
 
 
@@ -44,17 +46,42 @@ def _interactive() -> bool:
     return sys.stdin.isatty()
 
 
-def _ask(provider_obj, request: ProviderRequestOrder, what: str, failed: str) -> dict:
+def _ask(provider_obj, request: ProviderRequestOrder, what: str, failed: str, wait: bool = False) -> dict:
     """The provider's answer to 'request', or a ClickException saying that it did not give one, and 'failed'.
 
     However it did not: an answer that is not one, or a call that raised - which
     may be after the order was taken, so 'failed' is said either way. Why it did
     not is said too: a provider configured 'mute' keeps what went wrong in its
     'errors' rather than logging it, so there is nothing "above" to point to.
+
+    With 'wait', one that is to be asked again later is ('partcad_utils.ask_again'), and what it
+    did until then it is told again. Without, a provider that cannot order all of it now orders
+    none of it: half an order is not left standing for want of somebody waiting.
     """
     reported = len(provider_obj.errors)
-    try:
+    request.non_blocking = wait
+
+    def ask():
         answer = asyncio.run(provider_obj.query_order(request))
+        if not wait or not isinstance(answer, dict):
+            return answer
+        found = ask_again.outcome(answer)
+        request.state = found[ask_again.STATE]
+        if found[ask_again.STATUS] in ask_again.UNFINISHED:
+            return {
+                ask_again.RETRY_AFTER: found[ask_again.RETRY_AFTER],
+                ask_again.MESSAGE: found[ask_again.MESSAGE],
+                ask_again.PROGRESS: request.state,
+            }
+        if found[ask_again.STATUS] == ask_again.FAILED:
+            raise RuntimeError(found[ask_again.ERROR])
+        return found["answer"]
+
+    try:
+        answer = waiting.until_answered(ask, pc.logging.info) if wait else ask()
+    except KeyboardInterrupt:
+        pc.logging.warning("%s was not waited for: %s" % (provider_obj.name, failed))
+        raise
     except Exception as e:  # pylint: disable=broad-except
         raise click.ClickException("%s did not %s (%s): %s" % (provider_obj.name, what, e, failed)) from e
     if not isinstance(answer, dict):
@@ -166,9 +193,13 @@ def _held_to(ordered: dict, provider_obj, total: float, currency: str) -> None:
     help="Produce JSON output: the provider's answer",
     is_flag=True,
 )
+@waiting.wait_option(
+    "Wait for a provider that takes so many orders an hour, and go on ordering then. Without it, one that cannot "
+    "order all of the quote at once orders nothing"
+)
 @click.argument("cart_id", metavar="CART_ID", type=str)
 @click.pass_obj
-def cli(cli_ctx: CliContext, provider: str, agreed: bool, dry_run: bool, api: bool, cart_id: str) -> None:
+def cli(cli_ctx: CliContext, provider: str, agreed: bool, dry_run: bool, api: bool, wait: bool, cart_id: str) -> None:
     with pc.telemetry.set_context(cli_ctx.otel_context):
         ctx: pc.Context = cli_ctx.get_partcad_context()
 
@@ -183,6 +214,7 @@ def cli(cli_ctx: CliContext, provider: str, agreed: bool, dry_run: bool, api: bo
                 ProviderRequestOrder(cart_id, dry_run=True),
                 "say what the order comes to",
                 "nothing was ordered",
+                wait=wait,
             )
             total = _total(priced, provider_obj, "the order")
             currency = _currency(priced, provider_obj)
@@ -222,6 +254,7 @@ def cli(cli_ctx: CliContext, provider: str, agreed: bool, dry_run: bool, api: bo
                 ProviderRequestOrder(cart_id, max_total=total, currency=currency),
                 "answer the order",
                 "it may have been ordered all the same: check with %s before ordering again" % provider_obj.name,
+                wait=wait,
             )
             _held_to(ordered, provider_obj, total, currency)
             if api:
