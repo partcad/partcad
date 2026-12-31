@@ -972,6 +972,23 @@ def environment_cache_key(interpreter: str, version: str, requirements, image: O
     return key
 
 
+def gives_way_to_python(requirement: str, python_version: str) -> bool:
+    """Whether 'requirement' is a default too new for 'python_version', which an older release can be had for.
+
+    CadQuery on 3.10. The Python is what was asked for, and the release PartCAD's
+    own choice, so it is the release that gives way. There is no such way out above
+    the newest Python a default is built for: what came before it is built for none
+    that new either.
+    """
+    if not isinstance(requirement, Default) or distribution_name(requirement) != distribution_name(CADQUERY):
+        return False
+    try:
+        version = major_minor(python_version)
+        return is_at_least(version, MIN_PYTHON_VERSION_CAD) and not is_at_least(version, MIN_PYTHON_VERSION_CADQUERY)
+    except ValueError:
+        return False
+
+
 def unavailable(requirement: str, python_version: str, here: bool = True) -> Optional[str]:
     """Why 'requirement' cannot be had on 'python_version', where it is a default of the CAD stack; None otherwise.
 

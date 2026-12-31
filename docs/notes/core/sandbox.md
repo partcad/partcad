@@ -178,7 +178,9 @@ How a wrapper is started, forked, waited for and killed, and what environment it
     holds the *defaults* together, is given for the base and the linked layers only.
   * **A library's default that has no release for the Python asked for** is refused before pip is asked
     (`sandbox_versions.unavailable`), since pip says only that it found no version of it. One that is merely
-    *offered* (`offer_async`: CadQuery for a plugin's script, which may not import it) is left out instead.
+    *offered* (`offer_async`: CadQuery for a plugin's script, which may not import it) is left out instead. On a Python
+    *older* than the default is built for, which is CadQuery's 3.10, there is an older release to give way to
+    (`sandbox_versions.gives_way_to_python`): the session gets a layer of its own, like one that asked for a version.
   * **Python.** `sandbox_versions.resolve_python_version` reads `pythonVersion:`: a version is a request; `">=3.12"`
     is a `Default` that carries its `minimum`; nothing is `DEFAULT_PYTHON_VERSION`. Only `Context.get_python_runtime`
     turns a default into what this machine has of it (`runtime_python_all.version_here`: `venv` and `none` run the

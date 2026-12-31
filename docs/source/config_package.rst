@@ -448,10 +448,10 @@ sandbox is then of a Python the machine has, and a sandbox made in a package's
 own ``dockerImage`` is of the one that image carries.
 
 The CAD libraries PartCAD installs where a package names no version of them --
-OCP, build123d, CadQuery -- are built for Python 3.10 to 3.14 (CadQuery from
-3.11). A package that asks for another Python, and whose script needs one of
-them, has to ask for a version of the library that Python can have as well (see
-:ref:`python-requirements`). What needs none of them runs all the same: a
+OCP, build123d, CadQuery -- are built for Python 3.10 to 3.14. (On 3.10 it is
+CadQuery 2.7, the last one built for it.) A package that asks for another Python,
+and whose script needs one of them, has to ask for a version of the library that
+Python can have as well (see :ref:`python-requirements`). What needs none of them runs all the same: a
 plugin, a simulation and a qualification check answer with data, not a shape. A
 script of theirs that imports CadQuery or build123d in such a sandbox fails on the
 import, and PartCAD says why, once, as it creates the sandbox.

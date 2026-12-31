@@ -1745,13 +1745,20 @@ class PythonRuntime(runtime.Runtime):
         Where somebody's request is among it, everything the session asks for is
         in the name, what the base holds included: whether the request goes with
         that is what the layer is resolved for, and a run that needs something
-        else beside the same request is another question.
+        else beside the same request is another question. A request for a Python that
+        the default is too new for is one too: the default gives way to it, in a
+        layer of its own, as it does to a request for a version.
 
         And the indexes it may come from, where there are any (see
         'use_index_urls').
         """
         asked_for = session["deps"]
-        session["own"] = any(sandbox_versions.departs_from_defaults(requirement) for requirement in asked_for)
+        python = self.interpreter_version()
+        session["own"] = any(
+            sandbox_versions.departs_from_defaults(requirement)
+            or sandbox_versions.gives_way_to_python(requirement, python)
+            for requirement in asked_for
+        )
         own = sandbox_versions.own_requirements([*self.own_base_requirements(), *asked_for])
         linked = sandbox_versions.linked_requirements([*asked_for, *self._offered(session)])
         if session["own"]:

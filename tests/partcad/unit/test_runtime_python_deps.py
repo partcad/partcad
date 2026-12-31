@@ -773,18 +773,36 @@ def test_another_version_of_the_stack_is_never_installed_into_the_base(tmp_path)
         PythonRuntime.ensure_onced(runtime, "cadquery-ocp==7.7.2")
 
 
-@pytest.mark.parametrize("version, said", [("3.10", "Python 3.11 to"), ("3.15", "Python 3.11 to")])
-def test_a_python_the_default_has_no_release_for_is_an_error_naming_both_ways_out(tmp_path, monkeypatch, version, said):
+def test_a_python_the_default_has_no_release_for_is_an_error_naming_both_ways_out(tmp_path, monkeypatch):
     runtime = _locking_runtime(tmp_path)
-    runtime.version = version
+    runtime.version = "3.15"
     done = _record_provisioning(runtime, monkeypatch)
     session = PythonRuntime.get_session(runtime, "//some:part")
     _ask(runtime, session, sandbox_versions.CADQUERY)
 
-    with pytest.raises(RuntimeError, match=said) as raised:
+    with pytest.raises(RuntimeError, match="Python 3.11 to") as raised:
         PythonRuntime.provision_layer_onced_locked(runtime, session)
     assert "pythonVersion" in str(raised.value) and "pythonRequirements" in str(raised.value)
     assert done == []
+
+
+def test_the_default_gives_way_to_a_python_it_is_too_new_for(tmp_path, monkeypatch):
+    """The Python was asked for and the CadQuery was not: the newest one there is for 3.10 is what it gets."""
+    runtime = _locking_runtime(tmp_path)
+    runtime.version = "3.10"
+    done = _record_provisioning(runtime, monkeypatch)
+    session = PythonRuntime.get_session(runtime, "//some:part")
+    _ask(runtime, session, *_CADQUERY_PART)
+    assert session["own"]
+
+    PythonRuntime.provision_layer_onced_locked(runtime, session)
+    (installed,) = _installs(done)
+    assert "cadquery" in installed and sandbox_versions.CADQUERY not in installed
+
+    # A build123d part has the default there, and shares the sandbox.
+    session = PythonRuntime.get_session(runtime, "//some:other")
+    _ask(runtime, session, sandbox_versions.BUILD123D)
+    assert not session["own"]
 
 
 def test_a_python_the_default_has_no_release_for_can_have_the_version_asked_for(tmp_path, monkeypatch):
