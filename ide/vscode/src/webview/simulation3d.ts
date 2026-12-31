@@ -52,7 +52,7 @@ import type { CaeData } from './messages';
 import { posedTime, runTime } from './simulation';
 import type { SimulationPlayer, SimulationStage } from './simulation';
 import type { Judged } from './stateView';
-import { Surface, createSurface, lookOf, softwareNotice } from './surface';
+import { Surface, createSurface, lookOf, replaceSurface, softwareNotice } from './surface';
 
 /** How the scene is lit: a sky, a ground, and a light from above and to one side, so that faces read apart. */
 const AMBIENT_INTENSITY = 0.6;
@@ -97,6 +97,9 @@ class RunPlayer3d implements SimulationStage {
     private readonly scene = new THREE.Scene();
     private readonly camera = new THREE.PerspectiveCamera(45, 1, 0.001, 1000);
     private readonly clock = new THREE.Clock();
+    private readonly ambient = new THREE.AmbientLight(0xffffff);
+    private readonly hemisphere = new THREE.HemisphereLight(0xffffff, 0x444444);
+    private readonly key = new THREE.DirectionalLight(0xffffff);
     private surface: Surface | undefined;
     private controls: OrbitControls | undefined;
     private observer: ResizeObserver | undefined;
@@ -166,25 +169,10 @@ class RunPlayer3d implements SimulationStage {
             return;
         }
         this.surface = surface;
-        // Which of the three draws it, said on the stage: what a test of it reads
-        // to tell a picture of one from another's.
-        this.host.dataset.backend = surface.backend;
         this.host.appendChild(surface.domElement);
-        if (surface.onCpu === true) {
-            this.host.appendChild(softwareNotice());
-        }
-        if (surface.backend === 'software') {
-            // The painter draws one side of a face, and no physically based light.
-            paintable(gltf.scene);
-            paintStillFirst(gltf.scene, gltf.animations);
-        }
-        // The painter has no pi in its Lambert term (see 'painter.ts').
-        const scale = surface.backend === 'software' ? 1 / Math.PI : 1;
-        this.scene.add(new THREE.AmbientLight(0xffffff, AMBIENT_INTENSITY * scale));
-        this.scene.add(new THREE.HemisphereLight(0xffffff, 0x444444, HEMISPHERE_INTENSITY * scale));
-        const key = new THREE.DirectionalLight(0xffffff, KEY_INTENSITY * scale);
-        key.position.set(1, 2, 1.5);
-        this.scene.add(key);
+        this.key.position.set(1, 2, 1.5);
+        this.scene.add(this.ambient, this.hemisphere, this.key);
+        this.drawWith(surface, gltf.scene, gltf.animations);
         this.model = gltf.scene;
         this.scene.add(gltf.scene);
         if (this.bodies !== undefined) {
@@ -217,6 +205,49 @@ class RunPlayer3d implements SimulationStage {
         this.resize();
         this.clock.start();
         this.loop();
+        surface.onReplaced?.((next) => this.drawInSoftware(next));
+    }
+
+    /** Ready 'model' and the light on it for what draws them, and say what that is. */
+    private drawWith(surface: Surface, model: THREE.Object3D, clips: readonly THREE.AnimationClip[]): void {
+        // Which of the three draws it, said on the stage: what a test of it reads
+        // to tell a picture of one from another's.
+        this.host.dataset.backend = surface.backend;
+        if (surface.onCpu === true) {
+            this.host.appendChild(softwareNotice());
+        }
+        if (surface.backend === 'software') {
+            // The painter draws one side of a face, and no physically based light.
+            paintable(model);
+            paintStillFirst(model, clips);
+        }
+        // The painter has no pi in its Lambert term (see 'painter.ts').
+        const scale = surface.backend === 'software' ? 1 / Math.PI : 1;
+        this.ambient.intensity = AMBIENT_INTENSITY * scale;
+        this.hemisphere.intensity = HEMISPHERE_INTENSITY * scale;
+        this.key.intensity = KEY_INTENSITY * scale;
+    }
+
+    /**
+     * Go on with the painter, 'next', where WebGL stopped working (see
+     * 'Surface.onReplaced'): the run plays on from the time it is at.
+     */
+    private drawInSoftware(next: Surface): void {
+        const before = this.surface;
+        const model = this.model;
+        if (this.disposed || before === undefined || model === undefined) {
+            return;
+        }
+        this.surface = next;
+        replaceSurface(before, next, this.controls);
+        // In its own materials, which are what is made ready, and then coloured again.
+        untintBodies(model);
+        this.drawWith(next, model, this.clips);
+        if (this.bodies !== undefined) {
+            this.tint(this.bodies);
+        }
+        this.lookAgain();
+        this.resize();
     }
 
     /** Colour a still scene's bodies by what the criteria came to of each, and fade the rest. */
@@ -428,6 +459,14 @@ export function tintBodies(scene: THREE.Object3D, bodies: ReadonlyMap<string, Ju
             return copy;
         };
         mesh.material = Array.isArray(own) ? own.map(drawn) : drawn(own);
+    });
+}
+
+/** Draw each body as the scene itself has it again, with nothing kept of its having been coloured. */
+function untintBodies(scene: THREE.Object3D): void {
+    tintBodies(scene, new Map());
+    scene.traverse((node) => {
+        delete node.userData.own;
     });
 }
 
