@@ -288,10 +288,6 @@ runs:
               # them. Without this they would count as unrecognised, which runs
               # everything a source change runs.
               add docs ;;
-            reports/*|research_notes/*)
-              # Surveys, and the notes they were written from. Nothing builds,
-              # packages or tests them.
-              add docs ;;
             ide/vscode/*|ide/vscode-shim/*)
               add vscode ;;
             browsers/*|tests/browsers/*)

@@ -227,8 +227,6 @@ def test_only_the_root_dependency_files_are_dependencies(tmp_path, path):
         # packages them and no job runs their tests.
         ("incubator/partcad-svc-commerce-digikey/digikey.py", "docs"),
         ("incubator/README.md", "docs"),
-        ("reports/3D printing service APIs for PartCAD.md", "docs"),
-        ("research_notes/3D printing service APIs for PartCAD/market.md", "docs"),
         ("docs/notes/screenshots.md", "docs"),
         # What retakes the screenshots in the documentation: a tool under
         # "dev-tools/" that nothing in CI runs, so not source.
@@ -531,12 +529,10 @@ def test_every_top_level_entry_is_classified_deliberately(tmp_path):
         "poetry.lock": {"deps"},
         "poetry.toml": {"deps"},
         "pyproject.toml": {"deps"},
-        "reports": {"docs"},
         "requirements-aws.txt": {"deps"},
         "requirements-dev.in": {"deps"},
         "requirements-lint.txt": {"deps"},
         "requirements.txt": {"deps"},
-        "research_notes": {"docs"},
         "server.json": {"code"},
         "src": {"code"},
         "tests": {"code"},
