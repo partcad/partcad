@@ -8,13 +8,13 @@
     "url": "https://github.com/partcad/partcad",
     "source": "github"
   },
-  "version": "0.10.171",
+  "version": "0.10.172",
   "packages": [
     {
       "registryType": "pypi",
       "registryBaseUrl": "https://pypi.org",
       "identifier": "partcad",
-      "version": "0.10.171",
+      "version": "0.10.172",
       "runtimeHint": "uvx",
       "transport": {
         "type": "stdio"
@@ -36,7 +36,7 @@
     },
     {
       "registryType": "oci",
-      "identifier": "ghcr.io/partcad/partcad:0.10.171",
+      "identifier": "ghcr.io/partcad/partcad:0.10.172",
       "runtimeHint": "docker",
       "transport": {
         "type": "stdio"
