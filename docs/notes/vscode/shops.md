@@ -29,10 +29,12 @@ twin of `partcad_utils/quotes.py`, held to `tests/partcad_utils/data/shop_quotes
   the `records` of the answer are saved and taken out of it (`quoted()`), so no tab knows that anything is kept. The view
   asks with `partcad.supplyQuoteAgain`, in the shop it shows, which need not be the one in use.
 - **There is one tab for every shop**, retargeted by selecting another shop's Quotes. It opens in the Digital Thread's
-  column, and the Digital Thread in its (`PartcadViewer.neighbour`).
+  column, and the Digital Thread in its (`PartcadViewer.neighbour`). An object that is chosen brings the Digital Thread in
+  front of it, and one that is only drawn again does not.
 - **What a supplier's script needs to go on never reaches the page**: `QuotesPanel` posts a record without its `state`.
 - **A quote is asked for again in the package it was asked for in**, since its items are named there. Where the window has
-  another one loaded (`common/loadedPackage.ts`), the view offers to open that folder instead.
+  another one loaded (`common/loadedPackage.ts`), the view offers to open that folder instead. The page can be older than
+  the package or the shop, so `QuotesPanel` checks both again when a button is pressed.
 - **The view asks nobody by itself.** Resuming, asking anew and removing are buttons, and what loses a quote that still
   holds is confirmed first. The Buy tab does go on by itself while it is on screen (`PricesToCome` in `webview/supply.ts`),
   but does not try again what failed.

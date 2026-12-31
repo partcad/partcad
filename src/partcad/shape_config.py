@@ -202,6 +202,11 @@ class ShapeConfiguration:
     # that is not a part.
     object_type_parameters: dict = {}
 
+    # Whether the 'parameters' in the configuration of this object, an enrich that was prepared,
+    # are its source's and none it declares: what they name is named as the source's package
+    # names it (see 'enrich.adopt_source_config').
+    parameters_adopted: bool = False
+
     # The manufacturing tolerance this object's declaration stated, as a number,
     # or None if it stated none. Private because nothing may read it directly:
     # what a declaration wrote down is one of three answers to "how precisely is

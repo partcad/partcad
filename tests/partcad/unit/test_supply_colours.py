@@ -48,6 +48,14 @@ def test_a_cart_names_a_colour_in_full(ctx, name):
     assert item.finish == ("//store:satin" if name == "by_its_import" else "none")
 
 
+def test_an_enrich_names_the_colour_its_source_does_before_and_after_it_is_prepared(ctx):
+    """Preparing it copies what its source declares into it, and the source's names stay the source's."""
+    before = _item(ctx, "enriched")
+    asyncio.run(ctx.get_part("//:enriched").prepare_async())
+    for item in (before, _item(ctx, "enriched")):
+        assert (item.material, item.color) == ("//store:pla", "//store:black")
+
+
 @pytest.mark.parametrize("name", ["in_full", "by_its_import", "by_an_alias", "borrowed"])
 def test_a_shop_makes_it_in_its_own_colour_however_that_is_named(ctx, name):
     assert _why(ctx, name) is None

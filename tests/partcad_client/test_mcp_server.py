@@ -432,7 +432,7 @@ def shop_of_quotes(tmp_path, monkeypatch):
     monkeypatch.setattr(mcp_server.shops, "shops_root", lambda *_, **__: str(tmp_path / "shops"))
     monkeypatch.setattr(mcp_server.shops, "current", lambda: "default")
     pending = _quote("pending", state={"cookie": "secret"}, retryAfter=0, message="1 of 2 are priced")
-    mcp_server.quotes.keep([pending], workspace="/work/robot", objects=["//:robot"])
+    mcp_server.quotes.keep([pending], workspace=str(tmp_path), objects=["//:robot"])
 
 
 def _quote(status, **more):
@@ -466,11 +466,29 @@ def test_execute_asks_again_for_a_quote_by_its_id(tmp_path, shop_of_quotes):
     assert request["quote"]["items"] == [{"name": "//:arm", "count": 2}]
     assert request["quote"]["state"] == {"cookie": "secret"}
     (kept,) = mcp_server.quotes.load_quotes()
-    assert (kept["id"], kept["workspace"], kept["objects"]) == ("00000000000000b2", "/work/robot", ["//:robot"])
+    assert (kept["id"], kept["workspace"], kept["objects"]) == ("00000000000000b2", str(tmp_path), ["//:robot"])
 
     result = call(server, "execute", {"method": "supply.quote.request", "params": {"quote": "ffff"}})
     assert result.is_error and "There is no quote 'ffff'" in json.dumps(body(result))
     assert len(requests(daemon, "supply.quote.request")) == 1
+
+
+def test_execute_asks_again_for_no_quote_of_another_workspace(tmp_path, shop_of_quotes):
+    """'//:arm' is something else there, and its price would be kept as this one's."""
+    mcp_server.quotes.keep([_quote("pending", retryAfter=0)], workspace=str(tmp_path / "elsewhere"))
+    daemon, server = serve(tmp_path, {"supply.quote.request": lambda params, emit: {}})
+    result = call(server, "execute", {"method": "supply.quote.request", "params": {"quote": "0000"}})
+    assert result.is_error and "can be asked for again only there" in json.dumps(body(result))
+    assert not requests(daemon, "supply.quote.request")
+
+
+def test_execute_keeps_what_comes_of_a_quote_that_was_described_and_not_named(tmp_path, shop_of_quotes):
+    said = {**_quote("completed", answer={"price": 4.0}), "id": "00000000000000b2"}
+    _, server = serve(tmp_path, {"supply.quote.request": lambda params, emit: {"records": [said]}})
+    asked = {"provider": "//x3d:x3d", "items": said["items"]}
+    result = call(server, "execute", {"method": "supply.quote.request", "params": {"quote": asked}})
+    assert not result.is_error, body(result)
+    assert sorted(one["id"][-2:] for one in mcp_server.quotes.load_quotes()) == ["a1", "b2"]
 
 
 # --- Results -----------------------------------------------------------------

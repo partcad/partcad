@@ -61,8 +61,10 @@ class Quotes:
         self.keeps = kept is not None
         self._kept = kept if isinstance(kept, dict) else {}
         self._refresh = refresh
-        # By request id, those of this request.
+        # By request id, those of this request, and when each was said.
         self._records: dict = {}
+        self._said: dict = {}
+        self._began = time.monotonic()
 
     async def ask_async(self, provider, request: ProviderRequestQuote) -> dict:
         """What 'provider' says to 'request', as a record: "id", "provider", "items" and what 'ask_again.outcome' says.
@@ -78,6 +80,7 @@ class Quotes:
         record = _still_so(before)
         if record is None:
             record = await self._answer_async(provider, request, name, before.get(ask_again.STATE))
+            self._said[name] = time.monotonic()
         self._records[name] = {
             "id": name,
             "provider": provider.name,
@@ -135,7 +138,7 @@ class Quotes:
         """
         if not self.keeps:
             return {}
-        records = list(self._records.values())
+        records = [self._as_of_now(record) for record in self._records.values()]
         found: dict = {"records": records}
         waiting = [record for record in records if record[ask_again.STATUS] in ask_again.UNFINISHED]
         if waiting:
@@ -149,6 +152,14 @@ class Quotes:
             known = {record["id"]: (record[ask_again.STATUS], record[ask_again.STATE]) for record in records}
             found[ask_again.PROGRESS] = _digest(json.dumps(known, sort_keys=True, default=str))
         return found
+
+    def _as_of_now(self, record: dict) -> dict:
+        """A record with how long its quote holds from now: the suppliers after it took their time."""
+        left = record.get(ask_again.EXPIRES_IN)
+        if left is None:
+            return record
+        since = time.monotonic() - self._said.get(record["id"], self._began)
+        return {**record, ask_again.EXPIRES_IN: left - since}
 
 
 _FOR_NOW = {ask_again.PENDING: "expecting a result", ask_again.CONNECTING: "not reached yet"}

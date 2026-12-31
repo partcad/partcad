@@ -63,6 +63,10 @@ parts:
     parameters:
       material: { type: string, default: "other:petg" }
       color: { type: string, default: "store:black" }
+  enriched:
+    desc: Another package's part, which keeps the colour it has there
+    type: enrich
+    source: store:sample
   borrowed:
     desc: Another package's part, whose colour is written as that package writes it
     type: alias

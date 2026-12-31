@@ -991,6 +991,44 @@ suite('The Digital Thread host, moving on', () => {
         viewer.dispose();
     });
 
+    test('what is chosen while the Quotes view is in front is brought in front of it', () => {
+        const viewer = new PartcadViewer(vscode.Uri.file(__dirname));
+        const nothing = { dispose: () => undefined };
+        const revealed: unknown[][] = [];
+        const panel = {
+            visible: false,
+            viewColumn: vscode.ViewColumn.Two,
+            reveal: (...how: unknown[]) => revealed.push(how),
+            webview: {
+                asWebviewUri: (uri: vscode.Uri) => uri,
+                postMessage: () => Promise.resolve(true),
+                onDidReceiveMessage: () => nothing,
+            },
+            onDidDispose: () => nothing,
+            onDidChangeViewState: () => nothing,
+            dispose: () => undefined,
+        };
+        viewer.restore(panel as unknown as vscode.WebviewPanel);
+        const show = (more = {}) =>
+            viewer.handle({ type: 'show', name: 'nut', kind: 'part', package: '//pkg', object: null, ...more });
+        // Behind a file it stays, as it always has, and behind quotes in another column.
+        show();
+        viewer.neighbour = () => vscode.ViewColumn.Three;
+        show();
+        assert.deepStrictEqual(revealed, []);
+        viewer.neighbour = () => vscode.ViewColumn.Two;
+        // The same object drawn another way was not chosen now.
+        show({ keepCamera: true });
+        assert.deepStrictEqual(revealed, []);
+        show();
+        // The focus stays where it was chosen.
+        assert.deepStrictEqual(revealed, [[undefined, true]]);
+        panel.visible = true;
+        show();
+        assert.strictEqual(revealed.length, 1);
+        viewer.dispose();
+    });
+
     test('runs of an analysis do not replace one another', async () => {
         // A user who retypes the implementation and runs again has asked twice.
         const { viewer, host } = shown();

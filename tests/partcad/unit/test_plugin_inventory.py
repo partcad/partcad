@@ -311,6 +311,11 @@ def test_an_unknown_cost_is_not_a_cost_of_nothing(shop):
     """A price of None ranks last, and one of 0 first: the shelf would win over every store by not knowing."""
     said = shop.ask("quote", dict(STOCK, useCost=True), cart=cart(("mine", "CHIP", 1, 1)))
     assert said["price"] is None and said["message"] == "The Shelves has no cost for CHIP"
+    assert "currency" not in said
+    # Beside one that has a cost, that one's is in the currency the shelf has it in.
+    of = cart(("mine", "CHIP", 1, 1), ("mcmaster", "91290A113", 50, 100))
+    partly = shop.ask("quote", dict(STOCK, useCost=True), cart=of, userInfo={"currency": "eur"})
+    assert (partly["price"], partly["currency"]) == (None, "USD")
     with pytest.raises(RuntimeError, match="no cost for CHIP: enter it there, or turn 'useCost' off"):
         shop.order(dict(STOCK, useCost=True), said)
 

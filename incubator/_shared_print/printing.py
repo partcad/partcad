@@ -24,6 +24,7 @@ OCP PartCAD runs a provider with. In it:
 
 import base64
 import hashlib
+import http.client
 import json
 import math
 import os
@@ -461,6 +462,17 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
         return None
 
 
+class _SecureRedirect(urllib.request.HTTPRedirectHandler):
+    """Where a storage sends a request on to is held to what its own address is."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        if not secure(newurl):
+            raise Refused(
+                "%s sends it on to an address that is not https" % urllib.parse.urlsplit(req.full_url).hostname
+            )
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
 class Api:
     """A service's API: every request carries the key, and every failure is an ApiError in the service's words.
 
@@ -486,6 +498,7 @@ class Api:
             raise Refused("%s is not an https address: a key is not sent to it" % self.base)
         # A redirect is answered as the failure it is here: followed, it would take the key along.
         self.opener = urllib.request.build_opener(_NoRedirect())
+        self.storage = urllib.request.build_opener(_SecureRedirect())
 
     def left(self) -> float:
         """The seconds the script has left."""
@@ -544,7 +557,8 @@ class Api:
         if not secure(address):
             raise Refused("%s gave no https address to send the file to" % self.service)
         status, _, _ = self._send("PUT", address, data, dict(headers or {}))
-        if status >= 400:
+        if not 200 <= status < 300:
+            # One that is sent elsewhere is not there either: a file is not sent on ('urllib').
             raise ApiError(self.service, status, "", "its storage did not take the file")
 
     def fetch(self, address: str, limit: int) -> bytes:
@@ -552,7 +566,7 @@ class Api:
         if not secure(address):
             raise Refused("%s gave no https address for its file" % self.service)
         status, _, answer = self._send("GET", address, None, {}, limit + 1)
-        if status >= 400:
+        if not 200 <= status < 300:
             raise ApiError(self.service, status, "", "its storage did not hand the file over")
         if len(answer) > limit:
             raise Refused("%s's file is over %d MB" % (self.service, limit // 1000000))
@@ -564,13 +578,17 @@ class Api:
         headers.setdefault("User-Agent", "partcad")
         request = urllib.request.Request(address, data=data, method=method, headers=headers)
         try:
-            with (opener.open if opener else urllib.request.urlopen)(
-                request, timeout=max(1.0, min(self.timeout, self.left()))
-            ) as answer:
-                return answer.status, answer.headers, answer.read(limit)
-        except urllib.error.HTTPError as e:
-            with e:
-                return e.code, e.headers, e.read()
+            try:
+                with (opener or self.storage).open(request, timeout=max(1.0, min(self.timeout, self.left()))) as answer:
+                    return answer.status, answer.headers, answer.read(limit)
+            except urllib.error.HTTPError as e:
+                with e:
+                    return e.code, e.headers, e.read()
+        except http.client.HTTPException as e:
+            # It ended in the middle, or was none: what was asked may have been done.
+            raise Unanswered(
+                "%s did not answer in full: %s" % (urllib.parse.urlsplit(address).hostname, str(e) or type(e).__name__)
+            )
         except (urllib.error.URLError, OSError) as e:
             raise Unreachable(
                 "%s did not answer: %s" % (urllib.parse.urlsplit(address).hostname, getattr(e, "reason", None) or e)
@@ -756,8 +774,8 @@ def ship_to(request: dict, required=("name", "line1", "city", "zip", "country"))
     missing = [key for key in required if not address[key]]
     if missing:
         raise Refused(
-            "PartCAD does not know where to send it: add '%s' to the 'user:' section of your PartCAD configuration "
-            "(~/.partcad/config.yaml)" % "', '".join(names.get(key, key) for key in missing)
+            "PartCAD does not know where to send it: add '%s' to 'shippingAddress:' in the 'user:' section of your "
+            "PartCAD configuration (~/.partcad/config.yaml)" % "', '".join(names.get(key, key) for key in missing)
         )
     return address
 

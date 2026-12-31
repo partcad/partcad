@@ -3307,7 +3307,8 @@ A quote is one of four things:
 - The IDE keeps them in the same place, and shows them: see :ref:`vscode-quotes`. So does the MCP server, for the AI
   agents it serves.
 - ``pc supply order`` does not wait either, unless ``--wait`` is given. An order of many parts can be stopped with some of
-  them ordered: it says so, and ordering the same cart again goes on without ordering anything twice.
+  them ordered: it says so. PartCAD keeps nothing of an order from one run to the next, so whether ordering the same cart
+  again orders only the rest is up to the provider. Check with it before you do.
 - What keeps no quotes, a ``price:`` requirement and the prices on a render's components, gives a supplier as long as a
   provider's script may run, and then reports what it said.
 

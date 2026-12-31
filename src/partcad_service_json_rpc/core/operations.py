@@ -263,6 +263,16 @@ def _config_check_targets(ctx: "Context", params):
             entry_target = ctx.resolve_package_path(entry_package)
             if entry_target not in targets:
                 targets.append(entry_target)
+    # And a quote that is asked for again names them in its 'items'.
+    quote = params.get("quote")
+    quoted = quote.get("items") if isinstance(quote, dict) else None
+    for one in quoted if isinstance(quoted, list) else []:
+        one_name = one.get("name") if isinstance(one, dict) else None
+        one_package = split_resource_path(one_name)[0] if isinstance(one_name, str) else None
+        if one_package:
+            one_target = ctx.resolve_package_path(one_package)
+            if one_target not in targets:
+                targets.append(one_target)
     tools = params.get("tools")
     for tool in tools.values() if isinstance(tools, dict) else []:
         tool_package = split_resource_path(tool)[0] if isinstance(tool, str) else None

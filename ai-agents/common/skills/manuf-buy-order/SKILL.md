@@ -64,9 +64,10 @@ pc --no-ansi supply quote --refresh --cheapest --json <object>#<count> 2>&1
 ```
 
 `--refresh` asks the suppliers now: without it the answer can be the one the
-user's shop has kept for days. An entry with no `result` is not there yet, or
-failed (`status`, `/pc:manuf-buy` §5): run the command again, without `--refresh`,
-until it is, before going on.
+user's shop has kept for days. An entry with no `result` says why in its `status`
+(`/pc:manuf-buy` §5). If it is `failed`, stop and report its `error`: there is
+nothing to order. Otherwise wait for its `retryAfter` seconds and run the command
+again, without `--refresh`, before going on.
 
 Add `-p <provider>` for the supplier the user picked, `-r` if assemblies are to
 be bought as parts, and `--ignore-missing` to see what nobody supplies. From

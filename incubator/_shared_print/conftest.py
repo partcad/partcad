@@ -59,6 +59,9 @@ class Service:
                 for piece in (said[:7], said[7:]):
                     if piece:
                         self.wfile.write(b"%x\r\n%s\r\n" % (len(piece), piece))
+                    if "X-Breaks-Off" in headers:
+                        self.close_connection = True
+                        return
                 self.wfile.write(b"0\r\n\r\n")
 
             do_GET = do_POST = do_PUT = _serve

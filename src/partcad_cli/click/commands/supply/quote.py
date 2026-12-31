@@ -244,6 +244,9 @@ def _again(cli_ctx: CliContext, shop: str, request_id: str, refresh: bool, wait:
         # What is in it is called by the names of that package, wherever this is run.
         cli_ctx = copy.copy(cli_ctx)
         cli_ctx.path = about[0]["workspace"]
+    else:
+        with workshop.refusals():
+            quotes.asked_in(about[0], determine_root_path(path or os.getcwd()))
     since, anew = int(time.time()), [refresh]
 
     def ask():

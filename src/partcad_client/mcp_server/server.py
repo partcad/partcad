@@ -168,8 +168,8 @@ _ASKS_FOR_QUOTES = {"supply.prices", "supply.quote", "supply.quote.cart"}
 _ASKS_AGAIN = "supply.quote.request"
 
 
-def _with_quotes(method: str, request: dict, shop: str) -> dict:
-    """``request`` with the quotes 'shop' keeps, or with the one of them it is about."""
+def _with_quotes(method: str, request: dict, shop: str, workspace: str) -> dict:
+    """``request`` with the quotes 'shop' keeps, or with the one of them it is about, if that is of this workspace."""
     kept = quotes.load_quotes(shop)
     if method in _ASKS_FOR_QUOTES:
         return {"quotes": quotes.to_send(kept), **request}
@@ -177,7 +177,9 @@ def _with_quotes(method: str, request: dict, shop: str) -> dict:
     if isinstance(asked, dict) and asked.get("items"):
         return request
     named = asked.get("id") if isinstance(asked, dict) else asked
-    return {**request, "quote": quotes.to_ask_again(quotes.find_quote(kept, str(named or "")))}
+    quote = quotes.find_quote(kept, str(named or ""))
+    quotes.asked_in(quote, workspace)
+    return {**request, "quote": quotes.to_ask_again(quote)}
 
 
 def _keep_quotes(request: dict, result: Any, shop: str, workspace: str) -> None:
@@ -186,15 +188,16 @@ def _keep_quotes(request: dict, result: Any, shop: str, workspace: str) -> None:
     if not records:
         return
     objects = request.get("objects") or []
-    asked = request.get("quote")
-    if asked:
-        before = next((quote for quote in quotes.load_quotes(shop) if quote["id"] == asked.get("id")), {})
+    # The one there was, unless it was described and not named.
+    asked = request.get("quote") or {}
+    before = next((quote for quote in quotes.load_quotes(shop) if quote["id"] == asked.get("id")), None)
+    if before:
         objects, workspace = before.get("objects") or [], before.get("workspace") or workspace
     elif request.get("object"):
         objects = ["%s:%s" % (request.get("package") or "", request["object"])]
     kept = quotes.keep(records, shop, workspace, objects)
-    if asked:
-        quotes.replaced(asked, kept, shop)
+    if before:
+        quotes.replaced(before, kept, shop)
 
 
 def _names_not_a_file(method: str, request: dict) -> bool:
@@ -797,7 +800,7 @@ def build_server(bridge: Bridge, scope: PathScope) -> MCPServer:
             # The one that is current now, whatever is chosen while the suppliers are asked.
             try:
                 shop = shops.current()
-                request = _with_quotes(method, params, shop)
+                request = _with_quotes(method, params, shop, bridge.root)
             except shops.ShopError as e:
                 raise CallFailed(str(e), Outcome(method)) from e
             outcome = bridge.call(method, request, needs_context, on_progress)

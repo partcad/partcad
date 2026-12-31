@@ -817,11 +817,13 @@ class Inventory(pm.Site):
         """(what the picks count as, its currency, a word on it): the price is None when it is not known."""
         if not self.use_cost:
             return Decimal(0), self.user_currency, "in stock already, so counted as free ('useCost' counts its cost)"
+        # Said where there is no price of all of it as well: it is the one the others' costs are in.
+        currency = self.one_currency(set().union(*(pick.currencies for pick in picks if pick.cost is not None)))
         unknown = sorted({pick.item.number for pick in picks if pick.cost is None})
         if unknown:
-            return None, None, "%s has no cost for %s" % (self.TITLE, ", ".join(unknown))
+            known = any(pick.cost is not None for pick in picks)
+            return None, currency if known else None, "%s has no cost for %s" % (self.TITLE, ", ".join(unknown))
         total = sum((pick.cost for pick in picks), Decimal(0))
-        currency = self.one_currency(set().union(*(pick.currencies for pick in picks)))
         return total, currency, "in stock already, at the cost %s has for it" % self.TITLE
 
     def one_currency(self, currencies):
@@ -858,10 +860,16 @@ class Inventory(pm.Site):
     def bill(self, buys):
         """(what the buys come to before tax and shipping, its currency, a word on it): None when a price is missing."""
         vendors = sorted({str(buy.offer.vendor) for buy in buys})
+        priced = [buy for buy in buys if buy.total is not None]
+        # Said where there is no price of all of it as well: it is the one the others' prices are in.
+        currency = self.one_currency({buy.offer.currency for buy in priced if buy.offer.currency})
         unpriced = sorted({buy.offer.sku for buy in buys if buy.total is None})
         if unpriced:
-            return None, None, "%s has no price for %s of %s" % (self.TITLE, ", ".join(unpriced), ", ".join(vendors))
-        currency = self.one_currency({buy.offer.currency for buy in buys if buy.offer.currency})
+            return (
+                None,
+                currency if priced else None,
+                "%s has no price for %s of %s" % (self.TITLE, ", ".join(unpriced), ", ".join(vendors)),
+            )
         total = sum((buy.total for buy in buys), Decimal(0))
         return total, currency, "from %s, before tax and shipping" % " and ".join(vendors)
 

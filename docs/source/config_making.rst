@@ -2038,7 +2038,8 @@ Manufacturer
       A name is a reference to a declaration (see :ref:`cmf-declarations`), read against the package of the provider: `":black"`
       is the black that package declares, and a part gets it however it refers to it, by `"//acme/print:black"`, by the
       short name of a dependency or through an alias. What is matched is the declaration, so another package's `black` is
-      another colour. A plain word, such as `"none"` or `"red"`, matches that word alone. A part it does not have the
+      another colour. A plain word, such as `"none"` or `"red"`, matches that word, and the name of a CSS colour also matches the
+      `//builtin/color:rgba` of the same value. A part it does not have the
       material, the colour or the finish of is not routed to it, and a quote that finds nobody else says which of them it
       was and what there is instead. In a cart, all three are named the way they are here.
     - `output["formats"]`: the list of supported formats (e.g. `["step"]`). A

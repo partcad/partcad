@@ -562,6 +562,35 @@ suite('The panel of the Quotes view', () => {
         assert.strictEqual(questions.length, 3);
     });
 
+    test('asks for none of a package that is loaded no more, though it is still on screen', async () => {
+        quotes.show('default');
+        await told();
+        // Pressed before the view has heard that another one was loaded.
+        setLoadedPackage(path.join(home, 'elsewhere', 'partcad.yaml'));
+        send({ type: 'resume', id: B });
+        send({ type: 'again', id: B });
+        await new Promise((resolve) => setTimeout(resolve, 50));
+        assert.deepStrictEqual(asked, []);
+        assert.strictEqual((await told((one) => one.quotes[0]?.elsewhere !== undefined)).asking.length, 0);
+    });
+
+    test('does nothing to the shop it turns to for what is on screen of the one before', async () => {
+        addShop('lab', {}, home);
+        const [first] = loadQuotes('default', home);
+        const failed = { ...record, id: first.id, status: 'failed', error: 'no' };
+        keep([failed], 'lab', { workspace: package_ }, home);
+        quotes.show('lab');
+        await told();
+        quotes.show('default');
+        send({ type: 'remove', id: first.id });
+        await new Promise((resolve) => setTimeout(resolve, 50));
+        assert.deepStrictEqual(
+            [loadQuotes('default', home).length, loadQuotes('lab', home).length],
+            [2, 1],
+            'nothing was removed',
+        );
+    });
+
     test('is brought back on the shop it was about', async () => {
         addShop('lab', { name: 'The lab' }, home);
         quotes.restore(panel as unknown as vscode.WebviewPanel, { shop: 'lab' });
@@ -575,10 +604,11 @@ suite('The panel of the Quotes view', () => {
     test('the command that orders one can be run as it is', () => {
         const [first] = loadQuotes('default', home);
         assert.strictEqual(orderCommand(shownQuote(first, undefined)), 'pc supply order --provider //x3d:x3d x1');
-        assert.strictEqual(
-            orderCommand({ provider: '//x3d:x3d', cartId: "a b'c; rm" }),
-            `pc supply order --provider //x3d:x3d 'a b'\\''c; rm'`,
-        );
+        const odd = { provider: '//x3d:x3d', cartId: "a b'c; rm" };
+        assert.strictEqual(orderCommand(odd, false), `pc supply order --provider //x3d:x3d 'a b'\\''c; rm'`);
+        assert.strictEqual(orderCommand(odd, true), `pc supply order --provider //x3d:x3d 'a b''c; rm'`);
+        // To PowerShell a comma makes a list, and '@' stands for one.
+        assert.match(orderCommand({ provider: '//x3d:x3d', cartId: '@a,b' }, true), / '@a,b'$/);
         assert.ok(first.expires > now());
     });
 });

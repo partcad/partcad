@@ -715,6 +715,12 @@ export class PartcadViewer implements vscode.Disposable {
         // an item, and an inspection with nowhere to draw is not useful.
         if (this.panel === undefined) {
             this.create(this.newColumn(), true);
+        } else if (!this.panel.visible && message.keepCamera !== true) {
+            // Behind the Quotes view, which has its column: what was chosen since is to be seen.
+            const quotes = this.neighbour();
+            if (quotes !== undefined && quotes === this.panel.viewColumn) {
+                this.panel.reveal(undefined, true);
+            }
         }
         this.post(this.lastShow);
     }

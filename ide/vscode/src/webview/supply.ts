@@ -119,6 +119,9 @@ export class SupplyView {
         this.again = again;
         this.listed = kind === 'assembly' || kind === 'scene';
         const looking = more ? data.items.find((item) => item.name === this.open) : undefined;
+        // These come by themselves: whoever is at a control of the tab stays at it.
+        const at = more ? this.controls().indexOf(document.activeElement as HTMLElement) : -1;
+        const named = at < 0 ? undefined : nameOf(this.controls()[at]);
         if (this.listed && looking !== undefined) {
             this.showItem(looking);
         } else if (this.listed) {
@@ -126,6 +129,16 @@ export class SupplyView {
         } else {
             this.showItem(data.items[0]);
         }
+        if (named !== undefined) {
+            this.controls()
+                .find((one) => nameOf(one) === named)
+                ?.focus();
+        }
+    }
+
+    /** What the keyboard comes to in the tab. */
+    private controls(): HTMLElement[] {
+        return Array.from(this.root.querySelectorAll<HTMLElement>('button, a[href], [role="button"], summary'));
     }
 
     private showList(): void {
@@ -286,6 +299,11 @@ export class SupplyView {
         }
         this.sayWhatIsToCome();
     }
+}
+
+/** What tells a control from the others: a row of the list by its item, as its price can be another one. */
+function nameOf(control: HTMLElement): string {
+    return `${control.tagName} ${(control.querySelector('.name') ?? control).textContent}`;
 }
 
 /** What an offer comes to, in a table: its price, or that there is one to come. */

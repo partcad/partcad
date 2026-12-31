@@ -84,7 +84,8 @@ async def quote_async(
     except Exception as e:
         raise QuoteError("Nothing to supply for %s: %s" % (path, e)) from e
 
-    asking = asking or Quotes(ctx)
+    # Those that are asked for to choose by are quotes as well.
+    asking = cart.asking = asking or Quotes(ctx)
     suppliers = {name: await item_suppliers(ctx, cart_item, cart) for name, cart_item in cart.parts.items()}
     together = await _ask_together(ctx, cart, suppliers, qos, asking)
 
@@ -224,12 +225,12 @@ async def _options_together(provider, provider_name: str, lines: list, qos, aski
             for name, option in zip(names, options)
         ]
     each = _shared_out(price, prices, names)
-    if each is None:
+    if each is None or not isinstance(prices, dict):
         provider.prices_each = False
         asking.forget(record)
         pc_logging.debug("%s does not say what each of several items comes to: asked for one at a time" % provider_name)
         return None
-    whole = {"price": price, "items": names}
+    whole = {"price": price, "items": names, "each": [as_price(prices.get(name)) for name in names]}
     return [{**_quoted(option, result), "price": share, "together": whole} for option, share in zip(options, each)]
 
 
@@ -458,8 +459,12 @@ def totals(items) -> list:
     supplier: the cheapest of those that quoted every item of it - or from the
     suppliers one of its items is split between (see 'set_offers'). A set that
     cannot be had that way is left out, as an item nobody priced is.
+
+    Of the items one supplier quoted together, some can be cheapest from another: those left are
+    what the supplier says each comes to, and all it asks for beside them (see '_together_costs').
     """
     found = {}
+    together: dict = {}
     for item in items:
         if _in_set(item):
             continue
@@ -467,13 +472,34 @@ def totals(items) -> list:
         if best is None or best.get("price") is None:
             continue
         currency = best.get("currency") or ""
+        whole = best.get("together")
+        if whole and whole.get("price") is not None:
+            _whole, chosen = together.setdefault((best["name"], best.get("requestId"), currency), (whole, {}))
+            chosen[item["name"]] = best["price"]
+            continue
         found[currency] = found.get(currency, 0.0) + best["price"]
+    for (_name, _id, currency), (whole, chosen) in together.items():
+        found[currency] = found.get(currency, 0.0) + _together_costs(whole, chosen)
     for members in _sets(items):
         offers = set_offers(members)
         if offers:
             price, currency, _name = min(offers)
             found[currency] = found.get(currency, 0.0) + price
     return [{"currency": currency or None, "price": price} for currency, price in sorted(found.items())]
+
+
+def _together_costs(whole: dict, chosen: dict) -> float:
+    """What the lines 'chosen' cost of those one supplier priced together: '{line: its share of the price}'.
+
+    All of them cost what was quoted. Fewer have the postage or the small-order fee of the whole to
+    themselves, and no discount that was for all of them: as near as can be said without asking again.
+    """
+    if len(chosen) == len(whole["items"]):
+        return whole["price"]
+    each = dict(zip(whole["items"], whole.get("each") or []))
+    if not all(name in each for name in chosen):
+        return sum(chosen.values())
+    return sum(each[name] for name in chosen) + max(whole["price"] - sum(each.values()), 0.0)
 
 
 def _in_set(item) -> bool:

@@ -79,6 +79,39 @@ def test_they_are_for_their_owner_alone_to_read(tmp_path, monkeypatch):
     assert stat.S_IMODE(os.stat(os.path.dirname(path)).st_mode) == 0o700
 
 
+def test_two_that_write_one_quote_do_not_write_one_file(tmp_path, monkeypatch):
+    """The MCP server answers in threads: each writes its own, and one of them is the quote."""
+    monkeypatch.setattr(user_config, "internal_state_dir", str(tmp_path))
+    record = {"id": "00000000000000a1", "provider": "//x3d:x3d", "items": [], "status": "failed"}
+    written, replace = [], os.replace
+
+    def replaced_late(temporary, path):
+        written.append(temporary)
+        if len(written) == 1:
+            quotes.keep([{**record, "message": "the second"}])
+        replace(temporary, path)
+
+    monkeypatch.setattr(quotes.os, "replace", replaced_late)
+    quotes.keep([{**record, "message": "the first"}])
+    assert len(set(written)) == 2
+    assert [one["message"] for one in quotes.load_quotes()] == ["the first"]
+    assert os.listdir(quotes.quotes_dir()) == [record["id"] + ".json"]
+
+
+def test_a_quote_is_asked_for_again_where_it_was(tmp_path):
+    outer, inner, other = tmp_path / "outer", tmp_path / "outer" / "inner", tmp_path / "other"
+    for one in (inner, other):
+        one.mkdir(parents=True)
+    for one in (outer, inner, other):
+        (one / "partcad.yaml").write_text("")
+    quotes.asked_in({"id": "a1", "workspace": str(outer)}, str(outer))
+    # The editor can say the package it is in, which is part of a larger one.
+    quotes.asked_in({"id": "a1", "workspace": str(inner)}, str(outer))
+    quotes.asked_in({"id": "a1", "workspace": ""}, str(other))
+    with pytest.raises(shops.ShopError, match="'a1' was requested in .*outer, and can be asked for again only there"):
+        quotes.asked_in({"id": "a1", "workspace": str(outer)}, str(other))
+
+
 def test_one_is_found_by_as_much_of_its_id_as_tells_it(shop):
     found = quotes.load_quotes(now=NOW)
     (shop / "00000000000000b3.json").write_text("{}", encoding="utf-8")

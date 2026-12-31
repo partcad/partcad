@@ -34,10 +34,12 @@ making and where they live, so the files are their owner's to read and nobody el
 import json
 import os
 import re
+import tempfile
 import time
 from typing import Optional
 
 from . import ask_again, shops
+from .workspace import determine_root_path
 
 # How long a quote is kept where its supplier does not say how long it holds.
 KEPT_FOR = 7 * 24 * 3600
@@ -122,6 +124,29 @@ def find_quote(quotes: list, request_id: str) -> dict:
     raise shops.ShopError(
         "There is no quote '%s' in this shop: it has run out, or was asked for in another shop ('--shop')" % request_id
     )
+
+
+def asked_in(quote: dict, root: str) -> None:
+    """Make sure a quote is asked for again in the workspace it was asked for in: 'root' is the one it is about to be.
+
+    The names in it are that workspace's. In another one they are nothing, or something else, and
+    the price of that would be kept as this one's.
+
+    Raises:
+        ShopError: it was asked for in another one.
+    """
+    workspace = quote.get("workspace")
+    if not workspace:
+        return
+    here = _directory(root)
+    if here not in (_directory(workspace), _directory(determine_root_path(workspace))):
+        raise shops.ShopError(
+            "The quote '%s' was requested in %s, and can be asked for again only there" % (quote["id"], workspace)
+        )
+
+
+def _directory(path: str) -> str:
+    return os.path.normcase(os.path.realpath(path))
 
 
 def as_sent(quote: dict, now: Optional[float] = None) -> dict:
@@ -209,12 +234,19 @@ def keep(
 def _write(path: str, quote: dict) -> None:
     """Write a quote for its owner alone to read, and never half of it."""
     os.makedirs(os.path.dirname(path), mode=0o700, exist_ok=True)
-    temporary = "%s.%d.tmp" % (path, os.getpid())
-    # Made as one that is readable by nobody else, rather than made so afterwards.
-    with os.fdopen(os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w", encoding="utf-8") as f:
-        json.dump(quote, f, indent=2, sort_keys=True)
-        f.write("\n")
-    os.replace(temporary, path)
+    # Made as one that is readable by nobody else, rather than made so afterwards; and one for each
+    # writer, as the MCP server can be keeping the same quote in two threads.
+    descriptor, temporary = tempfile.mkstemp(
+        prefix=os.path.basename(path) + ".", suffix=".tmp", dir=os.path.dirname(path)
+    )
+    try:
+        with os.fdopen(descriptor, "w", encoding="utf-8") as f:
+            json.dump(quote, f, indent=2, sort_keys=True)
+            f.write("\n")
+        os.replace(temporary, path)
+    except BaseException:
+        os.unlink(temporary)
+        raise
 
 
 def forget(request_id: str, shop: str = shops.DEFAULT_SHOP) -> None:

@@ -86,6 +86,12 @@ def test_a_quote_is_gone_on_with_by_its_id_from_anywhere(click_runner, shop, tmp
     assert done["workspace"] == str(shop) and done["objects"] == ["//:kit"]
     assert [one["knew"] for one in _asked(shop, "quote")][0] == []
 
+    # Nor in a package it is not of, where the same names are something else.
+    (elsewhere / "partcad.yaml").write_text((shop / "partcad.yaml").read_text())
+    result = _supply(click_runner, elsewhere, "quote", "--request-id", kept["id"])
+    assert result.exit_code != 0 and "can be asked for again only there" in result.output
+    assert not (elsewhere / "asked.jsonl").exists() and quotes.load_quotes() == [done]
+
     result = click_runner.invoke(cli, ["--no-ansi", "supply", "quote", "--request-id", "ffff"])
     assert result.exit_code != 0 and "There is no quote 'ffff'" in result.output
 

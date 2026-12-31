@@ -163,6 +163,29 @@ def test_the_key_goes_nowhere_but_to_the_service(service):
             api.fetch(address, 10)
 
 
+def test_a_file_is_where_the_storage_says_it_took_it(service):
+    api = printing.Api("Acme", service.url, {"X-Key": "secret"})
+    for code in (301, 302, 303, 307, 308):
+        service.routes["PUT /store"] = (code, {}, {"Location": service.url + "/elsewhere"})
+        with pytest.raises(printing.ApiError, match="did not take the file"):
+            api.put(service.url + "/store", b"data", {})
+    # A file to read is where it was moved to, if that is as safe.
+    service.routes["GET /store"] = (302, {}, {"Location": service.url + "/elsewhere"})
+    service.routes["GET /elsewhere"] = (200, b"12345")
+    assert api.fetch(service.url + "/store", 5) == b"12345"
+    service.routes["GET /store"] = (302, {}, {"Location": "http://acme.example/a"})
+    with pytest.raises(Refused, match="an address that is not https"):
+        api.fetch(service.url + "/store", 5)
+
+
+@pytest.mark.parametrize("status", [200, 500])
+def test_an_answer_that_breaks_off_may_have_been_acted_on(service, status):
+    service.routes["POST /order"] = (status, {"id": "a-number"}, {"X-Breaks-Off": "1"})
+    with pytest.raises(printing.Unanswered, match="did not answer in full"):
+        printing.Api("Acme", service.url, {}).call("POST", "/order", body={})
+    assert len(service.asked) == 1
+
+
 def test_a_form_carries_its_fields_and_its_file(service):
     service.routes["POST /form"] = (200, {})
     printing.Api("Acme", service.url, {}).call(
@@ -226,7 +249,7 @@ def test_who_it_goes_to_is_the_shipping_address():
     assert printing.country_of(request) == "US"
     assert printing.country_of({"userInfo": {"country": "de"}}) == "DE"
     assert printing.country_of({}) == ""
-    with pytest.raises(Refused, match="'firstName' and 'lastName', 'line1', 'city', 'zipCode', 'countryCode'"):
+    with pytest.raises(Refused, match="'zipCode', 'countryCode' to 'shippingAddress:' in the 'user:' section"):
         printing.ship_to({})
 
 

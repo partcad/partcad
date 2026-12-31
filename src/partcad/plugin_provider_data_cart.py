@@ -46,6 +46,9 @@ def resolve_cart_item(item_spec: str):
 
 def _declared_parameter(object, name: str):
     """The value of the parameter 'name' the object declares, or None: what 'get_mcft' reads of a bought part."""
+    if getattr(object, "parameters_adopted", False):
+        # Its source's, which it was given as it was prepared.
+        return None
     parameters = (getattr(object, "config", None) or {}).get("parameters") or {}
     parameter = parameters.get(name)
     return parameter_value(parameter) if isinstance(parameter, dict) else None
@@ -64,7 +67,8 @@ def _stated_in(ctx: "Context", object, name: str) -> str:
         package = object.project_name
         config = getattr(object, "config", None) or {}
         source = config.get("source_resolved")
-        if name in (config.get("parameters") or {}) or not isinstance(source, str):
+        declared = name in (config.get("parameters") or {}) and not getattr(object, "parameters_adopted", False)
+        if declared or not isinstance(source, str):
             break
         object = resolve_cart_object(ctx, source)
     return package

@@ -63,8 +63,25 @@ class FakeElement {
         this.children = children;
     }
 
-    public setAttribute(): void {
-        // Nothing here looks at one.
+    public role = '';
+
+    public setAttribute(name: string, value: string): void {
+        if (name === 'role') {
+            this.role = value;
+        }
+    }
+
+    /** The ones the tab asks for: what the keyboard comes to, and the name in a row. */
+    public querySelectorAll(): FakeElement[] {
+        return this.all((one) => one.tagName === 'button' || one.role === 'button');
+    }
+
+    public querySelector(selector: string): FakeElement | null {
+        return this.all((one) => `.${one.className}` === selector)[0] ?? null;
+    }
+
+    public focus(): void {
+        (globalThis as unknown as { document: { activeElement: unknown } }).document.activeElement = this;
     }
 
     public addEventListener(): void {
@@ -159,6 +176,25 @@ suite('Viewer Buy tab', () => {
     test('a supplier that has some of it, where nobody has the rest, says how many', () => {
         const root = shown(data({ name: '//:shelf', count: 4, error: 'it has 4 of the 10' }), 'part');
         assert.ok(root.textContent.includes('No quote: it has 4 of the 10'));
+    });
+
+    test('prices that come by themselves leave the keyboard where it is', () => {
+        const at = () => (globals.document as { activeElement?: FakeElement }).activeElement;
+        const root = new FakeElement('div');
+        const actions = { askAnew: () => undefined, showQuotes: () => undefined };
+        const view = new SupplyView(root as unknown as HTMLElement, actions);
+        const control = (text: string) => root.querySelectorAll().find((one) => one.textContent.includes(text));
+        view.render(data({ ...SHOP, price: 4 }), 'assembly');
+        for (const text of ['//:screw', 'Request New Quotes']) {
+            const before = control(text);
+            before?.focus();
+            view.render(data(SHOP), 'assembly', undefined, true);
+            assert.ok(at() !== before && at() === control(text), text);
+        }
+        // Another object is another page, and nobody is anywhere in it.
+        const last = at();
+        view.render(data(SHOP), 'assembly');
+        assert.strictEqual(at(), last);
     });
 
     test('an offer that is part of a quote for more says what all of it comes to', () => {

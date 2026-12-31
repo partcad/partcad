@@ -176,6 +176,9 @@ def test_every_package_the_objects_name_is_checked_for_edits():
     assert targets == ["//", "//vendor", "//other"]
     # Breaking assemblies down is not a walk over packages.
     assert recursive is False
+    # Those of a quote that is asked for again as well.
+    quote = {"provider": "//shop:shop", "items": [{"name": "//vendor:widget", "count": 1}, {"name": "//:kit"}, None]}
+    assert operations._config_check_targets(_Ctx(), {"quote": quote})[0] == ["//", "//vendor"]
 
 
 def test_the_suppliers_are_asked_inside_a_window_the_client_waits_out(monkeypatch):

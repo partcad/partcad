@@ -63,14 +63,20 @@ export function shownQuote(quote: Quote, here: string | undefined): ShownQuote {
     return shown;
 }
 
-/** One word of a command as a shell reads it back. */
-function word(value: string): string {
-    return /^[\w@%+=:,./-]+$/.test(value) ? value : `'${value.replace(/'/g, `'\\''`)}'`;
+/** One word of a command as a shell reads it back: a POSIX one, or PowerShell, which a terminal is on Windows. */
+function word(value: string, windows: boolean): string {
+    if (/^[\w+=:./-]+$/.test(value)) {
+        return value;
+    }
+    return `'${value.replace(/'/g, windows ? "''" : `'\\''`)}'`;
 }
 
 /** The command that orders what was quoted, which says what it comes to and asks before it does. */
-export function orderCommand(quote: Pick<ShownQuote, 'provider' | 'cartId'>): string {
-    return `pc supply order --provider ${word(quote.provider)} ${word(quote.cartId ?? '')}`;
+export function orderCommand(
+    quote: Pick<ShownQuote, 'provider' | 'cartId'>,
+    windows = process.platform === 'win32',
+): string {
+    return `pc supply order --provider ${word(quote.provider, windows)} ${word(quote.cartId ?? '', windows)}`;
 }
 
 export class QuotesPanel implements vscode.Disposable {
@@ -112,7 +118,7 @@ export class QuotesPanel implements vscode.Disposable {
 
     /** Show the quotes of a shop: in the view there is, or in a new one. */
     show(shop: string): void {
-        this.shop = shop;
+        this.about(shop);
         if (this.panel === undefined) {
             this.attach(
                 vscode.window.createWebviewPanel(
@@ -131,9 +137,17 @@ export class QuotesPanel implements vscode.Disposable {
     /** VS Code brought the tab back after a reload of the window: it goes on with the shop it was about. */
     restore(panel: vscode.WebviewPanel, state: unknown): void {
         this.panel?.dispose();
-        this.shop = text((state as { shop?: unknown } | null | undefined)?.shop) ?? currentShop();
+        this.about(text((state as { shop?: unknown } | null | undefined)?.shop) ?? currentShop());
         this.attach(panel);
         this.refresh();
+    }
+
+    /** The shop it is about. What is on screen of another one until this one is read can be acted on no more. */
+    private about(shop: string): void {
+        if (shop !== this.shop) {
+            this.shop = shop;
+            this.quotes = [];
+        }
     }
 
     /** Read the shop again, and show what is there now. */
@@ -279,6 +293,11 @@ export class QuotesPanel implements vscode.Disposable {
     private async ask(quote: Quote, shop: string, refresh: boolean): Promise<void> {
         const key = `${shop} ${quote.id}`;
         if (this.asking.has(key)) {
+            return;
+        }
+        if (shownQuote(quote, loadedPackage()).elsewhere !== undefined) {
+            // Another package was loaded since this was drawn, where the names in it are something else.
+            this.refresh();
             return;
         }
         this.asking.add(key);

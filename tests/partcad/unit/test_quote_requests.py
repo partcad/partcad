@@ -100,7 +100,8 @@ def test_the_buy_tab_asks_a_supplier_once_for_all_the_parts_of_an_assembly(packa
     }
     # 2, 4 and 6 of the 12, and as much of the fee of 6.
     assert {name: one["price"] for name, one in of_the_shop.items()} == {BOLT: 3.0, PLATE: 6.0, KNOB: 9.0}
-    assert all(one["together"] == {"price": 18.0, "items": [BOLT, PLATE, KNOB]} for one in of_the_shop.values())
+    whole = {"price": 18.0, "items": [BOLT, PLATE, KNOB], "each": [2.0, 4.0, 6.0]}
+    assert all(one["together"] == whole for one in of_the_shop.values())
     assert {one["cartId"] for one in of_the_shop.values()} == {"BOLT=2 KNOB=1 PLATE=1"}
     assert result["totals"] == [{"currency": "USD", "price": 18.0}]
     of_it = [one["parts"] for one in asked(package) if one["provider"] == SHOP]
@@ -125,6 +126,35 @@ def test_one_part_is_asked_about_as_ever(package):
     result = asyncio.run(supply_quote.quote_async(ctx, PLATE))
     ((option,),) = [item["suppliers"] for item in result["items"]]
     assert option["price"] == 10.0 and "together" not in option
+
+
+def _line(name, *options):
+    return {"name": name, "vendor": None, "sku": None, "suppliers": list(options)}
+
+
+def _asked_together(price, total, each, currency="USD"):
+    """What a shop asks for one of the lines it priced together."""
+    whole = {"price": total, "items": ["//:a", "//:b"], "each": each}
+    return {"name": SHOP, "price": price, "currency": currency, "requestId": "a1", "together": whole}
+
+
+@pytest.mark.parametrize(
+    "total, each, elsewhere, comes_to",
+    [
+        # One each, and ten for the postage, which is still to be paid for the one that is left.
+        (12.0, [1.0, 1.0], 2.0, 13.0),
+        # A discount on the two is not one on either.
+        (6.0, [4.0, 4.0], 1.0, 5.0),
+        # Both from the one shop.
+        (12.0, [1.0, 1.0], None, 12.0),
+    ],
+)
+def test_the_total_is_what_the_orders_come_to(total, each, elsewhere, comes_to):
+    share = total / 2
+    first = _asked_together(share, total, each)
+    options = [first] if elsewhere is None else [{"name": OTHER, "price": elsewhere, "currency": "USD"}, first]
+    items = [_line("//:a", *options), _line("//:b", _asked_together(share, total, each))]
+    assert supply_quote.totals(items) == [{"currency": "USD", "price": comes_to}]
 
 
 @pytest.mark.parametrize(
@@ -192,6 +222,19 @@ def test_the_buy_tab_shows_the_prices_there_are_until_all_are_in(package):
         {KNOB: 1},
     ]
     assert sorted(len(one["items"]) for one in last["records"] if one["provider"] == OTHER) == [1, 1]
+
+
+def test_looking_for_the_cheapest_waits_for_nobody_either(package, monkeypatch):
+    """The prices the suppliers are chosen by are quotes too: kept, and asked for once."""
+    monkeypatch.setattr(quote_requests, "WAITS", 0.5)
+    monkeypatch.setattr(quote_requests, "BREATH", 0.0)
+    ctx = _configured(package, ration=0)
+    asking = quote_requests.Quotes(ctx, kept={})
+    result = asyncio.run(supply_quote.quote_async(ctx, "//:kit", cheapest=True, asking=asking))
+    of_the_shop = [one["parts"] for one in asked(package) if one["provider"] == SHOP]
+    assert sorted(of_the_shop, key=len) == [{BOLT: 2}, {PLATE: 1}, {KNOB: 1}, {BOLT: 2, KNOB: 1, PLATE: 1}]
+    pending = [one for one in result["records"] if one["provider"] == SHOP and one["status"] == "pending"]
+    assert sorted(len(one["items"]) for one in pending) == [1, 1, 1, 3]
 
 
 def test_whoever_keeps_no_quotes_is_answered_with_one(package):
@@ -301,6 +344,17 @@ def test_the_script_is_told_what_it_said_and_what_the_request_is_called():
         {"nonBlocking": True, "requestId": first["id"]},
         {"nonBlocking": True, "requestId": first["id"], "state": {"ticket": 7}},
     ]
+
+
+def test_a_quote_holds_from_when_its_supplier_said_it(monkeypatch):
+    """And not from when the last of the others had answered."""
+    clock = [100.0]
+    monkeypatch.setattr(quote_requests.time, "monotonic", lambda: clock[0])
+    asking = _quotes()
+    _ask(asking, _Supplier("quick", {"price": 1.0, "expiresIn": 60}))
+    clock[0] += 45
+    _ask(asking, _Supplier("slow", {"price": 2.0, "expiresIn": 60}))
+    assert [one["expiresIn"] for one in asking.rest()["records"]] == [15.0, 60.0]
 
 
 def test_who_said_when_is_not_asked_before():

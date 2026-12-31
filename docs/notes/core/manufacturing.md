@@ -331,7 +331,9 @@ The `manufacturing:` section, what is bought and what is made, and the routes of
   `pc supply quote`; `supply_quote.quote_async()`, which has to say a price *per line*, does it with the `prices` of the
   answer (`_ask_together`), and shares out what is left of the total in proportion. A provider that answers none is
   remembered (`Provider.prices_each`) and asked line by line. So are a set's items, a line that repeats a SKU, and what is
-  beyond the supplier's stock: no price in a joint quote is theirs alone. What `--cheapest` and a split compare is
+  beyond the supplier's stock: no price in a joint quote is theirs alone. A share holds only while every line of the joint
+  quote is bought there: `totals()` charges what is left of one that is not for all the postage and fees, and gives it none
+  of the discount. What `--cheapest` and a split compare is
   different carts, and stays one question each.
 - **A supplier is never waited for here**, because a script is stopped after three minutes and a context serves one request
   at a time. A script answers at once with a status (`completed`, `pending`, `connecting`, `failed`) and the `state` it
@@ -343,6 +345,9 @@ The `manufacturing:` section, what is bought and what is made, and the routes of
 - **Nothing of a quote is kept here.** It is the client's, in its shop (`partcad_utils.quotes`, and its twin in the
   extension). A caller that sends no `quotes`, not even `{}`, keeps none, and is waited for on its behalf for as long as a
   script may run (`quote_requests.WAITS`): a `price:` requirement and the prices on a render.
+- **A name in a `parameters:` is read against the package that declares it.** A prepared enrich has its source's
+  parameters in its own configuration (`enrich.adopt_source_config`), so `Shape.parameters_adopted` says whose they are;
+  without it the source's `:black` became the enrich's `:black` once somebody had looked at the part.
 - **A request's id is what it is of and where it goes** (`request_id`): the provider and its parameters, the contents of
   the cart and the address. Whatever is a secret is left out, since an id is shown, and so is when a STEP file was written,
   which is in its header and would make every export another request.
