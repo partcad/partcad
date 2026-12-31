@@ -503,9 +503,19 @@ tessellated binary glTF. This is what replaced handing live OCP objects to the `
 required a full CAD stack both in the core *and* in whatever interpreter the IDE was driving.
 
 **The IDE is the server, on a constant port.** Any `partcad` — one the IDE started, one in a terminal, one in a
-notebook — can find a running viewer with no discovery handshake. The port is bound with `SO_REUSEADDR` and
-(where the runtime supports it) `SO_REUSEPORT`, and only on loopback: the payloads are the user's geometry and
-the protocol has no authentication.
+notebook — can find a running viewer with no discovery handshake. The port is bound only on loopback: the
+payloads are the user's geometry and the protocol has no authentication.
+
+**One window holds it; every other window listens on a port of its own** (#1150). The port is bound without
+`SO_REUSEPORT`, which on Linux handed each show to a random window and elsewhere fails the bind. A window that
+finds it taken listens on a free loopback port instead (`PartcadViewerServer.boundPort`) and tells everything it
+starts (`viewer/windowPort.ts`): its terminals and tasks get `PARTCAD_IDE_PORT` from the window's environment
+variable collection, its stdio service gets it in its environment, and each connection to a service states it with
+`viewer.port {"port": N}`. The daemon serves every window of its workspace, so the port is the connection's, not
+the daemon's: what a connection's requests show goes to the port it stated, and a connection that stated none - a
+`pc` in a shell no window started - shows at the daemon's own, normally 9137. A `pc` in a window's terminal
+states its `PARTCAD_IDE_PORT` the same way. A window keeps the port it got for as long as it is open, even once
+9137 is free again: its terminals and its daemon connection were told that one.
 
 ## Files
 

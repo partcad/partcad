@@ -18,6 +18,7 @@ from typing import Any, Callable, Optional
 
 from partcad_utils.framing import Peer
 from partcad_utils.logging_ansi_render import AnsiEventRenderer
+from partcad_utils.shows import editor_port
 
 from ..core.cancellation import CANCEL_METHOD
 from ..core.events import (
@@ -44,6 +45,14 @@ from .dispatch import Dispatch, Job, Requests, client_level, state_level
 # not say so is one from before, and gets the base64 it reads. The answer
 # repeats both, so a client can tell which it got.
 LOG_MODE_METHOD = "log.mode"
+
+# "My editor listens here." A client in an editor window -- the extension, or a
+# `pc` in one of its terminals -- says which loopback port that window's Digital
+# Thread is on, ``{"port": N}``, and the shows of its requests go there rather
+# than to the port the daemon's own environment names (#1150): the daemon serves
+# every window of its workspace, and each listens on a port of its own. Said
+# again, it replaces what was said; a port that is not one forgets it.
+VIEWER_PORT_METHOD = "viewer.port"
 
 
 class Connection:
@@ -90,6 +99,9 @@ class Connection:
         # the daemon's own (review G4 of the D re-check) - held by the session
         # under this connection while it lasts ('state_log_level').
         self._level: Optional[int] = None
+        # Where its editor's Digital Thread listens, said with `viewer.port`;
+        # None leaves the daemon's own (#1150).
+        self.viewer_port: Optional[int] = None
         self._lock = threading.Lock()
 
     # ---- to the client
@@ -129,6 +141,8 @@ class Connection:
         method = request.get("method") if isinstance(request, dict) else None
         if method == LOG_MODE_METHOD:
             self._log_mode(request)
+        elif method == VIEWER_PORT_METHOD:
+            self._viewer_port(request)
         elif method == CANCEL_METHOD:
             # A notification, answered by the request it names: at once if that
             # one is still queued, by its handler if it is running (see
@@ -140,6 +154,7 @@ class Connection:
                 self.respond({"jsonrpc": "2.0", "id": request["id"], "result": None})
         else:
             job = Job(request, self.sink, self.respond, self._finish, level=self._level)
+            job.viewer_port = self.viewer_port
             self.requests.track(job)
             if self._begun is not None:
                 self._begun()
@@ -181,6 +196,13 @@ class Connection:
         if "id" in request:
             result = log_mode_result(self._renderer is not None, self._as_text, self._beside)
             self.respond({"jsonrpc": "2.0", "id": request["id"], "result": result})
+
+    def _viewer_port(self, request: dict) -> None:
+        # Handled here for the reason `log.mode` is.
+        params = request.get("params")
+        self.viewer_port = editor_port(params.get("port")) if isinstance(params, dict) else None
+        if "id" in request:
+            self.respond({"jsonrpc": "2.0", "id": request["id"], "result": {"port": self.viewer_port}})
 
     def _stop_rendering(self) -> None:
         rendering, self._renderer = self._renderer, None

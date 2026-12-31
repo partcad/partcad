@@ -36,8 +36,9 @@ from . import logging as pc_logging
 if typing.TYPE_CHECKING:
     from .context import Context
 
-# The name of the shape shown last, so that re-showing the same one after an
-# edit keeps the camera where the user put it instead of jumping.
+# The shape shown last in each window, '(package, name)' by the window's port
+# (None: the process's own), so that re-showing the same one after an edit keeps
+# the camera where the user put it instead of jumping. None for none yet.
 _previously_displayed = None
 
 
@@ -191,9 +192,13 @@ async def show(
             pc_logging.warning("Nothing to show for '%s'" % (name or "the shape"))
             return False
 
-        # Of its package too: two packages can each have a "bracket".
-        keep_camera = _previously_displayed == (package, name)
-        _previously_displayed = (package, name)
+        # The window it goes to: the one whose request this is (#1150).
+        port = shows.port()
+        # Of its package too: two packages can each have a "bracket". And by
+        # window: each has its own object on screen.
+        shown = _previously_displayed or {}
+        keep_camera = shown.get(port) == (package, name)
+        _previously_displayed = {**shown, port: (package, name)}
 
         pc_logging.info('Visualizing in "Digital Thread"...')
         client.show(
@@ -211,6 +216,7 @@ async def show(
             **({"look": look} if look else {}),
             **({"exploded": True} if exploded else {}),
             **({"params": params} if params else {}),
+            **({"port": port} if port is not None else {}),
             configured_look=_configured_look(ctx),
         )
         return True

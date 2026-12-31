@@ -28,48 +28,36 @@ import {
 } from './protocol';
 
 /**
- * Where SO_REUSEPORT can be asked for.
+ * How to bind the viewer port: on loopback, and alone.
  *
- * libuv implements the option only where it also load-balances the incoming
- * connections -- Linux, FreeBSD, DragonFly, Solaris 11.4, AIX 7.2.5 -- and
- * *rejects the bind* with ENOTSUP everywhere else, rather than ignoring it.
- * Only the one this is exercised on is listed: an AIX or Solaris too old for it
- * would fail the bind exactly as Windows does, and what is bought is an
- * optimisation, not the viewer.
- */
-const REUSEPORT_PLATFORMS: ReadonlySet<string> = new Set(['linux']);
-
-/**
- * How to bind the viewer port on this platform.
+ * SO_REUSEPORT is not asked for, on Linux either. It let two windows hold the
+ * same port and had the kernel hand each connection to one of them at random,
+ * so a show landed in whichever window it pleased; and where libuv does not
+ * implement it -- Windows, macOS -- `listen` fails with ENOTSUP rather than
+ * ignoring it. A window that finds the port taken listens on one of its own
+ * instead, and tells what it starts where (#1150, `windowPort.ts`).
  *
- * SO_REUSEPORT lets two windows each hold the port and have the kernel hand
- * each connection to one of them, instead of the second window losing the race
- * and having no viewer at all. It is asked for only where it exists: `listen`
- * fails outright with ENOTSUP on a platform libuv does not support it on, and
- * that is not a failure this can shrug off -- it is the whole viewer, silently,
- * with only a line in the output channel to show for it. It went unnoticed
- * because Node ignored the option until 22.12 and VS Code shipped an older one;
- * a VS Code on Node 22.12 or later takes the viewer down on Windows and macOS.
- *
- * There is nothing to ask for instead on Windows. Node's `listen` has no
- * `reuseAddr` option (`dgram` has one, for UDP sockets, and this is TCP), and
- * libuv deliberately sets neither SO_REUSEADDR nor SO_EXCLUSIVEADDRUSE for a
- * TCP server there -- on Windows SO_REUSEADDR does not mean "rebind a port in
- * TIME_WAIT", it means "take a port another process is using". So the second
- * window falls back to what it always did: the EADDRINUSE branch of the error
- * handler, which says another window is serving the viewer.
- *
- * Exported for the test suite, which has to check the platforms it is not
- * running on.
+ * Exported for the test suite.
  */
 export function listenOptions(port: number, host: string): net.ListenOptions {
-    const options: net.ListenOptions = { port, host };
-    if (REUSEPORT_PLATFORMS.has(process.platform)) {
-        // Not in the object literal above: `reusePort` reached Node's typings
-        // in 22.12, and this compiles against the older ones VS Code ships.
-        (options as net.ListenOptions & { reusePort?: boolean }).reusePort = true;
-    }
-    return options;
+    return { port, host };
+}
+
+/** A server listening on 'port' of 'host', or why it could not. */
+function bind(server: net.Server, port: number, host: string): Promise<NodeJS.ErrnoException | undefined> {
+    return new Promise((resolve) => {
+        const failed = (error: NodeJS.ErrnoException) => {
+            server.off('listening', listening);
+            resolve(error);
+        };
+        const listening = () => {
+            server.off('error', failed);
+            resolve(undefined);
+        };
+        server.once('error', failed);
+        server.once('listening', listening);
+        server.listen(listenOptions(port, host));
+    });
 }
 
 /**
@@ -86,7 +74,9 @@ function acknowledgement(message: ViewerMessage, fields: Record<string, unknown>
  * The IDE is the server half of the protocol: 'partcad' runs in a subprocess (or
  * in a terminal, or in a notebook) and connects in. The port is a constant, so a
  * PartCAD process that the IDE did not start can still find the viewer without
- * any discovery handshake.
+ * any discovery handshake -- the first window's, which holds it. Every other
+ * window listens on a free port of its own and tells the PartCAD it starts
+ * (`windowPort.ts`); `boundPort` says which.
  *
  * Bound to loopback only. The payloads are the user's own geometry and the
  * protocol has no authentication, so it must not be reachable off the machine.
@@ -115,6 +105,12 @@ export class PartcadViewerServer implements vscode.Disposable {
         private readonly host: string = PARTCAD_IDE_HOST,
     ) {}
 
+    /** The port it listens on: 'port', or one of its own where that was taken; undefined while it listens on none. */
+    public get boundPort(): number | undefined {
+        const address = this.server?.listening ? this.server.address() : null;
+        return address !== null && typeof address === 'object' ? address.port : undefined;
+    }
+
     /** Answer `state` messages with what this returns. */
     public setStateProvider(provider: () => Promise<unknown>): void {
         this.stateProvider = provider;
@@ -125,33 +121,31 @@ export class PartcadViewerServer implements vscode.Disposable {
             return;
         }
 
-        const server = net.createServer((socket) => this.handleConnection(socket));
+        let server = net.createServer((socket) => this.handleConnection(socket));
         this.server = server;
-
-        server.on('error', (error: NodeJS.ErrnoException) => {
-            if (error.code === 'EADDRINUSE') {
-                // With SO_REUSEPORT this means another VS Code window got there
-                // first on a platform that does not support the option, so that
-                // window owns the viewer. Not fatal: everything except showing
-                // geometry in this window still works.
-                traceError(
-                    `Digital Thread port ${this.port} is already in use. ` +
-                        'Another window is most likely serving the viewer.',
-                );
-            } else {
-                traceError(`Digital Thread server error: ${error.message}`);
-            }
+        let error = await bind(server, this.port, this.host);
+        if (error?.code === 'EADDRINUSE') {
+            // Another window holds it, most likely, and serves the PartCAD that
+            // finds the viewer by the constant. This one listens where the
+            // system says is free, and what it starts is told that port, so
+            // its shows land here rather than there (#1150).
+            traceLog(
+                `Digital Thread port ${this.port} is already in use, most likely by another window; ` +
+                    'listening on a port of its own',
+            );
+            server = net.createServer((socket) => this.handleConnection(socket));
+            this.server = server;
+            error = await bind(server, 0, this.host);
+        }
+        if (error !== undefined) {
+            traceError(`Digital Thread server error: ${error.message}`);
             this.stop();
-        });
-
-        await new Promise<void>((resolve) => {
-            server.once('listening', () => {
-                traceLog(`Digital Thread listening on ${this.host}:${this.port}`);
-                resolve();
-            });
-            server.once('error', () => resolve());
-
-            server.listen(listenOptions(this.port, this.host));
+            return;
+        }
+        traceLog(`Digital Thread listening on ${this.host}:${this.boundPort}`);
+        server.on('error', (e: NodeJS.ErrnoException) => {
+            traceError(`Digital Thread server error: ${e.message}`);
+            this.stop();
         });
     }
 

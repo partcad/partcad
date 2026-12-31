@@ -687,3 +687,26 @@ def test_an_ide_that_failed_to_collect_its_state_says_why(monkeypatch):
 def test_state_with_no_ide_is_no_ide(no_ide):
     with pytest.raises(client.ViewerNotAvailable):
         client.state()
+
+
+def test_a_show_goes_to_the_window_it_names_and_the_next_to_the_next(ide):
+    """A daemon serves several windows: one connection at a time, moved to whichever port is asked (#1150)."""
+    other = FakeIde()
+    try:
+        client.show(protocol.make_node(b"glTF"), name="//pkg:a", port=other.port)
+        client.show(protocol.make_node(b"glTF"), name="//pkg:b")
+        client.show(protocol.make_node(b"glTF"), name="//pkg:c", port=other.port)
+        client.clear(port=other.port)
+
+        assert [m.get("name") for m in other.received] == ["//pkg:a", "//pkg:c", None]
+        assert [m["name"] for m in ide.received] == ["//pkg:b"]
+        assert other.received[-1]["type"] == protocol.MSG_CLEAR
+    finally:
+        client.disconnect()
+        other.close()
+
+
+@pytest.mark.parametrize("override, expected", [("4567", 4567), ("0", None), ("x", None), (None, None)])
+def test_the_stated_port_is_only_one_the_variable_names(override, expected):
+    environ = {} if override is None else {"PARTCAD_IDE_PORT": override}
+    assert client.stated_port(environ) == expected

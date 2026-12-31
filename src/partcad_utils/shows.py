@@ -65,6 +65,39 @@ def wanted() -> bool:
     return take is not None and take is not nobody
 
 
+# Where on this machine the shows of this request go: the port of the editor
+# window whose connection it came in on, as that connection said with
+# ``viewer.port`` (#1150). A daemon serves every window of its workspace, and
+# each window listens on a port of its own; None is the port the process's
+# environment names, or the protocol's constant.
+_port: "contextvars.ContextVar[Optional[int]]" = contextvars.ContextVar("partcad_show_port", default=None)
+
+
+def editor_port(value: Any) -> Optional[int]:
+    """'value' as an editor's port, 1..65535, or None where it is not one."""
+    if isinstance(value, bool) or not isinstance(value, int) or not 1 <= value <= 65535:
+        return None
+    return value
+
+
+@contextlib.contextmanager
+def to_port(port: Optional[int]) -> Iterator[None]:
+    """Send every show made while this is entered to the editor at 'port'; None changes nothing."""
+    if port is None:
+        yield
+        return
+    token = _port.set(port)
+    try:
+        yield
+    finally:
+        _port.reset(token)
+
+
+def port() -> Optional[int]:
+    """The port of the editor this request's shows go to, or None for the process's own."""
+    return _port.get()
+
+
 def can_show(method: Any) -> bool:
     """Whether a request of ``method`` can show something: no other is given a parameter it does not know."""
     from .staging import INSTANTIATE_METHOD

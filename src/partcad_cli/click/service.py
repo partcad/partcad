@@ -120,6 +120,10 @@ def run(
     tell_level = getattr(conn, "tell_level", None)
     if tell_level is not None:
         tell_level()
+    # And which editor window it is in, for what it shows to go there (#1150).
+    tell_viewer_port = getattr(conn, "tell_viewer_port", None)
+    if tell_viewer_port is not None:
+        tell_viewer_port()
 
     def observe(event_method, event_params):
         _on_event(event_method, event_params)

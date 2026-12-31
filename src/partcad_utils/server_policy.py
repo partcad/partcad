@@ -42,7 +42,7 @@ ROLES = (VIEWER, EDITOR, ADMINISTRATOR)
 
 # The methods the daemon's reader answers beside its registry (see
 # 'partcad_service_json_rpc.transport'), which a client sends all the same.
-READER_METHODS = ("log.mode", "$/cancelRequest", "daemon.stop", "daemon.settings", RESTART_METHOD)
+READER_METHODS = ("log.mode", "viewer.port", "$/cancelRequest", "daemon.stop", "daemon.settings", RESTART_METHOD)
 
 # Every method of the daemon, and the least role that may call it *whatever its
 # parameters*: the stricter answer where they decide ('_BY_PARAMETERS').
@@ -56,6 +56,10 @@ METHOD_ACCESS = {
     "rpc.discover": VIEWER,
     "version": VIEWER,
     "log.mode": VIEWER,
+    # Where the client's editor listens: what this machine's shows of its
+    # requests go to (#1150). A server shows nothing on its own machine for
+    # anybody ('rpc.methods._shown_to_whoever_asked'), so nothing is opened by it.
+    "viewer.port": VIEWER,
     "$/cancelRequest": VIEWER,
     "context.create": VIEWER,
     "ensure_loaded": VIEWER,

@@ -64,6 +64,21 @@ STATE_TIMEOUT = 20.0
 _PORT_RE = re.compile(r"\A[0-9]+\Z")
 
 
+def stated_port(environ=None) -> Optional[int]:
+    """The port PARTCAD_IDE_PORT names, or None where it names none ('_port()' says which do).
+
+    What a 'pc' in an editor's terminal tells the daemon its shows go to
+    (#1150): the extension sets it in the terminals of each window to the port
+    that window listens on.
+    """
+    override = (os.environ if environ is None else environ).get("PARTCAD_IDE_PORT")
+    if override is not None and _PORT_RE.match(override):
+        port = int(override)
+        if 1 <= port <= 65535:
+            return port
+    return None
+
+
 def _port() -> int:
     """The port to talk to.
 
@@ -78,12 +93,8 @@ def _port() -> int:
     means "any free port", which the far end of this protocol cannot find.
     Anything else falls back to the constant rather than failing.
     """
-    override = os.environ.get("PARTCAD_IDE_PORT")
-    if override is not None and _PORT_RE.match(override):
-        port = int(override)
-        if 1 <= port <= 65535:
-            return port
-    return PARTCAD_IDE_PORT
+    port = stated_port()
+    return PARTCAD_IDE_PORT if port is None else port
 
 
 class Connection:
@@ -235,13 +246,18 @@ _shared_lock = threading.Lock()
 _shared_connection = None
 
 
-def _send(message: dict, reply_timeout: float = REPLY_TIMEOUT) -> dict:
+def _send(message: dict, reply_timeout: float = REPLY_TIMEOUT, port: Optional[int] = None) -> dict:
     """Send a message over the shared connection, reconnecting once if it is stale (see '_exchange')."""
-    return _exchange(lambda connection: connection.send(message, reply_timeout=reply_timeout))
+    return _exchange(lambda connection: connection.send(message, reply_timeout=reply_timeout), port)
 
 
-def _exchange(converse):
+def _exchange(converse, port: Optional[int] = None):
     """Run 'converse(connection)' over the shared connection, again over a new one if it was stale.
+
+    'port' is the IDE window to talk to, None for the one '_port()' names. A
+    daemon serves every window of its workspace, each at a port of its own
+    (#1150), so the shared connection is to one window at a time: one to
+    another port is closed, and a new one opened.
 
     Stale means found gone ('Connection.lost'), and nothing else does: any other
     failure is about a message the IDE has. A reply timeout used to count as
@@ -255,10 +271,14 @@ def _exchange(converse):
     """
     global _shared_connection
 
+    port = port or _port()
     with _shared_lock:
+        if _shared_connection is not None and _shared_connection.port != port:
+            _shared_connection.close()
+            _shared_connection = None
         for attempt in (0, 1):
             if _shared_connection is None:
-                _shared_connection = Connection()
+                _shared_connection = Connection(port=port)
             try:
                 return converse(_shared_connection)
             except ViewerNotAvailable:
@@ -310,6 +330,7 @@ def show(
     configured_look=None,
     exploded=False,
     params=None,
+    port=None,
 ) -> dict:
     """Display one already-tessellated object in the IDE's Digital Thread.
 
@@ -365,6 +386,9 @@ def show(
 
     'params' is the values 'obj' was built with, by parameter (see
     'protocol.KEY_PARAMS'), sent only when it declares any.
+
+    'port' is the IDE window to show it in, None for the one '_port()' names:
+    what a daemon passes for the window whose request it is serving (#1150).
     """
     if tab is not None and tab not in protocol.viewer_tab_ids():
         raise ValueError("not a Digital Thread tab: %r (one of %s)" % (tab, ", ".join(protocol.viewer_tab_ids())))
@@ -408,7 +432,7 @@ def show(
         message[protocol.KEY_EXPLODED] = True
     if params:
         message[protocol.KEY_PARAMS] = dict(params)
-    return _exchange(lambda connection: _show(connection, message, reply_timeout))
+    return _exchange(lambda connection: _show(connection, message, reply_timeout), port)
 
 
 def _named_by_content(obj: dict) -> dict:
@@ -570,9 +594,9 @@ def _send_geometry(connection, payloads: dict, reply_timeout: float) -> None:
         flush()
 
 
-def clear() -> dict:
-    """Empty the viewer."""
-    return _send({"type": protocol.MSG_CLEAR, "id": uuid.uuid4().hex})
+def clear(port: Optional[int] = None) -> dict:
+    """Empty the viewer of the window at 'port', None for the one '_port()' names."""
+    return _send({"type": protocol.MSG_CLEAR, "id": uuid.uuid4().hex}, port=port)
 
 
 def state(reply_timeout: float = STATE_TIMEOUT) -> dict:
