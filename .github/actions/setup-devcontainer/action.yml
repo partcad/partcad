@@ -44,7 +44,8 @@ runs:
         BRANCH_SANITIZED: ${{ steps.extract_branch.outputs.BRANCH_SANITIZED }}
         HEAD_COMMIT_MESSAGE: ${{ github.event.head_commit.message }}
       run: |
-        if [[ "X${HEAD_COMMIT_MESSAGE}" == "XVersion updated"* ]]; then
+        # The first line, whole: "Version 1.2.3 is supported (#1)" is no bump.
+        if [[ "${HEAD_COMMIT_MESSAGE%%$'\n'*}" =~ ^Version\ [0-9]+\.[0-9]+\.[0-9]+$ ]]; then
           # Do not add the branch name to the tag if the commit is created by "bumpversion"
           export IMAGE_TAG="${VERSION}"
         else

@@ -575,7 +575,10 @@ jobs:
           if gh release view "${TAG}" --repo "${REPO}" >/dev/null 2>&1; then
             gh release edit "${TAG}" --repo "${REPO}" --draft=true
           else
-            gh release create "${TAG}" --repo "${REPO}" --draft --notes ""
+            # What went into it: the version bump's message lists the pull
+            # requests since the last release ("dev-tools/ci/bump-version.sh").
+            git log -1 --format=%b "${GITHUB_SHA}" > release-notes.md
+            gh release create "${TAG}" --repo "${REPO}" --draft --notes-file release-notes.md
           fi
           # Files, never a glob: "dist/**" and its siblings are `bash` globs
           # that match directories as readily as files, and `gh` fails on a

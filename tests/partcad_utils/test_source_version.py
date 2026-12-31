@@ -28,7 +28,7 @@ def git(cwd, *args):
 
 @pytest.fixture
 def checkout(tmp_path):
-    """A git checkout whose last commit is a version bump to 1.2.3, as 'Version updated' writes it."""
+    """A git checkout whose last commit is a version bump to 1.2.3, as 'bump-version.sh' writes it."""
     root = tmp_path / "repo"
     package = root / "src" / "pkg"
     package.mkdir(parents=True)
@@ -39,7 +39,7 @@ def checkout(tmp_path):
     git(root, "add", "-A")
     git(root, "commit", "-q", "-m", "first")
     version_file.write_text('__version__ = "1.2.3"\n')
-    git(root, "commit", "-q", "-am", "Version updated from 1.2.2 to 1.2.3")
+    git(root, "commit", "-q", "-am", "Version 1.2.3")
     return root, str(version_file)
 
 

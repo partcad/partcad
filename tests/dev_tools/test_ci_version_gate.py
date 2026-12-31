@@ -89,7 +89,10 @@ def test_the_matrix_is_gated_on_the_version_bump(name):
     condition = gate_condition(workflow(name))
 
     assert "refs/heads/devel" in condition
-    assert "startsWith(github.event.head_commit.message, 'Version updated')" in condition
+    assert (
+        "(startsWith(github.event.head_commit.message, 'Version ')"
+        " && github.event.head_commit.author.name == 'github-actions[bot]')"
+    ) in condition
 
 
 @pytest.mark.parametrize("name", GATED)

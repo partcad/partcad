@@ -28,14 +28,21 @@ BUMP = """#!/bin/bash
 set -e
 part="${@: -1}"
 IFS=. read -r major minor patch < version
-old="$major.$minor.$patch"
 case "$part" in
   major) new="$((major + 1)).0.0" ;;
   minor) new="$major.$((minor + 1)).0" ;;
   patch) new="$major.$minor.$((patch + 1))" ;;
 esac
 echo "$new" > version
-git commit -qam "Version updated from $old to $new"
+message="Version $new"
+while [ $# -gt 0 ]; do
+  if [ "$1" = --message ]; then
+    message="${2//'{new_version}'/$new}"
+    message="${message//'{$PC_BUMP_CHANGES}'/"$PC_BUMP_CHANGES"}"
+  fi
+  shift
+done
+git commit -qam "$message"
 git tag -a "$new" -m "$new"
 """
 
@@ -68,7 +75,7 @@ class Repository:
         # --hard" rewrites the file bash is reading.
         shutil.copy(SCRIPT, self.author / "bump-version.sh")
         self.git(self.author, "add", ".")
-        self.land("Version updated from 1.2.2 to 1.2.3")
+        self.land("Version 1.2.3")
 
     def git(self, where, *arguments):
         command = ["git", "-C", str(where), *arguments]
@@ -99,6 +106,12 @@ class Repository:
         output, _ = process.communicate(timeout=120)
         return process.returncode, output
 
+    def release(self):
+        self.git(self.author, "push", "-q", "origin", "HEAD:main")
+
+    def message(self):
+        return self.git(self.origin, "log", "-1", "--format=%B", "devel")
+
     def subjects(self):
         return self.git(self.origin, "log", "--format=%s", "devel").splitlines()
 
@@ -112,15 +125,55 @@ def test_a_merge_is_bumped_and_tagged(repository):
     sha = repository.land("A fix (#1)")
     status, output = repository.bump(sha)
     assert status == 0, output
-    assert repository.subjects()[0] == "Version updated from 1.2.3 to 1.2.4"
+    assert repository.subjects()[0] == "Version 1.2.4"
     assert repository.git(repository.origin, "rev-parse", "1.2.4^{commit}") == repository.git(
         repository.origin, "rev-parse", "devel"
     )
 
 
+def test_the_message_lists_what_landed_since_the_last_release(repository):
+    """Since the release, not the last bump: any bump may be the one that is released."""
+    repository.land("In the last release (#1)")
+    repository.land("Version updated from 1.2.3 to 1.2.4")
+    repository.release()
+    repository.land("A fix (#2)")
+    repository.land("Version 1.2.5")
+    repository.land("[SKIP] A note (#3)")
+    sha = repository.land("Braces {x} & $HOME, 100% (#4)")
+    status, output = repository.bump(sha)
+    assert status == 0, output
+    assert repository.message().split("\n", 1)[1] == (
+        "\n- Braces {x} & $HOME, 100% (#4)\n- [SKIP] A note (#3)\n- A fix (#2)"
+    )
+
+
+def test_without_a_main_the_message_lists_what_landed_since_the_last_bump(repository):
+    repository.land("An older one (#1)")
+    repository.land("Version 1.2.4")
+    sha = repository.land("A fix (#2)")
+    status, output = repository.bump(sha)
+    assert status == 0, output
+    assert repository.message().split("\n", 1)[1] == "\n- A fix (#2)"
+
+
+def test_a_title_does_not_stop_ci_for_the_bump(repository):
+    repository.land("A typo [skip ci] (#1)")
+    sha = repository.land("Another [CI Skip] (#2)")
+    status, output = repository.bump(sha)
+    assert status == 0, output
+    assert repository.message().split("\n", 1)[1] == "\n- Another CI Skip (#2)\n- A typo skip ci (#1)"
+
+
+def test_a_title_that_only_starts_like_a_bump_is_not_one(repository):
+    sha = repository.land("Version 1.2.4 of the format (#1)")
+    status, output = repository.bump(sha)
+    assert status == 0, output
+    assert repository.message() == "Version 1.2.4\n\n- Version 1.2.4 of the format (#1)"
+
+
 def test_a_merge_that_is_in_a_bump_already_gets_no_other(repository):
     sha = repository.land("A fix (#1)")
-    repository.land("Version updated from 1.2.3 to 1.2.4")
+    repository.land("Version 1.2.4")
     before = repository.subjects()
     # A wait far longer than the test may take: there must be none.
     status, output = repository.bump(sha, quiet=600, max_wait=600)
@@ -131,7 +184,7 @@ def test_a_merge_that_is_in_a_bump_already_gets_no_other(repository):
 
 def test_what_asks_for_no_release_gets_none(repository):
     sha = repository.land("A fix (#1)")
-    repository.land("Version updated from 1.2.3 to 1.2.4")
+    repository.land("Version 1.2.4")
     repository.land("[SKIP] A note (#2)")
     before = repository.subjects()
     status, output = repository.bump(sha)
@@ -152,7 +205,7 @@ def test_the_largest_part_asked_for_is_what_moves(repository, subjects, version)
         sha = repository.land(subject)
     status, output = repository.bump(sha)
     assert status == 0, output
-    assert repository.subjects()[0] == "Version updated from 1.2.3 to " + version
+    assert repository.subjects()[0] == "Version " + version
 
 
 def test_what_lands_while_it_waits_is_in_the_same_bump(repository):
@@ -165,7 +218,7 @@ def test_what_lands_while_it_waits_is_in_the_same_bump(repository):
     output, _ = process.communicate(timeout=120)
     assert process.returncode == 0, output
     assert "waiting for it to be quiet again" in output
-    assert repository.subjects()[:3] == ["Version updated from 1.2.3 to 1.2.4", "Another (#2)", "A fix (#1)"]
+    assert repository.subjects()[:3] == ["Version 1.2.4", "Another (#2)", "A fix (#1)"]
 
 
 def test_it_does_not_wait_for_ever(repository):
@@ -173,7 +226,7 @@ def test_it_does_not_wait_for_ever(repository):
     status, output = repository.bump(sha, quiet=600, max_wait=2)
     assert status == 0, output
     assert "has not been quiet" in output
-    assert repository.subjects()[0] == "Version updated from 1.2.3 to 1.2.4"
+    assert repository.subjects()[0] == "Version 1.2.4"
 
 
 def test_a_fetch_that_fails_is_no_evidence_of_quiet(repository):
@@ -225,8 +278,11 @@ def test_a_push_that_asks_for_no_bump_does_not_displace_one_that_does():
     """GitHub keeps one pending run per group, so a run that does nothing has to be in another."""
     workflow = yaml.safe_load(WORKFLOW.read_text())
     group = workflow["concurrency"]["group"]
-    for marker in ("[SKIP]", "Version updated"):
-        condition = "startsWith(github.event.head_commit.message, '%s')" % marker
+    for condition in (
+        "startsWith(github.event.head_commit.message, '[SKIP]')",
+        "(startsWith(github.event.head_commit.message, 'Version ')"
+        " && github.event.head_commit.author.name == 'github-actions[bot]')",
+    ):
         assert condition in group
         assert "!" + condition in workflow["jobs"]["update_version_and_tag"]["if"]
     assert "github.sha" in group

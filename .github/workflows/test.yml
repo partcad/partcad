@@ -22,7 +22,7 @@ concurrency:
   # only one that runs the full matrix on devel, and neither is ever done again
   # for that version. Cancelling it is what left 0.7.180 without a KiCad image
   # on ghcr. See the same block in "test-dev.yml" for the dev container image.
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}${{ startsWith(github.event.head_commit.message, 'Version updated') && format('-{0}', github.sha) || '' }}
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}${{ (startsWith(github.event.head_commit.message, 'Version ') && github.event.head_commit.author.name == 'github-actions[bot]') && format('-{0}', github.sha) || '' }}
   cancel-in-progress: true
 
 env:
@@ -512,7 +512,7 @@ jobs:
         if: >-
           ${{ github.event_name == 'push'
           && github.ref == 'refs/heads/main'
-          && startsWith(github.event.head_commit.message, 'Version updated') }}
+          && (startsWith(github.event.head_commit.message, 'Version ') && github.event.head_commit.author.name == 'github-actions[bot]') }}
         env:
           PYTHONS: ${{ env.SANDBOX_IMAGE_PYTHONS }}
           IMAGE: ${{ env.CONTAINER_REGISTRY }}/${{ github.repository }}-container-python
@@ -789,7 +789,7 @@ jobs:
     # single job is skipped, and nothing anywhere says why.
     if: >-
       ${{ github.event_name != 'push' || github.ref != 'refs/heads/devel'
-      || startsWith(github.event.head_commit.message, 'Version updated')
+      || (startsWith(github.event.head_commit.message, 'Version ') && github.event.head_commit.author.name == 'github-actions[bot]')
       || github.event.repository.fork }}
     outputs:
       matrix: ${{ steps.set-matrix.outputs.matrix }}

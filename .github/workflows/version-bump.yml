@@ -7,17 +7,20 @@ permissions:
 
 # Only one bump may be in flight at a time. Without this, a burst of merges
 # starts a run each, every one of them reading `current_version` from its own
-# base and computing the same `{new_version}`; three commits titled "Version
-# updated from 0.7.160 to 0.7.161" were created within the same minute that
-# way. `cancel-in-progress` stays false because cancelling a *running* bump
+# base and computing the same `{new_version}`; three commits bumping 0.7.160
+# to 0.7.161 were created within the same minute that way. `cancel-in-progress` stays false because cancelling a *running* bump
 # would drop it; GitHub already collapses the queue to a single pending run,
 # which is the wanted behaviour for a burst.
 #
 # A push that asks for no bump -- the bump itself, or one marked [SKIP] -- is in
 # a group of its own. Its run does nothing, and in the shared group it would
 # take the place of the pending one, which does.
+#
+# The bump is told by its author as well as by its "Version <version>" subject,
+# here and in every other workflow: an expression has no pattern to match the
+# number with, and a pull request may well be called "Version the cache".
 concurrency:
-  group: version-bump-devel${{ (startsWith(github.event.head_commit.message, '[SKIP]') || startsWith(github.event.head_commit.message, 'Version updated')) && format('-{0}', github.sha) || '' }}
+  group: version-bump-devel${{ (startsWith(github.event.head_commit.message, '[SKIP]') || (startsWith(github.event.head_commit.message, 'Version ') && github.event.head_commit.author.name == 'github-actions[bot]')) && format('-{0}', github.sha) || '' }}
   cancel-in-progress: false
 
 jobs:
@@ -29,7 +32,7 @@ jobs:
     timeout-minutes: 50
     if: |
       !startsWith(github.event.head_commit.message, '[SKIP]') &&
-      !startsWith(github.event.head_commit.message, 'Version updated')
+      !(startsWith(github.event.head_commit.message, 'Version ') && github.event.head_commit.author.name == 'github-actions[bot]')
     environment:
       name: CD
 

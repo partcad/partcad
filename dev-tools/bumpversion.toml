@@ -4,7 +4,9 @@ commit = "true"
 commit_args = "--no-verify"
 tag = "true"
 tag_name = "{new_version}"
-message = "Version updated from {current_version} to {new_version}"
+# "dev-tools/ci/bump-version.sh" adds what went into it. CI tells a bump by this
+# subject: see "docs/notes/ci.md" before changing it.
+message = "Version {new_version}"
 
 # One distribution, one version, and this file is what moves it everywhere.
 #

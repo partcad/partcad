@@ -104,7 +104,7 @@ runs:
         IS_RELEASE_PUBLISH: >-
           ${{ (github.event_name == 'push'
           && github.ref == 'refs/heads/devel'
-          && startsWith(github.event.head_commit.message, 'Version updated'))
+          && (startsWith(github.event.head_commit.message, 'Version ') && github.event.head_commit.author.name == 'github-actions[bot]'))
           || github.event_name == 'workflow_dispatch' }}
         # A pull request whose head is in another repository, whose
         # `GITHUB_TOKEN` is read-only however the workflow declares its
