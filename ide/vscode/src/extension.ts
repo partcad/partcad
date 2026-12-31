@@ -30,7 +30,7 @@ import { createOutputChannel, isVirtualWorkspace, onDidChangeConfiguration, regi
 
 import { PartcadExplorer } from './PartcadExplorer';
 import { PartcadShops } from './PartcadShops';
-import { InspectOptions, PartcadInspector } from './PartcadInspector';
+import { InspectOptions, Inspection } from './inspection';
 import { PartcadContext } from './PartcadContext';
 import { PartcadLint } from './PartcadLint';
 import { registerSpellingDictionary } from './spelling';
@@ -76,7 +76,7 @@ let lsClient: PartcadBackend | undefined;
 let partcadExplorer: PartcadExplorer | undefined;
 let partcadExplorerView: vscode.TreeView<PartcadItem.PartcadItem | void>;
 let partcadContext: PartcadContext | undefined;
-let partcadInspector: PartcadInspector | undefined;
+let inspection: Inspection | undefined;
 let partcadLint: PartcadLint | undefined;
 let partcadViewer: PartcadViewer | undefined;
 let partcadViewerServer: PartcadViewerServer | undefined;
@@ -99,7 +99,7 @@ const linkHost: LinkHost = {
     packageOfFile: async (file) => partcadExplorer?.packageOfFile(file),
     reveal: async (kind, pkg, name) => partcadExplorer?.reveal(kind, pkg, name),
     configOf: (pkg) => partcadExplorer?.packageConfigPath(pkg),
-    keepEditor: () => partcadInspector?.keepEditor(),
+    keepEditor: () => inspection?.keepEditor(),
 };
 
 /** What "View in Digital Thread" on an editor's title bar needs: the Explorer, and the panel. */
@@ -118,7 +118,7 @@ async function goToRowDeclaration(row: PartcadItem.PartcadItem | undefined): Pro
         // An inspection still on its way -- the first click of a double-click,
         // or a click just before "Go to Declaration" -- may yet open the
         // object's source over the declaration this opens.
-        partcadInspector?.keepEditor();
+        inspection?.keepEditor();
         await goToDeclaration(row, (pkg) => partcadExplorer?.packageConfigPath(pkg));
     }
 }
@@ -129,7 +129,7 @@ async function goToRowDeclaration(row: PartcadItem.PartcadItem | undefined): Pro
  * it awaits (see `InspectOptions.claims`).
  */
 function claimsNow(options: InspectOptions | undefined): InspectOptions {
-    return { ...options, claims: options?.claims ?? partcadInspector?.claimsSoFar() };
+    return { ...options, claims: options?.claims ?? inspection?.claimsSoFar() };
 }
 
 /**
@@ -504,15 +504,15 @@ async function activateTrusted(context: vscode.ExtensionContext): Promise<void> 
                     // if (partcadExplorerView?.selection.length === 1) {
                     //     let selected = partcadExplorerView.selection[0];
                     //     if (selected.itemType === PartcadItem.ITEM_TYPE_PART) {
-                    //         await partcadInspector?.inspectPart(selected, {});
+                    //         await inspection?.inspectPart(selected, {});
                     //     } else if (selected.itemType === PartcadItem.ITEM_TYPE_ASSEMBLY) {
-                    //         await partcadInspector?.inspectAssembly(selected, {});
+                    //         await inspection?.inspectAssembly(selected, {});
                     //     }
                     // }
                 }),
                 lsClient.onNotification('?/partcad/showPartDone', async () => {
                     await vscode.commands.executeCommand('setContext', 'partcad.itemSelected', true);
-                    partcadInspector?.showDone();
+                    inspection?.showDone();
                 }),
                 lsClient.onNotification('?/partcad/exportPartDone', async () => {
                     await vscode.commands.executeCommand('setContext', 'partcad.itemSelected', true);
@@ -632,7 +632,7 @@ async function activateTrusted(context: vscode.ExtensionContext): Promise<void> 
         currentItemParams = {};
 
         partcadExplorer?.clearItems();
-        await partcadInspector?.clear();
+        await inspection?.clear();
     };
 
     // Reconnecting after the service went away on its own, which is not what
@@ -774,7 +774,7 @@ async function activateTrusted(context: vscode.ExtensionContext): Promise<void> 
             currentItemParams = {};
 
             partcadExplorer?.clearItems();
-            await partcadInspector?.clear();
+            await inspection?.clear();
 
             // The bundle upgrades itself by running its own `pc upgrade`, so
             // the extension and the CLI upgrade by the same code. That takes the
@@ -875,7 +875,7 @@ async function activateTrusted(context: vscode.ExtensionContext): Promise<void> 
                 await vscode.commands.executeCommand('setContext', 'partcad.itemSelected', false);
 
                 partcadExplorer?.clearItems();
-                await partcadInspector?.clear();
+                await inspection?.clear();
 
                 await vscode.commands.executeCommand('partcad.loadPackage', uri[0].fsPath);
             }
@@ -1194,7 +1194,7 @@ location: [[100, 0, 0], [0, 0, 1], 0]
             // The claims so far go with the click, taken before anything is
             // awaited: a second click claims the editor while this one is on
             // its way to the inspection.
-            const options: InspectOptions = { claims: partcadInspector?.claimsSoFar() };
+            const options: InspectOptions = { claims: inspection?.claimsSoFar() };
             await vscode.commands.executeCommand(row.open.command, ...(row.open.arguments ?? []), false, options);
         }),
         registerCommand('partcad.goToDeclaration', (row?: PartcadItem.PartcadItem) => goToRowDeclaration(row)),
@@ -1241,7 +1241,7 @@ location: [[100, 0, 0], [0, 0, 1], 0]
             // itemToSelectOnRestart = pkg.itemPath;
 
             await vscode.commands.executeCommand('setContext', 'partcad.itemSelected', true);
-            await partcadInspector?.inspectPackage(pkg);
+            inspection?.shownWithoutRender('package', pkg);
             // And in the Digital Thread: its requirements, its revisions and what
             // uses it, which the panel asks the daemon for as it does about any
             // object (see 'PartcadViewer.showPackage'). The row's 'name' is the
@@ -1300,7 +1300,7 @@ location: [[100, 0, 0], [0, 0, 1], 0]
                 itemToSelectOnRestart = sketch.itemPath;
             }
             await vscode.commands.executeCommand('setContext', 'partcad.itemSelected', true);
-            await partcadInspector?.inspectSketch(sketch, params, asked);
+            await inspection?.inspectSketch(sketch, params, asked);
             await vscode.commands.executeCommand('partcad.getStats');
         }),
         registerCommand(`partcad.inspectInterface`, async (intf, params, doNotMemorize, options?: InspectOptions) => {
@@ -1313,7 +1313,7 @@ location: [[100, 0, 0], [0, 0, 1], 0]
                 itemToSelectOnRestart = intf.itemPath;
             }
             await vscode.commands.executeCommand('setContext', 'partcad.itemSelected', true);
-            await partcadInspector?.inspectInterface(intf, params, asked);
+            await inspection?.inspectInterface(intf, params, asked);
             await vscode.commands.executeCommand('partcad.getStats');
         }),
         registerCommand(`partcad.inspectPart`, async (part, params, doNotMemorize, options?: InspectOptions) => {
@@ -1326,12 +1326,12 @@ location: [[100, 0, 0], [0, 0, 1], 0]
                 itemToSelectOnRestart = part.itemPath;
             }
             await vscode.commands.executeCommand('setContext', 'partcad.itemSelected', true);
-            await partcadInspector?.inspectPart(part, params, asked);
+            await inspection?.inspectPart(part, params, asked);
             await vscode.commands.executeCommand('partcad.getStats');
         }),
         // An object's type, changed: the user is asked, the object is
-        // converted, and what it is afterwards is returned for the Inspector to
-        // show (see 'convertObject.ts').
+        // converted, and what it is afterwards is returned to be shown
+        // again (see 'convertObject.ts').
         registerCommand(`partcad.changeType`, async (object, to) =>
             convertObject(object, to, {
                 editing: () => partcadExplorer?.editing,
@@ -1344,16 +1344,23 @@ location: [[100, 0, 0], [0, 0, 1], 0]
                     ),
             }),
         ),
+        // The Details drawer's Type list, in the Digital Thread: the object on
+        // screen converted, and shown again as it is afterwards.
+        registerCommand(`partcad.changeShownType`, async (kind, item, to) => {
+            if (isConvertKind(kind) && item && typeof to === 'string') {
+                await inspection?.changeType(kind, item, to);
+            }
+        }),
         // The Explorer's "Convert to" menu: one command per type, each shown on
         // the rows that can become it (see 'PartcadItem'). Through the
-        // Inspector, so that it shows the object again if it is the one on
-        // screen, as it does when the type is changed there.
+        // inspection, so that the object is shown again if it is the one on
+        // screen, as it is when the type is changed in the Details drawer.
         ...OFFERED_TARGETS.map((type) =>
             registerCommand(`partcad.convertTo.${type}`, async (row?: PartcadItem.PartcadItem) => {
                 if (row === undefined || !isConvertKind(row.itemType)) {
                     return;
                 }
-                await partcadInspector?.changeType(
+                await inspection?.changeType(
                     row.itemType,
                     { name: row.name, pkg: row.pkg, config: row.config, itemPath: row.itemPath },
                     type,
@@ -1377,7 +1384,7 @@ location: [[100, 0, 0], [0, 0, 1], 0]
                 itemToSelectOnRestart = assy.itemPath;
             }
             await vscode.commands.executeCommand('setContext', 'partcad.itemSelected', true);
-            await partcadInspector?.inspectAssembly(assy, params, asked);
+            await inspection?.inspectAssembly(assy, params, asked);
             await vscode.commands.executeCommand('partcad.getStats');
         }),
         registerCommand(`partcad.inspectScene`, async (scene, params, doNotMemorize, options?: InspectOptions) => {
@@ -1390,7 +1397,7 @@ location: [[100, 0, 0], [0, 0, 1], 0]
                 itemToSelectOnRestart = scene.itemPath;
             }
             await vscode.commands.executeCommand('setContext', 'partcad.itemSelected', true);
-            await partcadInspector?.inspectScene(scene, params, asked);
+            await inspection?.inspectScene(scene, params, asked);
             await vscode.commands.executeCommand('partcad.getStats');
         }),
         registerCommand(`partcad.inspectSoftware`, async (software) => {
@@ -1403,22 +1410,29 @@ location: [[100, 0, 0], [0, 0, 1], 0]
             // put back in an editor.
 
             await vscode.commands.executeCommand('setContext', 'partcad.itemSelected', true);
-            await partcadInspector?.inspectSoftware(software);
+            inspection?.shownWithoutRender('software', software);
+            // In the Digital Thread like every other kind: its header, what it
+            // is required to be and what became of it. A file and no shape, so
+            // there is no render to ask for and the show is made by the host
+            // (see 'PartcadViewer.showSoftware').
+            if (typeof software?.pkg === 'string' && typeof software?.name === 'string') {
+                partcadViewer?.showSoftware(software.pkg, software.name);
+            }
             await vscode.commands.executeCommand('partcad.getStats');
         }),
         registerCommand(`partcad.inspectCmf`, async (declaration) => {
             // What an object is in, not an object: there is no render to ask
             // for and no file of its own to reopen after a restart, so it is
-            // shown the way software is in the Inspector - by what it says of
-            // itself - and in the Digital Thread as its CMF tab alone, which
-            // asks the daemon the rest (see 'PartcadViewer.showDeclaration').
+            // shown by the host, in the Digital Thread, as its header and its
+            // CMF tab alone, which ask the daemon the rest (see
+            // 'PartcadViewer.showDeclaration').
             currentItemType = declaration.kind;
             currentItemName = declaration.name;
             currentItemPackage = declaration.pkg;
             currentItemParams = {};
 
             await vscode.commands.executeCommand('setContext', 'partcad.itemSelected', true);
-            await partcadInspector?.inspectCmf(declaration);
+            inspection?.shownWithoutRender(declaration.kind ?? 'cmf', declaration);
             partcadViewer?.showDeclaration(declaration.pkg, declaration.name, declaration.kind);
             await vscode.commands.executeCommand('partcad.getStats');
         }),
@@ -1538,17 +1552,21 @@ location: [[100, 0, 0], [0, 0, 1], 0]
         quotesChanged: () => quotes.refresh(),
     }).register(context);
 
-    /* Instantiate the inspector */
-    partcadInspector = new PartcadInspector(context.extensionUri);
-    context.subscriptions.push(vscode.window.registerWebviewViewProvider(PartcadInspector.viewType, partcadInspector));
+    /* What shows an object: the render asked for, and what is on screen asked of the panel. */
+    inspection = new Inspection({
+        shows: (kind, pkg, name) => partcadViewer?.shows(kind, pkg, name) ?? false,
+        typeUnchanged: (kind, pkg, name, value) => partcadViewer?.typeUnchanged(kind, pkg, name, value),
+    });
 
-    // `pc ide state`: what the three views show, asked over the viewer's socket.
-    // Wired once all three exist; until then the server answers that the window
-    // is not ready rather than reporting half of it.
+    // `pc ide state`: what the window shows, asked over the viewer's socket.
+    // Wired once the views exist; until then the server answers that the window
+    // is not ready rather than reporting half of it. The `inspector` entry is
+    // the Digital Thread's header and its drawers: the view it was named after
+    // is gone, and what reads the entry is not.
     partcadViewerServer.setStateProvider(() =>
         collectIdeState({
             explorer: partcadExplorerView as unknown as vscode.TreeView<ExplorerItemLike>,
-            inspector: partcadInspector,
+            inspector: { state: async () => (await partcadViewer?.inspectorState()) ?? null },
             viewer: partcadViewer,
             extensionVersion: context.extension?.packageJSON?.version ?? '',
         }),

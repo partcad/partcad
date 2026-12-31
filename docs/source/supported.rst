@@ -246,8 +246,9 @@ The Digital Thread
 ==================
 
 - Object-Oriented Programming approach to maintaining part interfaces and mating information
-- Live preview of 3D models while working in Visual Studio Code, with the requirements an object declares
-  and whether ``pc qual test`` finds them met, 2D renders, dimensioned drawings, engineering analysis, the
+- Live preview of 3D models while working in Visual Studio Code, under a header that says what the object is,
+  where its parameters are set and what ``pc info`` says of it, with the requirements an object declares
+  and whether ``pc qual test`` finds them met, its description and the images it was modeled from, 2D renders, dimensioned drawings, engineering analysis, the
   build-or-buy decision, the bill of materials, the assembly instructions and supplier quotes on tabs beside
   the 3D view, and a software fallback that still draws the model in a window with no WebGL, such as a
   virtual machine or a remote desktop (see :doc:`/tools_vscode`)
@@ -255,8 +256,8 @@ The Digital Thread
   MuJoCo from the plugin package for that engine, SolidCraft from its plugin package. Installed locally, or
   run in a container when it is not; an object the application cannot read is converted on the way, and
   what is edited there is brought back into the object's own file when it closes
-- Ask the IDE what it is showing (``pc ide state``): the Explorer's selection, the Inspector's parameters,
-  and the Digital Thread's tab, filters and a screenshot, for an AI agent working beside you to look at what
+- Ask the IDE what it is showing (``pc ide state``): the Explorer's selection, the object on screen with
+  its parameters, and the Digital Thread's tab, filters and a screenshot, for an AI agent working beside you to look at what
   you see
 
 =======

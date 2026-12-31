@@ -12,7 +12,7 @@ import * as fs from 'fs';
 import * as net from 'net';
 import * as os from 'os';
 
-import { inspectorState } from '../../PartcadInspector';
+import { inspectorState } from '../../inspection';
 import { explorerEntry } from '../../ideState';
 import { PartcadViewerServer } from '../../viewer/PartcadViewerServer';
 import { writeScreenshot } from '../../viewer/PartcadViewer';

@@ -5,11 +5,11 @@
 #
 """`pc ide state` -- what the PartCAD IDE on this machine is showing, as data.
 
-Three views, as one document: the PartCAD Explorer (what is selected in it, by
-full path and kind), the PartCAD Inspector (the selected object's properties, its
-parameters and what each field holds now) and the Digital Thread (the tab and
-sub-tab on screen, the filter and the selections of every sub-tab, and a
-screenshot of the one on screen). It is what an agent working beside a person
+One document: the PartCAD Explorer (what is selected in it, by full path and
+kind), the object on screen (under 'inspector': its properties, its parameters
+and what each field of the Digital Thread's Parameters drawer holds now) and
+the Digital Thread (the tab and sub-tab on screen, the filter and the
+selections of every sub-tab, and a screenshot of the one on screen). It is what an agent working beside a person
 reads to know what that person is looking at, and what a bug report attaches.
 
 Asked of the IDE over the socket it already listens on for 'show' (see
@@ -28,8 +28,8 @@ from partcad_ide_client import STATE_TIMEOUT, StateNotSupported, ViewerNotAvaila
 
 
 @click.command(
-    help="Print what the PartCAD IDE on this machine is showing: the Explorer's selection, the Inspector's "
-    "properties and parameters, and the Digital Thread's tab, sub-tab, filters, selections and a screenshot."
+    help="Print what the PartCAD IDE on this machine is showing: the Explorer's selection, the properties "
+    "and parameters of the object on screen, and the Digital Thread's tab, sub-tab, filters, selections and a screenshot."
 )
 @click.option("--json", "as_json", is_flag=True, help="Print JSON")
 @click.option("--yaml", "as_yaml", is_flag=True, help="Print YAML (the default)")

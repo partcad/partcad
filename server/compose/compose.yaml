@@ -11,7 +11,7 @@ name: partcad-server
 
 services:
   server:
-    image: ghcr.io/partcad/partcad:${PARTCAD_VERSION:-0.10.168}
+    image: ghcr.io/partcad/partcad:${PARTCAD_VERSION:-0.10.169}
     command: [partcad-json-rpc, --http, --config, /etc/partcad/server.yaml]
     restart: unless-stopped
     # Longer than 'shutdown.grace', for what is still running to be let go of.

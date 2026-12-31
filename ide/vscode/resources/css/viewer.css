@@ -31,6 +31,616 @@ body {
     font-size: var(--vscode-font-size);
 }
 
+/*
+ * The object header: the row at the very top that says what is on screen, and
+ * the drawer that opens between it and the tab strip ('objectHeader.ts').
+ *
+ * A container of its own, so that what it drops when the panel is narrow is
+ * decided by its own width and not the window's: the kind's name first, then
+ * the value chips, which are in the Parameters drawer anyway. The package
+ * elides before the name does, and the name and the two toggles always stay.
+ */
+.object-header {
+    display: flex;
+    flex: 0 0 auto;
+    align-items: center;
+    gap: 0.5rem;
+    min-width: 0;
+    padding: 0.3rem 0.6rem;
+    border-bottom: 1px solid var(--vscode-panel-border, transparent);
+    container-type: inline-size;
+    container-name: object-header;
+}
+
+.object-kind {
+    display: inline-flex;
+    flex: 0 0 auto;
+    align-items: center;
+    gap: 0.3rem;
+    padding: 0.05rem 0.4rem;
+    border-radius: 3px;
+    background: var(--vscode-badge-background);
+    color: var(--vscode-badge-foreground);
+    font-size: 0.8em;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+}
+
+.object-kind-icon,
+.object-glyph,
+.object-chevron {
+    flex: 0 0 auto;
+    width: 1em;
+    height: 1em;
+    fill: currentColor;
+}
+
+.object-kind-icon {
+    width: 1.15em;
+    height: 1.15em;
+}
+
+.object-path {
+    display: flex;
+    flex: 0 1 auto;
+    align-items: baseline;
+    min-width: 0;
+    white-space: nowrap;
+}
+
+/* Gives way a thousand times sooner than the name: the package elides first. */
+.object-package {
+    flex: 0 1000 auto;
+    min-width: 0;
+    overflow: hidden;
+    color: var(--vscode-descriptionForeground);
+    text-overflow: ellipsis;
+}
+
+.object-colon {
+    flex: 0 0 auto;
+    color: var(--vscode-descriptionForeground);
+}
+
+.object-name {
+    flex: 0 1 auto;
+    min-width: 3ch;
+    overflow: hidden;
+    color: var(--vscode-foreground);
+    font-weight: 600;
+    text-overflow: ellipsis;
+}
+
+.object-copy,
+.object-toggle,
+.object-value,
+.details-link,
+.parameter-reset {
+    border: none;
+    background: transparent;
+    color: inherit;
+    font-family: inherit;
+    font-size: inherit;
+    cursor: pointer;
+}
+
+.object-copy {
+    display: inline-flex;
+    flex: 0 0 auto;
+    align-items: center;
+    padding: 0.15rem;
+    border-radius: 3px;
+    color: var(--vscode-descriptionForeground);
+}
+
+.object-copy:hover,
+.object-toggle:hover:enabled,
+.object-value:hover {
+    background: var(--vscode-toolbar-hoverBackground, transparent);
+    color: var(--vscode-foreground);
+}
+
+.object-copy:focus-visible,
+.object-toggle:focus-visible,
+.object-value:focus-visible,
+.details-link:focus-visible,
+.parameter-reset:focus-visible,
+.parameter-segment:focus-visible,
+.describe-thumbnail:focus-visible,
+.describe-attach:focus-visible,
+.describe-remove:focus-visible {
+    outline: 1px solid var(--vscode-focusBorder);
+    outline-offset: -1px;
+}
+
+.object-values {
+    display: flex;
+    flex: 0 1 auto;
+    gap: 0.3rem;
+    min-width: 0;
+    overflow: hidden;
+}
+
+.object-value {
+    display: inline-flex;
+    flex: 0 0 auto;
+    align-items: center;
+    gap: 0.3rem;
+    padding: 0.05rem 0.45rem;
+    border: 1px solid var(--vscode-panel-border, var(--vscode-contrastBorder, transparent));
+    border-radius: 1em;
+    font-size: 0.9em;
+    white-space: nowrap;
+}
+
+/* The dot that says "not at its default", in the colour the editor marks a modified file with. */
+.object-modified {
+    flex: 0 0 auto;
+    width: 0.45em;
+    height: 0.45em;
+    border-radius: 50%;
+    background: var(--vscode-gitDecoration-modifiedResourceForeground, var(--vscode-editorWarning-foreground));
+}
+
+.object-toggles {
+    display: flex;
+    flex: 0 0 auto;
+    gap: 0.2rem;
+    margin-left: auto;
+}
+
+.object-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    padding: 0.15rem 0.5rem;
+    border-radius: 3px;
+    color: var(--vscode-descriptionForeground);
+    white-space: nowrap;
+}
+
+.object-toggle.open {
+    background: var(--vscode-toolbar-activeBackground, var(--vscode-toolbar-hoverBackground, transparent));
+    color: var(--vscode-foreground);
+}
+
+.object-toggle:disabled {
+    opacity: 0.5;
+    cursor: default;
+}
+
+.object-toggle.open .object-chevron {
+    transform: rotate(180deg);
+}
+
+.object-badge {
+    min-width: 1.2em;
+    padding: 0 0.3em;
+    border-radius: 1em;
+    background: var(--vscode-badge-background);
+    color: var(--vscode-badge-foreground);
+    font-size: 0.8em;
+    text-align: center;
+}
+
+@container object-header (max-width: 34rem) {
+    .object-values {
+        display: none;
+    }
+}
+
+@container object-header (max-width: 26rem) {
+    .object-kind-label {
+        display: none;
+    }
+}
+
+/* Between the row and the tabs: it pushes them down, is never taller than a
+   part of the panel, and scrolls inside itself. */
+.object-drawer {
+    flex: 0 0 auto;
+    max-height: 45vh;
+    overflow: auto;
+    border-bottom: 1px solid var(--vscode-panel-border, transparent);
+    background: var(--vscode-sideBar-background, transparent);
+    container-type: inline-size;
+    container-name: object-drawer;
+}
+
+.object-drawer-pane {
+    padding: 0.5rem 0.7rem;
+}
+
+.object-drawer .placeholder,
+.object-drawer .error {
+    margin: 0;
+}
+
+/* The Parameters drawer: a cell per parameter, as many across as fit. */
+.parameters-grid {
+    /* A fieldset, for its 'disabled': none of what a browser gives one. */
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    border: none;
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr));
+    gap: 0.6rem 1rem;
+}
+
+.parameter {
+    display: flex;
+    flex-direction: column;
+    gap: 0.15rem;
+    min-width: 0;
+}
+
+.parameter-head {
+    display: flex;
+    align-items: center;
+    gap: 0.35rem;
+    min-height: 1.4em;
+}
+
+.parameter-dot {
+    visibility: hidden;
+}
+
+.parameter.modified .parameter-dot {
+    visibility: visible;
+}
+
+.parameter-name {
+    overflow: hidden;
+    font-weight: 600;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.parameter-reset {
+    margin-left: auto;
+    padding: 0 0.3em;
+    color: var(--vscode-textLink-foreground);
+    font-size: 0.85em;
+}
+
+.parameter-reset:hover {
+    text-decoration: underline;
+}
+
+.parameter-type,
+.parameter-note,
+.details-note {
+    color: var(--vscode-descriptionForeground);
+    font-size: 0.85em;
+}
+
+.parameter-control {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    min-width: 0;
+}
+
+.parameter-control.array {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.1rem;
+}
+
+.parameter-control input[type='text'],
+.parameter-control input[type='number'],
+.parameter-control select,
+.details-type {
+    box-sizing: border-box;
+    width: 100%;
+    min-width: 0;
+    padding: 0.15em 0.35em;
+    border: 1px solid var(--vscode-input-border, var(--vscode-panel-border, transparent));
+    border-radius: 2px;
+    background: var(--vscode-input-background);
+    color: var(--vscode-input-foreground);
+    font-family: inherit;
+    font-size: inherit;
+}
+
+.parameter-control select,
+.details-type {
+    border-color: var(--vscode-dropdown-border, var(--vscode-input-border, transparent));
+    background: var(--vscode-dropdown-background, var(--vscode-input-background));
+    color: var(--vscode-dropdown-foreground, var(--vscode-input-foreground));
+}
+
+.parameter-control.slider input[type='range'] {
+    flex: 1 1 auto;
+    min-width: 3rem;
+    accent-color: var(--vscode-button-background);
+}
+
+.parameter-control.slider input[type='number'] {
+    flex: 0 0 5.5em;
+    width: 5.5em;
+}
+
+.parameter-control :focus-visible,
+.details-type:focus-visible {
+    outline: 1px solid var(--vscode-focusBorder);
+    outline-offset: -1px;
+}
+
+.parameter-check {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+}
+
+.parameter-check input {
+    accent-color: var(--vscode-button-background);
+}
+
+.parameter-segments {
+    display: inline-flex;
+    border: 1px solid var(--vscode-input-border, var(--vscode-panel-border, transparent));
+    border-radius: 3px;
+    overflow: hidden;
+}
+
+.parameter-segment {
+    padding: 0.15em 0.6em;
+    border: none;
+    border-right: 1px solid var(--vscode-input-border, var(--vscode-panel-border, transparent));
+    background: var(--vscode-input-background);
+    color: var(--vscode-input-foreground);
+    font-family: inherit;
+    font-size: inherit;
+    cursor: pointer;
+}
+
+.parameter-segment:last-child {
+    border-right: none;
+}
+
+.parameter-segment.chosen {
+    background: var(--vscode-button-background);
+    color: var(--vscode-button-foreground);
+}
+
+.parameters-foot {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+    margin-top: 0.6rem;
+    padding-top: 0.5rem;
+    border-top: 1px solid var(--vscode-panel-border, transparent);
+}
+
+.parameters-status {
+    flex: 1 1 auto;
+    color: var(--vscode-descriptionForeground);
+}
+
+.parameters-status.error {
+    color: var(--vscode-errorForeground);
+}
+
+/* The Details drawer: what it is on the left, what pc info says on the right;
+   one above the other where the panel is narrow. */
+.details-drawer {
+    display: grid;
+    grid-template-columns: minmax(14rem, 1fr) minmax(0, 1.4fr);
+    gap: 1rem;
+    align-items: start;
+}
+
+@container object-drawer (max-width: 40rem) {
+    .details-drawer {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}
+
+.details-list {
+    display: grid;
+    grid-template-columns: max-content minmax(0, 1fr);
+    gap: 0.25rem 0.8rem;
+    margin: 0;
+}
+
+.details-list dt {
+    color: var(--vscode-descriptionForeground);
+}
+
+.details-list dd {
+    min-width: 0;
+    margin: 0;
+    overflow-wrap: anywhere;
+}
+
+.details-list dd.wide {
+    white-space: pre-wrap;
+}
+
+.details-link {
+    padding: 0;
+    color: var(--vscode-textLink-foreground);
+    text-align: left;
+    overflow-wrap: anywhere;
+}
+
+.details-link:hover {
+    color: var(--vscode-textLink-activeForeground, var(--vscode-textLink-foreground));
+    text-decoration: underline;
+}
+
+.details-type {
+    width: auto;
+    max-width: 100%;
+}
+
+.details-info {
+    display: flex;
+    flex-direction: column;
+    gap: 0.3rem;
+    min-width: 0;
+}
+
+.details-command {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+}
+
+.details-command code {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    font-family: var(--vscode-editor-font-family, monospace);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.details-text {
+    max-height: 30vh;
+    margin: 0;
+    padding: 0.4rem 0.5rem;
+    overflow: auto;
+    border: 1px solid var(--vscode-panel-border, transparent);
+    border-radius: 2px;
+    background: var(--vscode-textCodeBlock-background, var(--vscode-editor-background));
+    font-family: var(--vscode-editor-font-family, monospace);
+    font-size: var(--vscode-editor-font-size, 0.9em);
+    white-space: pre;
+}
+
+/* What the Requirements tab opens with: the description, and the images ('describe.ts'). */
+.describe {
+    display: flex;
+    flex-direction: column;
+    gap: 0.6rem;
+    margin-bottom: 0.8rem;
+    padding-bottom: 0.8rem;
+    border-bottom: 1px solid var(--vscode-panel-border, transparent);
+}
+
+.describe .requirements-list-head {
+    margin: 0 0 0.2rem;
+}
+
+.describe-text {
+    margin: 0;
+    white-space: pre-wrap;
+}
+
+.describe-readonly {
+    padding: 0 0.4em;
+    border: 1px solid var(--vscode-panel-border, transparent);
+    border-radius: 1em;
+    color: var(--vscode-descriptionForeground);
+    font-size: 0.8em;
+}
+
+.describe-field {
+    box-sizing: border-box;
+    width: 100%;
+    padding: 0.3em 0.4em;
+    border: 1px solid var(--vscode-input-border, var(--vscode-panel-border, transparent));
+    border-radius: 2px;
+    background: var(--vscode-input-background);
+    color: var(--vscode-input-foreground);
+    font-family: inherit;
+    font-size: inherit;
+    resize: vertical;
+}
+
+.describe-field:focus-visible {
+    outline: 1px solid var(--vscode-focusBorder);
+    outline-offset: -1px;
+}
+
+.describe-images {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.6rem;
+}
+
+.describe-image {
+    display: flex;
+    flex-direction: column;
+    gap: 0.15rem;
+    width: 7.5rem;
+    margin: 0;
+}
+
+.describe-thumbnail,
+.describe-attach {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 7.5rem;
+    height: 5.5rem;
+    padding: 0;
+    border: 1px solid var(--vscode-panel-border, var(--vscode-contrastBorder, transparent));
+    border-radius: 3px;
+    background: var(--vscode-editor-background);
+    color: var(--vscode-descriptionForeground);
+    font-family: inherit;
+    font-size: inherit;
+    cursor: pointer;
+}
+
+.describe-thumbnail img {
+    max-width: 100%;
+    max-height: 100%;
+    object-fit: contain;
+}
+
+.describe-attach {
+    border-style: dashed;
+}
+
+.describe-attach:hover:enabled,
+.describe-attach.over {
+    border-color: var(--vscode-focusBorder);
+    color: var(--vscode-foreground);
+}
+
+.describe-attach:disabled {
+    opacity: 0.5;
+    cursor: default;
+}
+
+.describe-image figcaption {
+    display: flex;
+    align-items: center;
+    gap: 0.2rem;
+    font-size: 0.85em;
+}
+
+.describe-caption {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.describe-remove {
+    flex: 0 0 auto;
+    padding: 0 0.3em;
+    border: none;
+    border-radius: 2px;
+    background: transparent;
+    color: var(--vscode-descriptionForeground);
+    font-size: 1.1em;
+    line-height: 1;
+    cursor: pointer;
+}
+
+.describe-remove:hover:enabled {
+    background: var(--vscode-toolbar-hoverBackground, transparent);
+    color: var(--vscode-errorForeground);
+}
+
 .tabs {
     display: flex;
     flex: 0 0 auto;

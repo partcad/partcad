@@ -143,15 +143,36 @@ import {
 } from './comments';
 import type { CmfChoice } from './choice';
 import { CmfView } from './cmf';
+import { declaredName, valueTexts } from '../common/objectParams';
+import { DescriptionEdit, DescriptionView } from './describe';
+import { DetailsDrawer } from './detailsDrawer';
 import { el, empty, placeholder, Waiting, working } from './dom';
+import {
+    Drawer,
+    HeaderModel,
+    ObjectHeader,
+    PARAMETRIC_KINDS,
+    isAskable,
+    referenceOf,
+    toggleStates,
+} from './objectHeader';
+import { ParametersDrawer } from './parametersDrawer';
 import { geometryCache } from './geometryCache';
 import { Explosion } from './explode';
 import { HeldForShow } from './held';
 import { LabelBoxes, Labels, renderOptions } from './labels';
 import { LOOK_CHANGED } from './look';
 import {
+    applyParameters,
     askComments as askHostComments,
+    changeType,
     copyText,
+    editDescription,
+    keepState,
+    keptState,
+    openImage,
+    openPackageFolder,
+    sendHeaderState,
     dismissMessage,
     fetchDetails,
     cancelTab,
@@ -200,7 +221,16 @@ import {
     FetchTabMessage,
     FormatsQuery,
     GuideData,
+    HeaderId,
     HostMessage,
+    REQUIRED_KINDS,
+    isSecondaryGroup,
+    panelGroups,
+    ObjectDescription,
+    ObjectInfo,
+    ObjectParameters,
+    ShownTarget,
+    isHeaderId,
     PlanData,
     MaterialCluster,
     MaterialClustersData,
@@ -554,6 +584,322 @@ const requirementsView = new RequirementsView(panes.requirements, {
     onUnmet: (count) =>
         tabs.setCount('requirements', count, `${count} ${count === 1 ? 'requirement is' : 'requirements are'} not met`),
 });
+// ---------------------------------------------------------------------------
+// The object header, and the drawers under it
+// ---------------------------------------------------------------------------
+
+/** Under which key of what this webview keeps across a reload the open drawer is. */
+const KEPT_DRAWER = 'drawer';
+
+/** The drawer that was open when the webview last ran, if one was. */
+function keptDrawer(): Drawer | undefined {
+    const kept = keptState()[KEPT_DRAWER];
+    return kept === 'parameters' || kept === 'details' ? kept : undefined;
+}
+
+/**
+ * What the daemon has said of the object on screen: what it is
+ * ('describe.object'), and what it declares and is built with ('params.object',
+ * or the sentence saying why that is not known). Kept while the same
+ * declaration is shown again - an edit saved, other values applied - so that
+ * the drawers do not empty while they are asked again.
+ */
+let headerDescription: ObjectDescription | undefined;
+let headerParameters: ObjectParameters | string | undefined;
+
+/** The declaration the header's answers are of: its package, its kind and the name it is declared under. */
+let headerOf = '';
+
+/** Whether 'pc info' has been asked about the object as it is shown now. */
+let infoAsked = false;
+
+/** Which answer each of the header's questions waits for; see 'awaiting'. */
+const headerAwaiting = new Map<HeaderId, number>();
+
+/** The changes sent and not yet answered, by their tokens. */
+let parametersApplying: number | undefined;
+let descriptionEditing: number | undefined;
+
+/** The declaration a show is of, whatever values it is shown with. */
+function declarationOf(message: ShowMessage | undefined): string {
+    return message === undefined
+        ? ''
+        : `${message.package ?? ''}\n${declaredName(message.name ?? '')}\n${message.kind ?? ''}`;
+}
+
+/** What a change made in the header is about: the object on screen. */
+function shownTarget(): ShownTarget | undefined {
+    if (shown === undefined || !isAskable(shown)) {
+        return undefined;
+    }
+    return { package: shown.package ?? '', name: shown.name ?? '', kind: shown.kind ?? '' };
+}
+
+/** The values the object on screen is built with: the show's, or what the daemon answered for an older PartCAD's. */
+function appliedValues(): Record<string, unknown> | undefined {
+    const answered = typeof headerParameters === 'object' ? headerParameters.applied : undefined;
+    return shown?.params ?? answered ?? undefined;
+}
+
+function headerModel(): HeaderModel | undefined {
+    if (shown === undefined) {
+        return undefined;
+    }
+    const declared = typeof headerParameters === 'string' ? headerParameters : headerParameters?.parameters;
+    return {
+        kind: shown.kind,
+        package: shown.package,
+        name: shown.name,
+        declared,
+        applied: Array.isArray(declared) ? valueTexts(declared, appliedValues()) : undefined,
+    };
+}
+
+function askHeader(id: HeaderId): void {
+    lastToken += 1;
+    headerAwaiting.set(id, lastToken);
+    fetchTab({ type: 'fetchTab', tab: id, token: lastToken });
+}
+
+/** Ask what 'pc info' says of the object as it is shown, once per show: when the Details drawer is open. */
+function askInfo(): void {
+    if (infoAsked || shownTarget() === undefined) {
+        return;
+    }
+    infoAsked = true;
+    detailsDrawer.setInfoBusy(working('Asking PartCAD what pc info says of this…'));
+    askHeader('details');
+}
+
+/** Whether the object on screen has a description and images at the top of its Requirements tab. */
+function describedInTab(message: ShowMessage | undefined): boolean {
+    return requirementsOffered(message);
+}
+
+/** Ask for the description and the images, as bytes: when the Requirements tab is looked at. */
+function askDescription(): void {
+    if (!describedInTab(shown)) {
+        descriptionView.clear();
+        return;
+    }
+    descriptionView.setBusy(working('Asking PartCAD how this is described…'));
+    askHeader('description');
+}
+
+const objectHeader = new ObjectHeader(
+    byId('object-header'),
+    byId('object-drawer'),
+    {
+        onCopy: (reference) => copyText(reference, `Copied ${reference}`),
+        onDrawer: (remembered, drawn) => {
+            keepState({ [KEPT_DRAWER]: remembered ?? null });
+            if (drawn === 'details') {
+                askInfo();
+            }
+        },
+    },
+    keptDrawer(),
+);
+
+const parametersDrawer = new ParametersDrawer(objectHeader.paneOf('parameters'), {
+    onApply: (values) => {
+        const target = shownTarget();
+        if (target === undefined) {
+            parametersDrawer.applyDone('Nothing is shown to apply them to.');
+            return;
+        }
+        lastToken += 1;
+        parametersApplying = lastToken;
+        applyParameters({ type: 'applyParameters', token: lastToken, target, values });
+    },
+});
+
+const detailsDrawer = new DetailsDrawer(objectHeader.paneOf('details'), {
+    onChangeType: (to) => {
+        const target = shownTarget();
+        if (target !== undefined) {
+            changeType({ type: 'changeType', target, to });
+        }
+    },
+    onOpenPackage: (name) => openPackageFolder(name),
+    onOpenSource: (path) => openSource(path),
+    onOpenDeclaration: () => {
+        const target = shownTarget();
+        if (target !== undefined && target.kind !== 'package') {
+            openDeclaration(target.package, target.kind, declaredName(target.name));
+        } else if (headerDescription?.declared_in) {
+            openSource(headerDescription.declared_in);
+        }
+    },
+    onCopy: (text) => copyText(text, 'Copied the command'),
+});
+
+/** Send a change to the description or the images; with 'pick', after the host has had a file picked. */
+function sendDescriptionEdit(edit: DescriptionEdit, pick = false): void {
+    const target = shownTarget();
+    if (target === undefined) {
+        descriptionView.editFailed('Nothing is shown to change.');
+        return;
+    }
+    lastToken += 1;
+    descriptionEditing = lastToken;
+    editDescription({ type: 'editDescription', token: lastToken, target, edit, pick: pick || undefined });
+}
+
+const descriptionView = new DescriptionView({
+    onEdit: (edit) => sendDescriptionEdit(edit),
+    onAttach: (images) => sendDescriptionEdit({ images }, true),
+    onOpen: (image) => {
+        const target = shownTarget();
+        if (target !== undefined) {
+            openImage({ type: 'openImage', target, path: image.url ?? image.path });
+        }
+    },
+});
+requirementsView.setLead(descriptionView.element);
+
+/**
+ * A show: say what is on screen at once, from the show itself, and ask the
+ * daemon the rest. What was known is kept while the same declaration is shown
+ * again, and dropped for another.
+ */
+function showHeader(message: ShowMessage): void {
+    headerAwaiting.clear();
+    // Not 'parametersApplying': the show Apply asked for arrives before the
+    // word that it was made, and the drawer waits for that word.
+    const of = declarationOf(message);
+    const askable = isAskable(message);
+    if (of !== headerOf || !askable) {
+        headerDescription = undefined;
+        headerParameters = undefined;
+        descriptionEditing = undefined;
+        descriptionView.clear();
+        detailsDrawer.setBusy(askable ? working('Asking PartCAD what this is…') : 'This shape belongs to no package.');
+        parametersDrawer.setBusy(
+            askable ? working('Asking PartCAD what parameters this declares…') : 'This shape belongs to no package.',
+        );
+    } else if (typeof headerParameters === 'object' && (message.params === undefined || message.params === null)) {
+        // The same declaration, perhaps with other values, from a PartCAD that
+        // does not say them: what was answered for the last instance is not this one's.
+        headerParameters = { ...headerParameters, applied: undefined };
+    } else if (typeof headerParameters === 'object') {
+        parametersDrawer.show(of, headerParameters.parameters, appliedValues());
+    }
+    headerOf = of;
+    // What 'pc info' said was of the object as it was shown before.
+    infoAsked = false;
+    detailsDrawer.setInfoBusy('Open this drawer to see what pc info says.');
+    objectHeader.show(headerModel());
+    if (!askable) {
+        return;
+    }
+    askHeader('header');
+    if (PARAMETRIC_KINDS.includes(message.kind ?? '')) {
+        askHeader('parameters');
+    }
+    if (objectHeader.drawn === 'details') {
+        askInfo();
+    }
+}
+
+/** Nothing is shown: no row, and nothing kept of the last object. */
+function clearHeader(): void {
+    headerAwaiting.clear();
+    headerDescription = undefined;
+    headerParameters = undefined;
+    headerOf = '';
+    infoAsked = false;
+    parametersApplying = undefined;
+    descriptionEditing = undefined;
+    descriptionView.clear();
+    objectHeader.show(undefined);
+}
+
+/** A question of the header's was taken back: it is asked again by whatever asks next. */
+function onHeaderCancelled(id: HeaderId, token: number): void {
+    if (headerAwaiting.get(id) !== token) {
+        return;
+    }
+    headerAwaiting.delete(id);
+    if (id === 'details') {
+        infoAsked = false;
+    }
+}
+
+/** One of the header's questions was answered. */
+function onHeaderData(id: HeaderId, token: number, data: unknown, error: string | undefined): void {
+    if (headerAwaiting.get(id) !== token) {
+        // For an object no longer on screen, or asked again since.
+        return;
+    }
+    headerAwaiting.delete(id);
+    // The daemon answers nothing, having said why in its log, where the package is not loaded.
+    const failure = error ?? (data ? undefined : 'PartCAD did not say: the package of this object is not loaded.');
+    if (id === 'header') {
+        if (failure !== undefined) {
+            detailsDrawer.showError(failure);
+            return;
+        }
+        headerDescription = data as ObjectDescription;
+        detailsDrawer.show(headerDescription);
+    } else if (id === 'parameters') {
+        if (failure !== undefined) {
+            headerParameters = failure;
+            parametersDrawer.showError(failure);
+        } else {
+            headerParameters = data as ObjectParameters;
+            parametersDrawer.show(headerOf, headerParameters.parameters ?? [], appliedValues());
+        }
+        objectHeader.show(headerModel());
+    } else if (id === 'details') {
+        if (failure !== undefined) {
+            detailsDrawer.showInfoError(failure);
+        } else {
+            detailsDrawer.showInfo(data as ObjectInfo);
+        }
+    } else if (failure !== undefined) {
+        descriptionView.showError(failure);
+    } else {
+        descriptionView.show(data as ObjectDescription);
+    }
+}
+
+/** The description or the images were changed, or were not: say so, and read them again. */
+function onDescriptionEdited(token: number, error: string | undefined): void {
+    if (token !== descriptionEditing) {
+        // Sent for an object no longer on screen: it was made all the same.
+        return;
+    }
+    descriptionEditing = undefined;
+    if (error !== undefined) {
+        descriptionView.editFailed(error);
+        return;
+    }
+    descriptionView.edited();
+    askHeader('description');
+    askHeader('header');
+}
+
+/** What the header and its drawers say now, for 'pc ide state'. */
+function headerState(): Record<string, unknown> {
+    const model = headerModel();
+    if (model === undefined) {
+        return { drawer: null, remembered: objectHeader.open ?? null };
+    }
+    const states = toggleStates(model);
+    return {
+        reference: referenceOf(model),
+        drawer: objectHeader.drawn ?? null,
+        remembered: objectHeader.open ?? null,
+        toggles: {
+            parameters: { enabled: !states.parameters.disabled, hint: states.parameters.hint },
+            details: { enabled: !states.details.disabled, hint: states.details.hint },
+        },
+        properties: headerDescription !== undefined ? detailsDrawer.properties : null,
+        values: parametersDrawer.values,
+    };
+}
+
 /**
  * A package's Contents tab: its README, parsed here into a document of the
  * parser's own and copied out of it node by node (see 'contents.ts'). A file it
@@ -3038,9 +3384,6 @@ const DETAILS_BATCH = 6;
 /** Which half of the Build tab is in flight: the plan, or the pages. */
 let buildPhase: 'plan' | 'document' = 'plan';
 
-/** The kinds of object that can declare requirements. */
-const REQUIRED_KINDS = ['part', 'assembly', 'scene', 'sketch', 'package'];
-
 /**
  * The kinds of object that can declare simulations. A scene is one: a stack of
  * blocks is an arrangement rather than a product, and claims to stand.
@@ -3145,49 +3488,35 @@ function reset(tab: TabId): HTMLElement {
  * of its tabs is.
  */
 function tabsFor(message: ShowMessage | undefined): TabSpec[] {
-    if (isDeclaration(message?.kind)) {
-        // What an object is in, not an object: Design alone, which is no
-        // choice, so the strip is not drawn and the group is simply open.
-        return [{ id: 'design', label: 'Design', pane: panes.design }];
-    }
-    // In front of the rest, for every object that can declare requirements, and
-    // always enabled for one: one that declares none is where the first is
-    // added. Secondary, so that a show opens on Design rather than on it.
-    const required: TabSpec[] = requirementsOffered(message)
-        ? [{ id: 'requirements', label: 'Requirements', pane: panes.requirements, secondary: true }]
-        : [];
-    const design: TabSpec = { id: 'design', label: 'Design', pane: panes.design };
-    const operations = operationsGroup(message);
     const kind = message?.kind;
-    if (kind === 'interface') {
-        // Ports rather than a shape: nothing to analyse, make or test, and no
-        // requirements of its own - the 3D view of it, and what became of it.
-        return [design, operations];
-    }
-    if (kind === 'sketch') {
-        // Flat: it is drawn rather than turned, and it is made and tested as
-        // part of whatever extrudes it.
-        return [...required, design, operations];
-    }
-    if (kind === 'package') {
-        // Not an object: no shape at all. Its own requirements, what it holds
-        // - the document 'pc design render' writes of it - and its history. The tab
-        // last opened is opened again, as on any strip, when a package has it
-        // (Operations); otherwise Contents, the first that is not secondary,
-        // as an object opens on its design.
-        return [...required, { id: 'contents', label: 'Contents', pane: panes.contents }, operations];
-    }
-    return [
-        ...required,
-        design,
-        {
+    // Which groups a kind has, and in what order, is 'panelGroups'; what each is here.
+    const specs: Partial<Record<TabId, TabSpec>> = {
+        // In front of the rest, for every kind that can declare requirements,
+        // and always enabled for one: one that declares none is where the
+        // first is added. Secondary, so that a show opens on Design rather than
+        // on it - but for software, which has no design to open on.
+        requirements: {
+            id: 'requirements',
+            label: 'Requirements',
+            pane: panes.requirements,
+            secondary: isSecondaryGroup(kind, 'requirements'),
+        },
+        // What a package holds - the document 'pc design render' writes of it.
+        // The tab last opened is opened again, as on any strip, when a package
+        // has it (Operations); otherwise Contents, the first that is not
+        // secondary, as an object opens on its design.
+        contents: { id: 'contents', label: 'Contents', pane: panes.contents },
+        // For what an object is in, the one group there is: no choice, so the
+        // strip is not drawn and the group is simply open.
+        design: { id: 'design', label: 'Design', pane: panes.design },
+        analysis: {
             id: 'analysis',
             label: 'Analysis',
             pane: panes.analysis,
             disabled: !Tabs.anyEnabled(analysisTabsFor(message)),
             hint: analysisGroupHint(message, analyses),
         },
-        {
+        manufacturing: {
             id: 'manufacturing',
             label: 'Manufacturing',
             pane: panes.manufacturing,
@@ -3197,9 +3526,13 @@ function tabsFor(message: ShowMessage | undefined): TabSpec[] {
         // Always enabled: every object has tests, and 'pc qual test' says of
         // every one of them whether it applies - so the group is, whatever the
         // object simulates.
-        { id: 'qualification', label: 'Qualification', pane: panes.qualification },
-        operations,
-    ];
+        qualification: { id: 'qualification', label: 'Qualification', pane: panes.qualification },
+        operations: operationsGroup(message),
+    };
+    return panelGroups(kind)
+        .filter((group) => group !== 'requirements' || requirementsOffered(message))
+        .map((group) => specs[group])
+        .filter((spec): spec is TabSpec => spec !== undefined);
 }
 
 /** The Operations group, enabled while any of its tabs is. */
@@ -3536,6 +3869,8 @@ async function show(message: ShowMessage): Promise<void> {
     requested.clear();
     heldClusters.reset();
     resetComments();
+    // First of all: what is on screen, said above everything that waits.
+    showHeader(message);
     for (const tab of DATA_TABS) {
         reset(tab);
     }
@@ -3888,6 +4223,7 @@ function showView(message: ShowMessage): void {
 function clear(): void {
     generation += 1;
     shown = undefined;
+    clearHeader();
     showFinding(undefined);
     heldClusters.reset();
     resetComments();
@@ -4436,6 +4772,8 @@ function onLeafSelected(tab: TabId): void {
     }
     if (tab === 'requirements') {
         verifyRequirements();
+        // And what the tab opens with: the description, and the images as bytes.
+        askDescription();
         return;
     }
     if (tab === 'contents') {
@@ -4507,6 +4845,10 @@ function onLeafSelected(tab: TabId): void {
  * with) is asked again when the tab is next looked at.
  */
 function onTabCancelled(tab: FetchedId, token: number): void {
+    if (isHeaderId(tab)) {
+        onHeaderCancelled(tab, token);
+        return;
+    }
     const formatted = formatsCancels.get(token);
     formatsAnswers.delete(token);
     formatsCancels.delete(token);
@@ -4560,6 +4902,10 @@ function onTabCancelled(tab: FetchedId, token: number): void {
 }
 
 function onTabData(tab: FetchedId, token: number, data: unknown, error: string | undefined): void {
+    if (isHeaderId(tab)) {
+        onHeaderData(tab, token, data, error);
+        return;
+    }
     const formatted = formatsAnswers.get(token);
     if (formatted !== undefined) {
         // What a tab's types read, asked under a token of its own: see 'askFormats'.
@@ -5197,6 +5543,8 @@ function collectState(): Record<string, unknown> {
     }
     return {
         subject: shown ? { name: shown.name, kind: shown.kind, package: shown.package } : null,
+        // The row above the tabs: how the object is spelled, and which drawer is open under it.
+        header: headerState(),
         tab: tab ?? null,
         subTab: subTab ?? null,
         study: study ?? null,
@@ -5269,6 +5617,30 @@ window.addEventListener('message', (event: MessageEvent<HostMessage>) => {
         activityBanners.show(message.snapshot);
     } else if (message.type === 'requirementEdited') {
         onRequirementEdited(message);
+    } else if (message.type === 'descriptionEdited') {
+        onDescriptionEdited(message.token, message.error);
+    } else if (message.type === 'parametersApplied') {
+        if (message.token === parametersApplying) {
+            parametersApplying = undefined;
+            parametersDrawer.applyDone(message.error);
+        }
+    } else if (message.type === 'typeUnchanged') {
+        // Only if that object is still the one shown: another has a list of its own.
+        if (
+            shown !== undefined &&
+            shown.kind === message.kind &&
+            shown.package === message.package &&
+            declaredName(shown.name ?? '') === declaredName(message.name)
+        ) {
+            detailsDrawer.typeUnchanged(message.value);
+        }
+    } else if (message.type === 'headerState') {
+        sendHeaderState({
+            type: 'headerState',
+            token: message.token,
+            properties: headerDescription !== undefined ? detailsDrawer.properties : undefined,
+            values: parametersDrawer.values,
+        });
     } else if (message.type === 'opsWritten') {
         onOpsWritten(message);
     } else if (

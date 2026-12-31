@@ -335,7 +335,7 @@ export async function expand(page, texts) {
     }
 }
 
-/** Select an Explorer row: PartCAD shows what it is in the Inspector and the Digital Thread. */
+/** Select an Explorer row: PartCAD shows what it is in the Digital Thread. */
 export async function select(page, text, level) {
     await (await row(page, text, level)).click();
     await sleep(1500);
@@ -492,6 +492,31 @@ export async function tab(page, ...ids) {
         await sleep(2000);
     }
     await sleep(settle);
+}
+
+/**
+ * Open one of the two drawers under the Digital Thread's object header -
+ * 'parameters' or 'details' - by its toggle, as a person would, and leave it
+ * open if it already is. The header has to be drawn, which it is once anything
+ * is shown; a toggle that does not apply to the object is disabled, and that is
+ * an error here, since there would be nothing to picture.
+ */
+export async function drawer(page, name) {
+    const frame = await viewer(page);
+    const toggle = frame.locator(`#object-toggle-${name}`);
+    await toggle.waitFor({ state: 'visible', timeout: 120000 });
+    // Disabled until the daemon has said what the object declares: wait for that.
+    const deadline = Date.now() + 120000;
+    while ((await toggle.isDisabled()) && Date.now() < deadline) {
+        await sleep(500);
+    }
+    if (await toggle.isDisabled()) {
+        throw new Error(`the '${name}' drawer does not apply: ${await toggle.getAttribute('title')}`);
+    }
+    if ((await toggle.getAttribute('aria-expanded')) !== 'true') {
+        await toggle.click();
+    }
+    await sleep(1500);
 }
 
 /**

@@ -4295,6 +4295,19 @@ def test_adhoc_render_reports_a_failed_render(monkeypatch, tmp_path):
 # reads as.
 
 
+# The kinds of requirement and the section each is in, as 'requirements_edit.KINDS' has them.
+_REQUIREMENT_KINDS = {
+    "feature": "features",
+    "param": "parameters",
+    "port": "ports",
+    "interface": "interfaces",
+    "physics": "physics",
+    "match": "match",
+    "price": "price",
+    "has": "has",
+}
+
+
 def _requirements_session(monkeypatch, kind="part", name="plate", physics=(), match=()):
     """A session whose 'partcad.requirements' records what it is asked, declaring the physics and match requirements
     given.
@@ -4348,6 +4361,11 @@ def _requirements_session(monkeypatch, kind="part", name="plate", physics=(), ma
                 "matched_object_async": matched_object_async,
                 # The parameters a form for a parameter requirement offers.
                 "declared_parameters": lambda obj: dict((getattr(obj, "config", None) or {}).get("parameters") or {}),
+                # What a kind of object may require ('REQUIRED_OF'): every section, here.
+                "required_of": lambda kind: types.SimpleNamespace(sections=tuple(_REQUIREMENT_KINDS.values())),
+                "physics_fields_of": lambda kind: {},
+                "has_names_of": lambda kind: [],
+                "DIMENSIONS": "dimensions",
             },
             # What the answer says besides the report: the section as written,
             # and whether 'requirements.add' could change it.
@@ -4357,6 +4375,7 @@ def _requirements_session(monkeypatch, kind="part", name="plate", physics=(), ma
                 "physics_fields": lambda: {},
                 "has_names": lambda: [],
                 "offered_names": lambda package, config, name: {},
+                "KINDS": _REQUIREMENT_KINDS,
             },
             "partcad.scenario_conditions": {"fields": lambda: {}},
             "partcad.shape_config": {"final_config": lambda obj: getattr(obj, "config", None) or {}},
@@ -6317,9 +6336,9 @@ def test_a_named_slow_assembly_is_still_staged_without_it(monkeypatch):
 
 # ---- converting an object --------------------------------------------------
 #
-# `pc convert`, and the editor extension's Inspector, whose part type is a list
+# `pc convert`, and the editor extension's Details drawer, whose part type is a list
 # of the formats a part can be converted into. What is pinned is that the
-# package written is read again before anything asks about it -- the Inspector
+# package written is read again before anything asks about it -- the drawer
 # shows the part as it now is straight after the answer -- and that an object
 # with nothing to convert is refused rather than reported as an internal error.
 
@@ -7099,7 +7118,7 @@ def test_a_cancelled_request_stops_before_it_builds_the_object_it_names():
         operations.inspect_assembly(session, {"package": "//", "name": "top"})
 
     assert assembly.shown is False
-    # Not reported as shown: the Inspector counts this request out by its error.
+    # Not reported as shown: the extension's inspection counts this request out by its error.
     assert (events.SHOW_PART_DONE, None) not in seen
 
 

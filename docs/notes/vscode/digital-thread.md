@@ -5,6 +5,9 @@ The viewer, its tabs and what they ask for. The Analysis and Multibody tabs are 
 End-to-end walkthrough, with the data flow diagram and what each tab is:
 [docs/partcad-viewer.md](../../../ide/vscode/docs/partcad-viewer.md).
 
+**Above the tabs is the object header** -- what is on screen, and the Parameters and Details drawers -- which is
+[object-header.md](./object-header.md)'s, with what the Requirements tab opens with and which tabs software has.
+
 `src/viewer/` is the extension-host half of the viewer: a TCP server on a constant loopback port
 (`PartcadViewerServer`) that `partcad` processes connect to, and the webview panel that displays what they
 send (`PartcadViewer`). `src/webview/` is what runs *inside* that webview: `viewer.ts` is the shell,
@@ -49,9 +52,11 @@ repository, which two dependencies can share) -- opened as a click on its folder
 (`partcad.openPackageFolder`: the row revealed, and its own command run; refused, as every PartCAD command is,
 while an object is edited in another application), or with `showPackage` where the Explorer does not list it. A
 link `packages` names is a package before it is anything else (`linkTarget`): a name like `//pkg/dep` is otherwise
-no link at all. The other kinds have fewer groups than a part as well (`tabsFor`, `designTabsFor`): an interface
+no link at all. The other kinds have fewer groups than a part as well (`panelGroups` in `messages.ts`, which `tabsFor` draws, and
+`designTabsFor`): an interface
 is Design with the 3D view alone (one tab, so no strip, and `transient` like a declaration's) and Operations; a
-sketch is Requirements when it declares any, Design with 2D and Draft, and Operations. A sketch's Draft asks for
+sketch is Requirements, Design with 2D and Draft, and Operations; and software, shown by the host too
+(`PartcadViewer.showSoftware`), is Requirements and Operations, opening on Requirements. A sketch's Draft asks for
 one view of its plane (`singleView`, `render.inline`'s `single_view`), which the daemon sends as the viewport
 and as `views` to the drawing implementation.
 
@@ -91,7 +96,7 @@ to buy it and the assembly instructions; then Qualification, a tab per subtype o
 and Topology, every test of theirs `pc qual test` runs, test by test, a topology finding with the place on the
 object it is about; Multibody, those same runs held to their criteria, in the state each ended in and on
 the bodies where it left them; and Other, the tests plugins supply, with what each tool reported. In
-front of all of them, for every part, assembly, scene and sketch, a Requirements tab, always enabled -- an object that
+front of all of them, for every part, assembly, scene, sketch and software object, a Requirements tab, always enabled -- an object that
 declares nothing yet is where its first requirement is added -- and `secondary`, so a show still opens on Design:
 asked about on every show (`requirements.check`, a declaration read) and verified when opened, by the same code as
 `pc req test`. Its forms and row buttons are `pc req add` and `pc req remove`: the webview posts `editRequirement`,

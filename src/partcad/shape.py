@@ -2756,10 +2756,27 @@ class Shape(ShapeConfiguration):
                     uncut=uncut,
                     look=self._look_for_viewer(ctx) if cam is None else None,
                     exploded=self._drawn_exploded(ctx),
+                    params=self.applied_parameters(),
                 )
         if made is not None:
             return {"stats": made.get("stats") or {}}
         return None
+
+    def applied_parameters(self) -> dict:
+        """The value of every parameter this object declares, as it is built: what a show says it with.
+
+        Through what it resolves to, as 'params.object' reads the declarations:
+        an alias declares nothing itself, and is an instance of its source.
+        """
+        from partcad_utils import parameters as pc_parameters
+
+        from .shape_config import final_config
+
+        config = final_config(self)
+        declared = config.get("parameters") if isinstance(config, dict) else None
+        if not isinstance(declared, dict) or not declared:
+            declared = self.config.get("parameters") if isinstance(self.config, dict) else None
+        return pc_parameters.applied_values(declared)
 
     def _drawn_exploded(self, ctx: Context) -> bool:
         """Whether this is an exploded view, which the viewer does not pull apart again. An assembly's to say."""

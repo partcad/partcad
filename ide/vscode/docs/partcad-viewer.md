@@ -1,10 +1,33 @@
 # Digital Thread
 
-The panel is a strip of tabs over one object, not a canvas:
+The panel is a header saying what is on screen, over a strip of tabs about that one object, not a canvas.
+
+## The object header
+
+At the very top, above the tab strip, whenever anything is shown: a part, an assembly, a scene, a sketch, an
+interface, software, a package, and a colour, a material or a finish.
+
+| | What it is | Where it comes from |
+| --- | --- | --- |
+| the kind chip | the Explorer's icon for the kind, and its name in capitals | the show's `kind` |
+| the path | the package, `:`, the name in bold; a package is its whole name | the show's `package` and `name` |
+| copy | the object as `pc` takes it, parameters included (`//pkg:name;thickness=6.5`) | the show, and what differs from the defaults |
+| value chips | one per parameter that is not at its default (`thickness = 6.5`); a click opens Parameters | the show's `params` (`KEY_PARAMS`) against the daemon's `params.object` |
+| **Parameters** | a drawer: a control per declared parameter, **Reset all to defaults**, **Apply** | the daemon's `params.object` (what `pc params --json` prints) |
+| **Details** | a drawer: what the object is, and what `pc info` says of it | the daemon's `describe.object`, and `info.object` asked for its answer as data |
+
+The Inspector view of the side bar is gone: it sat away from what it explained, and all it did is here. One
+drawer is open at a time, between the header and the tabs, with a capped height; which one is remembered from
+one object to the next and across a reload. A toggle that does not apply is disabled and says why. **Nothing is
+drawn again until Apply is pressed, or Enter in a field**, and a value is sent as typed, for the daemon to read.
+The Details drawer's Type is the list the Inspector had, with the same conversion behind it. See
+[object-header](../../../docs/notes/vscode/object-header.md) for how each is asked and kept.
+
+## The tabs
 
 | Tab | Shown for | Where it comes from |
 | --- | --- | --- |
-| **Requirements** | an object that declares `requirements:`, and a package | the daemon's `requirements.check` (the verdicts `pc qual test -f requirements` reaches) |
+| **Requirements** | a part, an assembly, a scene, a sketch, software and a package | the daemon's `requirements.check` (the verdicts `pc qual test -f requirements` reaches), and `describe.object` for the description and the images it opens with |
 | **Contents** | a package | the daemon's `render.readme` (the README `pc render` writes of it, as its `render:` section configures it) |
 | **3D** | everything | the viewer protocol, from whichever `partcad` asked for the shape to be shown |
 | **2D** | parts, assemblies, scenes, sketches | the daemon's `render.inline` (a picture `pc render` makes) |
@@ -24,7 +47,7 @@ The panel is a strip of tabs over one object, not a canvas:
 | **Other** | everything | the daemon's `qual.report` with `subtypes: ['other']` (the tests plugins supply that the object declares, and each tool's report) |
 
 The 3D view is what a show opens on: "show this part" means the geometry. Requirements is the one tab in front
-of it, and only for an object that declares any — see below. A package has no geometry, and opens on Contents, unless the tab last opened is Operations, which it has too. The rest are questions about
+of it, for every kind that can declare any — see below. A package has no geometry, and opens on Contents, unless the tab last opened is Operations, which it has too. The rest are questions about
 `<package>:<name>` that only the extension host can put to the daemon — the panel's CSP forbids every network
 request, and the daemon is behind a JSON-RPC connection anyway — so the renderer asks (`fetchTab`) and the host
 answers (`tabData`), the first time a tab is looked at. That is also why the show message carries the object's
@@ -502,6 +525,15 @@ the protocol has no authentication.
 | `src/viewer/PartcadViewer.ts` | The "Digital Thread" webview panel, and the tab fetches |
 | `src/viewer/links.ts` | Where a link of a package's document (the Contents tab) leads on this machine |
 | `src/webview/viewer.ts` | The panel shell inside the webview: tabs, routing |
+| `src/webview/objectHeader.ts` | The object header: the row, the two toggles, and which drawer is open |
+| `src/webview/parametersDrawer.ts` | The Parameters drawer: a control per declared parameter, Reset, Apply |
+| `src/webview/detailsDrawer.ts` | The Details drawer: what the object is, its Type list, and what `pc info` says |
+| `src/webview/describe.ts` | What the Requirements tab opens with: the description, and the images |
+| `src/webview/kindIcons.ts` | The icon and the name of each kind, for the header's chip |
+| `src/common/objectParams.ts` | How a parameter's value is written in a field, which differ from their defaults, and the object spelled with them |
+| `src/viewer/header.ts` | The host's half of the header: whether the type can be changed here, the object handed to an inspect command, the `inspector` entry of `pc ide state` |
+| `src/inspection.ts` | Showing an object: the render asked for and counted done, a superseded one cancelled, `keepEditor`, `changeType` |
+| `src/partcad/description.py` | An object's `desc:` and `images:`: read, and written into the declaration |
 | `src/webview/messages.ts` | The `postMessage` contract between the two, and the daemon payloads |
 | `src/webview/scene.ts` | The three.js renderer behind the 3D tab: the node tree as groups |
 | `src/webview/surface.ts` | What every 3D pane draws with: WebGL, else WebGPU, else the canvas painter |
@@ -827,11 +859,26 @@ answer for an older one is dropped: a bill of materials walks the whole assembly
 out to the network, so a round trip easily outlives a change of selection.
 
 **Requirements** is what the object was asked to be, which is read before what it is — so it is the one tab in
-front of Design, and it is there only for an object that declares a `requirements:` section: a tab with nothing
-to say in front of the strip would only push the others along. Whether there is one is asked on every show,
+front of Design, for every kind that can declare a `requirements:` section, whether it declares one yet or not:
+an object that requires nothing is where its first requirement is added. What it requires is asked on every show,
 like Build vs Buy, and it is cheap: `requirements.check` without `verify` reads the declaration and builds
-nothing. The strip is rebuilt when that answer changes whether the tab is offered, and a reader who was on the
-tab for the last object lands on it again.
+nothing. A reader who was on the tab for the last object lands on it again.
+
+It opens with what the object is, above what it is required to be: its **Description** (`desc:`), with an Edit
+button that turns it into a field with Save and Cancel, and its **Images** (`images:`), as thumbnails that open
+and can be removed, with an **Attach** tile that picks a file or takes a drop -- not for software or a package,
+which have no `images:`. Both are the daemon's (`describe.object`, `describe.edit`), written into the declaration
+as a requirement is, and read-only, saying why, wherever the requirements are. A file attached from outside the
+package is copied into its `images/` directory.
+
+Which kinds of requirement are offered depends on the kind of object, and is the daemon's to say (`kinds`,
+`physics_fields`, `has_names`, from `partcad.requirements.REQUIRED_OF`): a scene is offered no match, a sketch no
+match and no price and of physics its size alone -- the list is called **Size**, and asks for X and Y -- and
+software its features and nothing else. What is not offered is left out, as it always was for a package.
+
+**Software** is shown in the panel like every other kind: the header, and two tabs, Requirements and Operations
+(Revisions and Used By; Dependencies and Impact disabled). It opens on Requirements unless Operations was the tab
+last opened. There is no render to wait for, so it is shown by the host, as a package and a declaration are.
 
 Opening the tab is what asks for the verdicts (`verify: true`), and they are exactly what `pc qual test -f
 requirements` reaches, because both are `partcad/requirements.py`. While they are on the way every mark is

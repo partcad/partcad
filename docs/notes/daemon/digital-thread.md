@@ -105,13 +105,44 @@ What answers each tab of the IDE's viewer. The rest of the methods are in [metho
   from the tree it is built as (`partcad/physics.py`), while its ports are read off a tree that needs no build.
   Each line carries the `address` of the requirement it is of, and the answer carries the section itself --
   `section` as the object's own declaration holds it, `declared` as it is read -- with `editable` (null, or why the
-  requirements cannot be changed here) and what the forms offer (`physics_fields`, `has_names`,
+  requirements cannot be changed here) and what the forms offer (`kinds`, `physics_fields`, `has_names`,
   `condition_fields`, and the names of `requirements_edit.offered_names`). It is also `pc req list`.
+  **What is offered is narrowed by the kind of object, from one table**: `requirements.REQUIRED_OF`, which says for
+  a part, an assembly, a scene, a sketch, software and a package which sections its `requirements:` may hold, which
+  physical properties and which yes-or-no requirements. `kinds`, `physics_fields` and `has_names` are answered from
+  it for every kind (it used to be a package's alone), with `labels` and `vector_axes` where a kind calls something
+  otherwise -- a sketch's physics is its **Size**, in X and Y. The table says what is *offered*: a section a kind
+  cannot hold that a `partcad.yaml` already has is still read and still fails with its reason when checked
+  (`_verify_match`, `price_async`, `_verify_has`; `parse_package` and `parse_software` for the two that are no
+  shape), so no package starts failing to load and no requirement vanishes.
+  **Software declares requirements too** -- its features, in words, and nothing else: found through its package
+  (`_requirement_getters`), read by `requirements.check_software`, which builds and runs nothing.
 * `requirements.add` and `requirements.remove`, which are `pc req add` and `pc req remove` and the Requirements tab's
   forms: one requirement of an object's `requirements:`, addressed by `requirement` (its kind) and `name`, written
   into its package's `partcad.yaml` or taken out, by `partcad/requirements_edit.py`. `text: true` reads each string
   of `value` as the same text in `partcad.yaml` is read (what a form sends); an interface named, or an object to
-  match, is looked up before anything is written.
+  match, is looked up before anything is written. What the kind of object may not require is refused, with the
+  reason, by `requirements_edit.add` (`of`), from the same table -- so `pc req add` and the tab refuse alike.
+* `describe.object` and `describe.edit`, which mirror no command: what the object header of the Digital Thread is
+  drawn from, and what the Requirements tab opens with. `describe.object` answers what an object -- a part, an
+  assembly, a scene, a sketch, an interface, software, a package, or with `kind` a colour, a material or a finish --
+  is as its declaration says it: `name`, `package`, `type`, `config` (the declaration as `list.all` describes it,
+  with `item_path`; a package's without what it declares), `declared_in`, `desc`, `images` and `editable`. The same
+  answer whether the object was opened from a listing or by name, which is the point of asking. With `images`, each
+  image comes as bytes (`{path, mime, content}`), since a client elsewhere has no file to read; one that is an
+  address, is missing, is no picture or is over `description.MAX_IMAGE_BYTES` says so instead. `describe.edit`
+  writes `desc:` and `images:` into the declaration as `requirements.add` writes (`partcad/description.py`,
+  `partcad.yaml_edit` through `edit_object_declaration`; the package reloaded), for the kinds with a Requirements
+  tab, and is refused wherever the requirements are (`_description_not_editable`). `attach` is files as base64,
+  written into `<package>/images/` -- a name taken there by other bytes gets a number, the same bytes are the same
+  file -- and added to the list. Which kinds have `images:` and how long a `desc` may be are read off the schema.
+* `info.object` with `data`: the report `pc info` logs, answered instead -- `{text, command, errors}`, the lines,
+  the `pc info` that prints them, and what was said at ERROR -- for the Details drawer. Additive: without `data` it
+  logs and answers nothing, as before. The lines are kept by a stand-in for the session's `partcad` that is the
+  request's own (`_Said`), so nothing of it outlives the request.
+* `params.object` answers `applied` beside `parameters`: the value of each parameter the object named is built
+  with, an instance's among them (`bolt;length=10`). And every show carries them (`KEY_PARAMS`,
+  `Shape.applied_parameters`), which is how the header says what `pc ide view -p ...` was built with.
 * `qual.report` (and its older name `test.report`), behind the Digital Thread's Qualification tabs: every test
   `pc qual test <object>` runs of the `subtypes` asked for (`basic`, `topology`, `sim`, `other`; all of them when
   absent), as a list -- each with its subtype, its verdict (`passed`, `failed`, `warned`, `skipped`,

@@ -4,7 +4,7 @@
   "description": "Build system and package manager for CAD files, and assembly modeling framework",
   "markdown": "github",
   "icon": "resources/logo_128x128.png",
-  "version": "0.10.168",
+  "version": "0.10.169",
   "serverInfo": {
     "name": "PartCAD",
     "module": "partcad"
@@ -1571,14 +1571,6 @@
           "contextualTitle": "PartCAD Shops",
           "initialSize": 1,
           "when": "isWorkspaceTrusted"
-        },
-        {
-          "id": "partcadInspector",
-          "type": "webview",
-          "name": "Inspector",
-          "icon": "resources/logo.svg",
-          "contextualTitle": "PartCAD Inspector",
-          "when": "isWorkspaceTrusted"
         }
       ]
     },
@@ -1662,16 +1654,6 @@
         "view": "partcadExplorer",
         "contents": "This package is empty.\n[Add a part](command:partcad.addPart)\n[Add an assembly](command:partcad.addAssembly)",
         "when": "partcad.activated && partcad.installed && partcad.packageLoaded && !partcad.packageContentsBeingLoaded && !partcad.itemsReceived"
-      },
-      {
-        "view": "partcadInspector",
-        "contents": "",
-        "when": "!partcad.packageLoaded"
-      },
-      {
-        "view": "partcadInspector",
-        "contents": "Select a package or a model in the Explorer view above.",
-        "when": "partcad.packageLoaded && !partcad.itemSelected"
       }
     ]
   },

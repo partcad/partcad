@@ -3,15 +3,15 @@
 //
 // Licensed under Apache License, Version 2.0.
 //
-// Changing a part's, a sketch's or an assembly's type -- from the Inspector's
-// Type list or the Explorer's "Convert to" menu: asked, converted, and the
+// Changing a part's, a sketch's or an assembly's type -- from the Type list of
+// the Digital Thread's Details drawer or the Explorer's "Convert to" menu: asked, converted, and the
 // object read again as it now is.
 //
 // What can go wrong for each pair of types is `conversions.ts`'s; this is the
 // sequence around it. The conversion is the daemon's `convert.object`, which
 // rewrites the package's `partcad.yaml` and reloads it, so the package's
-// contents are asked for again afterwards -- the Explorer's row and the
-// Inspector's view are both made from them, and both are out of date the moment
+// contents are asked for again afterwards -- the Explorer's row and what
+// is inspected are both made from them, and both are out of date the moment
 // the answer comes back.
 //
 
@@ -22,7 +22,7 @@ import { activity } from './common/activity';
 import { traceError } from './common/log/logging';
 import { ConvertKind, conversionQuestion, convertTargets, typeLabel } from './conversions';
 
-/** An object as the Explorer hands it to the Inspector, with its kind. */
+/** An object as the Explorer hands it to an inspection, with its kind. */
 export interface ObjectToConvert {
     kind: ConvertKind;
     name: string;
@@ -95,7 +95,7 @@ const EDITOR_UI: ConvertObjectUi = {
  *
  * Returns the object as it is afterwards, to be inspected again, or undefined
  * when nothing was converted -- declined, refused, or failed -- and the
- * Inspector should go back to showing the type it had.
+ * Details drawer's list should go back to the type it had.
  *
  * A type its kind does not convert into from the one it has is no conversion
  * at all, whoever asks: the menu and the list only offer the ones that are, and
@@ -174,7 +174,7 @@ export async function convertObject(
     // listed again -- the row the Explorer has is the one from before the
     // conversion -- or when it was and no longer declares the object. Its file
     // is not known: the conversion wrote the object to a file of its own, and
-    // the one the row names, which the Inspector would open beside the viewer,
+    // the one the row names, which an inspection would open beside the viewer,
     // is the file it was converted from.
     // eslint-disable-next-line @typescript-eslint/naming-convention -- `item_path` is the daemon's spelling of the field.
     const changed = { ...object, itemPath: undefined, config: { ...object.config, type: to, item_path: undefined } };

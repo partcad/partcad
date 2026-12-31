@@ -1575,6 +1575,25 @@ the file goes through rather than a different kind of object, associating a
 specific firmware flashing procedure (which tool, which bootloader, which reset
 dance) with the image.
 
+A software object may say what it is required to be, under ``requirements:``,
+as a part does -- its features, in words, and nothing else, since nothing else a
+requirement can say is true of a file (see :ref:`requirements-by-kind`):
+
+.. code-block:: yaml
+
+  software:
+    controller-firmware:
+      path: firmware/controller.bin
+      requirements:
+        features:
+          boots: Boots in under a second from a cold start
+          recovers: Comes back up on its own after a brown-out
+
+``pc req add feature controller-firmware boots "..."`` writes one, and the
+PartCAD extension shows them on the object's **Requirements** tab. A short-form
+declaration (the path alone) has nowhere to hold them: write it out as a mapping
+first.
+
 Which software an object ships with
 -----------------------------------
 

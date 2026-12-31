@@ -451,6 +451,8 @@ export interface FieldSpec {
     suggestions?: string[];
     /** The heading it is folded away under, where it is one of the fields most requirements do without. */
     fold?: string;
+    /** On a 'vector': the axes asked for, where they are fewer than three ('vector_axes'); the rest say nothing. */
+    axes?: string[];
 }
 
 const AXES = ['x', 'y', 'z'];
@@ -596,7 +598,13 @@ export function formFields(
                     ? { key: 'name', label: 'Property', kind: 'select', options: choices, fixed: editing }
                     : named('Property', 'e.g. mass'),
                 isVector(data, name ?? choices[0] ?? '')
-                    ? { key: 'vector', label: 'Value', kind: 'vector', placeholder: 'e.g. <=5' }
+                    ? {
+                          key: 'vector',
+                          label: 'Value',
+                          kind: 'vector',
+                          placeholder: 'e.g. <=5',
+                          axes: data.vector_axes?.[name ?? choices[0] ?? ''],
+                      }
                     : { key: 'value', label: 'Value', kind: 'text', placeholder: 'e.g. >0,<=0.05' },
             ];
         }
@@ -1084,11 +1092,23 @@ export class RequirementsView {
     private goTo: string | undefined;
     /** What kind of subject the tab is about, for its opening paragraph (see 'introOf'), before its data is in. */
     private kind: string | undefined;
+    /** What the tab opens with, above everything it says itself: the object's description and images. */
+    private lead: HTMLElement | undefined;
 
     constructor(
         private readonly root: HTMLElement,
         private readonly callbacks?: RequirementsCallbacks,
     ) {}
+
+    /**
+     * Put 'lead' at the top of the tab, above its summary, however the tab is
+     * drawn: waiting, failed, or with what is required. It is somebody else's
+     * element ('describe.ts'), kept and put back each time the tab is drawn
+     * again - and whoever was typing in it is left typing in it.
+     */
+    public setLead(lead: HTMLElement): void {
+        this.lead = lead;
+    }
 
     /**
      * Say what kind of subject is on screen, before anything is known about what
@@ -1185,19 +1205,48 @@ export class RequirementsView {
     }
 
     private reset(): void {
+        const active = typeof document !== 'undefined' ? (document.activeElement as HTMLInputElement | null) : null;
+        if (active && this.lead !== undefined && this.lead.contains?.(active)) {
+            this.heldInLead = { node: active, at: active.selectionStart, to: active.selectionEnd };
+        }
         empty(this.root);
         this.nodes.clear();
         this.root.className = 'pane';
         this.callbacks?.onUnmet?.(0);
     }
 
-    /** The paragraph the tab opens with for this kind of subject, if it has one, as a sheet. */
+    /**
+     * What the tab opens with: the object's description and images ('lead'), and
+     * the paragraph for this kind of subject, if it has one - as a sheet.
+     */
     private intro(kind: string | undefined): void {
         const text = introOf(kind);
-        if (text !== undefined) {
+        if (text !== undefined || this.lead !== undefined) {
             this.root.classList.add('sheet', 'requirements');
+        }
+        if (this.lead !== undefined) {
+            // Emptying the pane took it out, and with it the field somebody may be typing in.
+            const typing = this.typingInLead();
+            this.root.appendChild(this.lead);
+            if (typing !== undefined) {
+                typing.node.focus({ preventScroll: true });
+                if (typing.at !== null && typing.at !== undefined) {
+                    typing.node.setSelectionRange?.(typing.at, typing.to ?? typing.at);
+                }
+            }
+        }
+        if (text !== undefined) {
             this.root.appendChild(el('p', 'requirements-intro', text));
         }
+    }
+
+    /** The field of the lead the reader was in when the pane was emptied, and where in it. */
+    private heldInLead: { node: HTMLInputElement; at?: number | null; to?: number | null } | undefined;
+
+    private typingInLead(): { node: HTMLInputElement; at?: number | null; to?: number | null } | undefined {
+        const held = this.heldInLead;
+        this.heldInLead = undefined;
+        return held;
     }
 
     private send(edit: RequirementEdit, undoing = false): void {
@@ -1436,7 +1485,8 @@ export class RequirementsView {
     /** The heading of a list: what it is, the button that adds to it, and what belongs in it while nothing is. */
     private listHead(list: ListSpec, editable: boolean, empty: boolean): HTMLElement {
         const head = el('div', 'requirements-list-head');
-        head.appendChild(el('h2', undefined, list.heading));
+        // Called something else of this kind of object where the daemon says so: a sketch's physics is its size.
+        head.appendChild(el('h2', undefined, this.data?.labels?.[list.kind] ?? list.heading));
         if (editable && this.offers(list.kind)) {
             const add = this.button(
                 'Add',
@@ -1631,7 +1681,8 @@ export class RequirementsView {
         row.appendChild(el('span', 'requirements-field-label', field.label));
         if (vector) {
             const axes = row.appendChild(el('div', 'requirements-axes'));
-            for (const axis of AXES) {
+            // Fewer than three where the daemon says so: a sketch's size is of its plane, and its Z is not asked.
+            for (const axis of field.axes ?? AXES) {
                 const part = axes.appendChild(el('label', 'requirements-axis'));
                 part.appendChild(el('span', 'requirements-field-label', axis.toUpperCase()));
                 const one: FieldSpec = {

@@ -91,6 +91,17 @@ export interface PartcadBackend {
 const NOTIFICATION_PREFIX = '?/partcad/';
 
 /**
+ * The flag that says an object's kind to the methods that mirror a command
+ * taking one ('pc params -a', 'pc info -w'): '{assembly: true}' and its
+ * siblings. A part is said with none, and so is a package, which names no
+ * object. A colour, a material or a finish has a flag of 'pc info' alone.
+ */
+export function kindFlag(kind: unknown): Record<string, boolean> {
+    const flags = ['sketch', 'interface', 'assembly', 'scene', 'software', 'color', 'material', 'finish'];
+    return typeof kind === 'string' && flags.includes(kind) ? { [kind]: true } : {};
+}
+
+/**
  * What the Multibody tab asks 'qual.simulate' for when it runs the simulation
  * selected: that one, of that object, with the plugin and the viewpoint the tab
  * says, its pictures back as bytes.
@@ -1129,7 +1140,7 @@ class JsonRpcBackend implements PartcadBackend {
         };
 
         // `a.cancellation`, here and below, is the token a caller that may
-        // supersede the request passes along with it: the Inspector when a newer
+        // supersede the request passes along with it: an inspection when a newer
         // selection replaces the one being rendered, the Digital Thread when the
         // object or the tab moves on (see `cancellation.ts`). Commands are run
         // in this process, so it arrives as the object it is.
@@ -1350,6 +1361,58 @@ class JsonRpcBackend implements PartcadBackend {
                 a.cancellation,
             );
         });
+        // The object header of the Digital Thread ('webview/objectHeader.ts').
+        // What the object on screen is, as its declaration says it - what the
+        // header and its Details drawer are drawn from, and with 'images' the
+        // top of the Requirements tab. A package names no object; a colour, a
+        // material or a finish is found by its kind alone.
+        reg('partcad.describeObject', (a) =>
+            this.send(
+                'describe.object',
+                {
+                    package: a.pkg,
+                    object: a.kind === 'package' ? undefined : a.name,
+                    kind: a.kind,
+                    ...(a.images ? { images: true } : {}),
+                },
+                a.cancellation,
+            ),
+        );
+        // The Requirements tab's Description and Images: 'desc:' and 'images:'
+        // written into the declaration, as a requirement is written.
+        reg('partcad.describeEdit', (a) =>
+            this.send(
+                'describe.edit',
+                { package: a.pkg, object: a.kind === 'package' ? undefined : a.name, kind: a.kind, ...(a.edit ?? {}) },
+                a.cancellation,
+            ),
+        );
+        // The Parameters drawer: what the object declares - type, default,
+        // bounds, enum, desc, as 'pc params --json' prints them - and the
+        // values the one named is built with. The kind is said as 'pc params'
+        // says it, with a flag, and a part with none.
+        reg('partcad.objectParams', (a) =>
+            this.send(
+                'params.object',
+                { package: a.pkg, object: a.name, json: true, ...kindFlag(a.kind) },
+                a.cancellation,
+            ),
+        );
+        // The Details drawer: what 'pc info' says of the object as it is shown,
+        // answered as data rather than logged ('data'). A package names no
+        // object, and is 'pc info -P <package>'.
+        reg('partcad.objectInfo', (a) =>
+            this.send(
+                'info.object',
+                {
+                    package: a.pkg,
+                    object: a.kind === 'package' ? undefined : a.name,
+                    data: true,
+                    ...kindFlag(a.kind),
+                },
+                a.cancellation,
+            ),
+        );
         // The Operations tabs, a command per 'ops.*' method of the daemon (see
         // 'partcad_utils.ops_views'), each asked about the package 'pkg' names
         // - '<package>@<sha>' or '<package>@STAGED' for one at a state - or one
@@ -1573,7 +1636,7 @@ class JsonRpcBackend implements PartcadBackend {
         // 'export.part|assembly|scene' with a path on the daemon's machine any more.
         // 'pc convert part|sketch|assembly <name> -t <type>': the object written
         // out as a file of another type, and its declaration rewritten to name
-        // it. What the Inspector's Type list and the Explorer's "Convert to"
+        // it. What the Details drawer's Type list and the Explorer's "Convert to"
         // menu run once the user has confirmed it (see 'convertObject.ts').
         reg('partcad.convertObject', (a) =>
             this.send('convert.object', {

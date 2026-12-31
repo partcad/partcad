@@ -48,8 +48,8 @@ part from it comes with its interfaces, its materials and its supplier.
 
 In the IDE
   Browse the packages in the Explorer and click a part to see it in the Digital Thread. For example, open
-  ``//pub/std/metric/cqwarehouse`` and click ``fastener/hexhead-din931``: the Inspector shows its parameters, and
-  **Update** redraws it with the values you type.
+  ``//pub/std/metric/cqwarehouse`` and click ``fastener/hexhead-din931``: **Parameters**, at the top of the Digital
+  Thread, lists its parameters, and **Apply** redraws it with the values you set.
 
 On the command line
   .. code-block:: shell

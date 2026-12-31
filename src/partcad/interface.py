@@ -1360,7 +1360,18 @@ class Interface:
                 tab=tab,
                 scenario=scenario,
                 extra_details=drawn.extra_details,
+                params=self.applied_parameters(),
             )
+
+    def applied_parameters(self) -> dict:
+        """The value of each parameter this interface is built with: what a show says it with (see 'Shape')."""
+        from partcad_utils import parameters as pc_parameters
+
+        try:
+            declared = interface_config.construction_parameters(self.config.get(interface_config.PARAMETERS))
+        except Exception:  # pylint: disable=broad-except
+            return {}
+        return pc_parameters.applied_values(declared)
 
     def show(self, ctx: typing.Optional["Context"] = None, tab=None, scenario=None, extra_details=None, detail=None):
         asyncio.run(self.show_async(ctx, tab=tab, scenario=scenario, extra_details=extra_details, detail=detail))

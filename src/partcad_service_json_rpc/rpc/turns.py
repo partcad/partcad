@@ -73,6 +73,8 @@ CONTEXTS = frozenset(_MAKERS) | {
     "compare.objects",
     "convert.object",
     "copy.object",
+    "describe.edit",
+    "describe.object",
     "design.export",
     "design.render",
     "export.assembly",

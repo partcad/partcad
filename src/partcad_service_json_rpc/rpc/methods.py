@@ -102,6 +102,10 @@ _OPERATIONS = {
     # requirement of an object, written into its declaration or taken out.
     "requirements.add": operations.requirements_add,
     "requirements.remove": operations.requirements_remove,
+    # Not CLI commands: an object's 'desc:' and 'images:', which the IDE's
+    # Requirements tab opens with -- read, and written into the declaration.
+    "describe.object": operations.describe_object,
+    "describe.edit": operations.describe_edit,
     # Operations: what the IDE's Operations tabs are drawn from, and every 'pc
     # ops' command and 'ops_*' MCP tool -- Revisions, Dependencies, Used By and
     # Impact of a package or of one object, at any state of its repository

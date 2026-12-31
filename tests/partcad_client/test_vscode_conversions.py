@@ -13,7 +13,7 @@ no Python in it, so it cannot import the tables it copies; this reads the
 TypeScript and fails when it disagrees with them, as 'test_vscode_part_types.py'
 does for "Add part".
 
-What a disagreement costs: a target the CLI takes and the Inspector does not
+What a disagreement costs: a target the CLI takes and the Details drawer does not
 offer is one the editor cannot reach; one it offers and the CLI does not take is
 a conversion the daemon refuses after the user has confirmed it; a wrong
 extension names the wrong file in the warning about what is overwritten; and a

@@ -11,8 +11,8 @@ up to date.
 
 | File | What it shows | Used in | Taken by |
 | --- | --- | --- | --- |
-| `vscode1.png` | VS Code with the extension: the PartCAD side bar, `examples/wormgear.assy` from `//pub/robotics/parts/gobilda` in the editor, the assembly in the Digital Thread, PartCAD's log in the terminal. Retake after **View in Digital Thread** was added: the title bar of the ASSY file in the editor has no PartCAD icon at its left. Retake after **Save to ...** was added: the 3D view in it has no **Save** at its top right (not retaken under Xvfb as root, where the window's title says `[Superuser]`). Retake after **My Shops** was added: the side bar in it has no such view between the Explorer and the Inspector | `README.md`, `docs/source/index.rst`, `ide/vscode/README.md` (the Marketplace page) | `shoot.mjs vscode1` |
-| `vscode2.png` | The same for `feature_interface:connect-mates`, an assembly with parameters, which the Inspector lists. Retake after **View in Digital Thread** was added: the title bar of the ASSY file in the editor has no PartCAD icon at its left. Retake after **Save to ...** was added: the 3D view in it has no **Save** at its top right, as `vscode1.png`. Retake after **My Shops** was added: the side bar in it has no such view between the Explorer and the Inspector | `ide/vscode/README.md` | `shoot.mjs vscode2` |
+| `vscode1.png` | VS Code with the extension: the PartCAD side bar, `examples/wormgear.assy` from `//pub/robotics/parts/gobilda` in the editor, the assembly in the Digital Thread, PartCAD's log in the terminal. Retake after **View in Digital Thread** was added: the title bar of the ASSY file in the editor has no PartCAD icon at its left. Retake after **Save to ...** was added: the 3D view in it has no **Save** at its top right (not retaken under Xvfb as root, where the window's title says `[Superuser]`). Retake after **My Shops** was added: the side bar in it has no such view under the Explorer. Retake after the object header replaced the Inspector: the side bar in it still has the Inspector, and the Digital Thread no header row | `README.md`, `docs/source/index.rst`, `ide/vscode/README.md` (the Marketplace page) | `shoot.mjs vscode1` |
+| `vscode2.png` | The same for `feature_interface:connect-mates`, an assembly with parameters, which the Parameters drawer under the object's header lists. Retake after **View in Digital Thread** was added: the title bar of the ASSY file in the editor has no PartCAD icon at its left. Retake after **Save to ...** was added: the 3D view in it has no **Save** at its top right, as `vscode1.png`. Retake after **My Shops** was added: the side bar in it has no such view under the Explorer. Retake after the object header replaced the Inspector: the parameters in it are in the Inspector, which is gone | `ide/vscode/README.md` | `shoot.mjs vscode2` |
 | `vscode-shops.png` | **My Shops** in the side bar, with two shops made for the picture, and the screwdriver of one of them in the Digital Thread | `docs/source/config_tools.rst`, `ide/vscode/README.md` | `shoot.mjs vscode-shops` |
 | `vscode-quotes.png` | The **Quotes** view of a shop beside **My Shops**: a completed quote with its details open, one to resume later, and one that failed. The quotes are made up for the picture, and no supplier is asked | `docs/source/tools_vscode.rst` | `shoot.mjs vscode-quotes` |
 | `interface-m3.png` | The interface `m3`: a port drawn as its axes and its boundary sketch | `docs/source/config_interfaces.rst` | `shoot.mjs interface-m3` |
@@ -226,7 +226,7 @@ undone as unnecessary:
   starts VS Code with `--disable-backgrounding-occluded-windows` and its two relatives.
 * A native dialog stops the window drawing until somebody answers it. The script makes VS Code draw its own
   (`window.dialogStyle: custom`), which is at least in the picture.
-* Webviews (the Digital Thread, the Inspector) are frames of their own, and a second DevTools connection to a
+* Webviews (the Digital Thread, the Context view) are frames of their own, and a second DevTools connection to a
   running VS Code does not see the ones that already exist. So each screenshot is one run, from start to capture.
 * The Digital Thread's content security policy forbids evaluating strings, which Playwright's `waitForFunction`
   does; the script polls with `evaluate` instead.
@@ -237,7 +237,6 @@ undone as unnecessary:
   packages is two calls. And `row()` finds a row by *scrolling to it*, so two packages far apart in a long
   tree are two searches of that tree, and one of them runs out of its 240-second deadline. Where a shot needs
   a second package, pick the package **next to** the subject's.
-* The Inspector loses what it shows when its pane is resized, so the layout is set before the object is selected.
 * Requests to the daemon while it is still loading `//pub` can fail with "dictionary changed size during
   iteration", which shows up as an error notification; the script waits for loading to settle before it asks for
   anything else.
@@ -246,7 +245,7 @@ undone as unnecessary:
   temporary directory), so the scratch ASSY file is opened through VS Code's own open dialog
   (`files.simpleDialog.enable`).
 * A `<select>`'s drop-down is drawn by the operating system, not by the page, and is not in a capture: the
-  `vscode2` Inspector shows its parameters closed.
+  Parameters drawer of `vscode2` shows its lists closed.
 
 ## Each screenshot
 
@@ -254,24 +253,24 @@ undone as unnecessary:
 
 The examples package (`examples/`) opened as the workspace. In the PartCAD Explorer, `//pub` > `robotics` > `parts` >
 `gobilda` expanded, and `examples/wormgear` opened with its "Edit" action, then selected, which shows it in the
-Digital Thread beside the editor. The side bar is 330 pixels wide, the editor 520 and the panel 250 high, and the
-Inspector pane 200. The terminal on the left is the extension's shell; the one on the right is PartCAD's log.
+Digital Thread beside the editor. The side bar is 330 pixels wide, the editor 520 and the panel 250 high. The terminal on the left is the extension's shell; the one on the right is PartCAD's log.
 
 This is the picture people see first - the README and the Marketplace page - so it is of a real, many-part
 assembly rather than an example made for the purpose.
 
 ### `vscode2.png`
 
-The same layout - with the Inspector 260 pixels high rather than 200 - with `feature_interface` expanded and
-`connect-mates` opened and selected instead. It is there for the Inspector: `connect-mates` takes two parameters, and the Inspector lists them with their values and the
-Update button.
+The same layout, with `feature_interface` expanded and `connect-mates` opened and selected instead, and the
+**Parameters** drawer opened under the object's header (`drawer(page, 'parameters')`). It is there for that drawer:
+`connect-mates` takes two parameters, and the drawer lists them with their controls, **Reset all to defaults** and
+**Apply**.
 
 ### `vscode-shops.png`
 
 `examples/feature_tools` opened as the workspace, with an internal state directory of the run's own (`scratchShops`):
 two shops, made with `pc manuf`, so that the picture shows neither the taker's shops nor changes them. The first
 `screwdriver` row of My Shops is clicked, which shows it in the Digital Thread, and the picture is cut to the side bar
-and the panel. The Inspector pane is 170 pixels high, the side bar 420 wide.
+and the panel. The side bar is 420 wide, and the My Shops pane 260 pixels high.
 
 ### `vscode-quotes.png`
 

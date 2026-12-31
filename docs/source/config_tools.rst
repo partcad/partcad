@@ -100,9 +100,8 @@ My Shops, in the IDE
 .. image:: images/vscode-shops.png
    :alt: My Shops in the PartCAD side bar, with a screwdriver of a shop in the Digital Thread
 
-**My Shops** is in the PartCAD side bar, between the Explorer and the Inspector. It
-lists your shops, with the **Tools** and the **Quotes** of each, and does what the
-commands above do:
+**My Shops** is in the PartCAD side bar, under the Explorer. It lists your shops,
+with the **Tools** and the **Quotes** of each, and does what the commands above do:
 
 - **the shop of this workspace** is the one with the check mark. *Use in This
   Workspace*, on another one, moves it: the choice is kept in the workspace's own

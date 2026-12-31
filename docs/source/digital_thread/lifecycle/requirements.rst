@@ -10,9 +10,10 @@ the question whether it is met.
 What PartCAD captures
 =====================
 
-A part, an assembly, a scene or a sketch may declare a ``requirements:``
-section. :ref:`requirements` describes it in full; in short, it has two halves,
-which are checked two ways:
+A part, an assembly, a scene, a sketch or a software object may declare a
+``requirements:`` section, and so may a package, of everything in it.
+:ref:`requirements` describes it in full; in short, it has two halves, which are
+checked two ways:
 
 .. code-block:: yaml
 
@@ -241,6 +242,95 @@ order holds.
 Keep to what was asked for. A requirement the design imposes on itself -- a
 stock size, a tool -- belongs to manufacturing, not here.
 
+.. _requirements-by-kind:
+
+What each kind may require
+--------------------------
+
+Not every requirement means something of every kind of object, and a kind is
+offered only what does:
+
+.. list-table::
+   :header-rows: 1
+   :widths: 34 11 11 11 11 11 11
+
+   * - Requirement
+     - part
+     - assembly
+     - scene
+     - sketch
+     - software
+     - package
+   * - ``features``
+     - yes
+     - yes
+     - yes
+     - yes
+     - yes
+     - yes
+   * - ``parameters``
+     - yes
+     - yes
+     - yes
+     - yes
+     -
+     -
+   * - ``ports``, ``interfaces``
+     - yes
+     - yes
+     - yes
+     - yes
+     -
+     -
+   * - ``physics``
+     - every property
+     - every property
+     - every property
+     - ``dimensions``
+     -
+     -
+   * - ``match``
+     - yes
+     - yes
+     -
+     -
+     -
+     -
+   * - ``price``
+     - yes
+     - yes
+     - yes
+     -
+     -
+     -
+   * - ``has_color``, ``has_material``, ``has_finish``, ``has_weight``
+     - yes
+     - yes
+     -
+     -
+     -
+     - yes
+   * - ``has_dependencies``, ``has_private_dependencies``
+     - yes
+     - yes
+     - yes
+     - yes
+     -
+     - yes
+
+A scene has no volume and no mass to match and is not made of anything. A sketch
+is not bought either, and its one physical property is its size, which PartCAD
+measures: its tab calls the list **Size**, and asks for the X and the Y of its
+plane. Software is a file, so a feature, in words, is all that is true of one. A
+package's are said of every part it declares.
+
+The table is PartCAD's (``partcad.requirements.REQUIRED_OF``): ``pc req add``
+refuses what a kind may not require, saying why, and the Requirements tab leaves
+it out. It says what is *offered*. A section a kind cannot hold that is already
+written in a ``partcad.yaml`` is still read, and still fails with its reason
+when it is checked -- a requirement that vanished would be one nobody is held
+to.
+
 In the UI
 =========
 
@@ -249,6 +339,30 @@ the others, always enabled -- an object that requires nothing yet is where its
 first requirement is added -- though what is opened when an object is shown is
 still Design. It is the one tab with no strip of its own -- there is nothing to
 divide it into, because a requirement is one thing either met or not.
+
+A software object has one too, and nothing in front of it to open on instead: it
+has no design, so it opens on **Requirements**, unless the tab last opened was
+**Operations**. Its tab has the one list, **Features**.
+
+.. _requirements-described:
+
+The tab opens with what the object is, above what it is required to be:
+
+- **Description** -- the object's ``desc:``. **Edit** turns it into a field,
+  with **Save** (Ctrl+Enter) and **Cancel** (Escape).
+- **Images** -- the object's ``images:``, the drawings, photos and sketches it
+  was modeled from, as thumbnails. A click opens one; the **×** under it takes
+  it out of the list and leaves the file where it is; and **Attach** picks a
+  file, or takes one dropped on it. An image that is already a file of the
+  package is added by its path. One from anywhere else is copied into the
+  package's ``images/`` directory first -- under its own name, or with a number
+  after it where that name is taken by another file. Software has no
+  ``images:``, and neither has a package.
+
+Both are written into the declaration the way a requirement is -- the comments
+of ``partcad.yaml`` are kept -- and both are read-only, saying why when you
+point at them, wherever the object's requirements are: for an alias, and in a
+``partcad.yaml`` that is a template.
 
 A package selected in the Package Explorer has one too, for its own
 requirements, which apply to every object it contains -- and the tab says so
@@ -285,7 +399,8 @@ yet**, with a **Run** button beside it.
   :align: center
   :alt: The Requirements tab: the features, one of them with its conditions and the scenario that ensures it, and the measured requirements with their marks
 
-Every requirement can be changed there. Every list -- **Features**,
+Every requirement can be changed there. Every list the kind of object may hold
+(see :ref:`requirements-by-kind`) -- **Features**,
 **Parameters**, **Ports**, **Interfaces**, **Physics**, **Similar to** (``match:``), **Price**,
 **Must specify** (``has_material:`` and the like) -- is there whether anything is in it or
 not, with an **Add** button, and each row has a pencil that edits it and a bin that

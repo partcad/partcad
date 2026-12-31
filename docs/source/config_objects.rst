@@ -350,8 +350,10 @@ it will be left pointing at nothing.
 Requirements
 ------------
 
-A part, an assembly, a scene or a sketch may say what it is required to be,
-and so may a package (see below).
+A part, an assembly, a scene, a sketch or a software object may say what it is
+required to be, and so may a package (see below). Not every requirement means
+something of every kind, and each kind is offered only what does -- software, a
+file, its features alone -- as :ref:`requirements-by-kind` lists.
 Requirements are written before the design is, from the point of view of
 whoever asked for it, and they are what the design is judged against: by
 ``pc qual test``, by the simulations that name them, and by whoever reads the

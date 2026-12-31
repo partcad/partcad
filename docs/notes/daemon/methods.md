@@ -7,7 +7,8 @@ Method names mirror `partcad-cli` subcommands: `inspect.part|sketch|interface|as
 `list.all`, `bom`, `assembly.guide`, `supply.find`, `supply.find.list` (`pc supply find --list`), `supply.quote.cart` (`pc supply quote`), `supply.quote.request` (`pc supply quote --request-id`), `supply.quote`,
 `supply.inventory` (`pc supply open`),
 `cae.analyze|defaults|list`, `cam.route`, `filter.object`,
-`copy.object`, `test`, `info`, `activate`, and `rpc.discover`. These mirror no subcommand:
+`copy.object`, `test`, `info`, `activate`, and `rpc.discover`. `info.object` and `params.object` answer as data
+too, when asked (`data`, `json`; [digital-thread.md](./digital-thread.md)). These mirror no subcommand:
 
 * `ops.views`, `ops.rev.list|diff|status|stage|new`, `ops.deps.list|add|remove|update`, `ops.used_by` and
   `ops.impact` (`core/ops.py`) are every `pc ops` command and the Digital Thread's Operations tabs; which kinds of
@@ -45,7 +46,12 @@ Method names mirror `partcad-cli` subcommands: `inspect.part|sketch|interface|as
   It reloads the package it wrote into before answering, because a fingerprint may not show the write.
 * `requirements.check` with `kind: package` is a package's own `requirements:`, the subset an object's has that a
   package can mean (`requirements.check_package_async`): features, and the yes-or-no ones said of every part
-  the package declares.
+  the package declares. Which subset every kind may hold is one table, `requirements.REQUIRED_OF`
+  ([digital-thread.md](./digital-thread.md)).
+* `describe.object` and `describe.edit`: what an object is as its declaration says it, for the IDE's object
+  header, and its `desc:` and `images:` written ([digital-thread.md](./digital-thread.md)). Registered in
+  `rpc/methods.py`, `rpc/turns.py` (both wait for their context's turn) and `server_policy.py` (the read a
+  viewer's, the write an editor's).
 
 * `assembly.instantiate`, which a client calls on its own behalf as the second half of a two-phase assembly
   build (see [digital-thread.md](./digital-thread.md)).
