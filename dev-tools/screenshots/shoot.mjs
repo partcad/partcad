@@ -26,6 +26,7 @@ import {
     canvas,
     command,
     drawer,
+    resetView,
     expand,
     filled,
     hideSave,
@@ -997,7 +998,8 @@ const SHOTS = {
             await layout(page, { sidebar: 330, editor: 520, panel: 250 });
             await showStill(page, 'examples/wormgear', 5);
             await tidy(page);
-            await shot(page, out('vscode1'));
+            // Below the title bar, which names the machine the picture was taken on (`belowTitle`).
+            await shot(page, out('vscode1'), await belowTitle(page));
         });
     },
 
@@ -1013,9 +1015,13 @@ const SHOTS = {
             await layout(page, { sidebar: 330, editor: 520, panel: 250 });
             await showStill(page, 'connect-mates', 2);
             await drawer(page, 'parameters');
-            await zoom(page, 1.5);
+            // The drawer takes its height from the view, which was framed
+            // before it opened: frame it again, then closer by less than
+            // before, since the view is now the shorter of the two.
+            await resetView(page);
+            await zoom(page, 1.15);
             await tidy(page);
-            await shot(page, out('vscode2'));
+            await shot(page, out('vscode2'), await belowTitle(page));
         });
     },
 
