@@ -51,6 +51,7 @@ import {
     EditRequirementMessage,
     SaveChoicesMessage,
     SaveToMessage,
+    SavePanelChoiceMessage,
     ShowObjectMessage,
     FetchExplodeMessage,
     ShowSectionMessage,
@@ -89,6 +90,11 @@ export function fetchDetails(message: FetchDetailsMessage): void {
 
 /** Hand the host what the user chose to build and to buy, to keep on this machine. */
 export function saveChoices(message: SaveChoicesMessage): void {
+    vscode.postMessage(message);
+}
+
+/** Hand the host a panel's boxes, to tick again in the next Digital Thread. */
+export function savePanelChoice(message: SavePanelChoiceMessage): void {
     vscode.postMessage(message);
 }
 

@@ -61,6 +61,7 @@ import * as THREE from 'three';
 import { GLTF, GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { STLLoader } from 'three/examples/jsm/loaders/STLLoader.js';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import { CSS2DRenderer } from 'three/examples/jsm/renderers/CSS2DRenderer.js';
 
 import { CaeResultView } from './analysis';
 import { CaeControls, CaeDrawAsk, MODEL_TYPE } from './caeControls';
@@ -80,6 +81,9 @@ import {
 } from './cameraView';
 import { MARK_COLORS, Mark, Point, conditionMarks, cssColor, findingMarks, pinColor } from './caeMarks';
 import { el, empty, placeholder, Waiting, waitingLine, working } from './dom';
+import { Z_UP_TO_Y_UP } from './frames';
+import { GridPlanes, GridSize, NO_GRID, gridSize } from './grid';
+import { clearGrid, fillGrid } from './gridScene';
 import { IMAGE_TYPES, ImageView } from './image';
 import { LOOK_CHANGED } from './look';
 import { CaeData, CaeDrawData, CaeFinding, analysisName, isAnalysis } from './messages';
@@ -90,6 +94,7 @@ import {
     ClippingGroup,
     SOFTWARE_TRIANGLE_BUDGET,
     Surface,
+    UNCLIPPED,
     boxesOf,
     createSurface,
     disposeBoxes,
@@ -204,6 +209,19 @@ class MeshView {
      * as the coordinates it holds - Y up on the stage, as three draws it.
      */
     private frameOf: SceneFrame = { size: 0.001, yUp: true, offset: [0, 0, 0] };
+    /**
+     * The grid and the axes, in PartCAD's frame put on the stage as 'frameOf'
+     * says. On the scene and not the stage, so that a section clips the result
+     * and leaves them whole, as the 3D view's are.
+     */
+    private readonly grid = new THREE.Group();
+    /** Which planes the Grid boxes ask the grid on, and whether the Axes box asks for the axes. */
+    private gridPlanes: GridPlanes = NO_GRID;
+    private axesShown = false;
+    /** How the grid is sized for the whole result; undefined before it is shown. */
+    private gridSizeOf: GridSize | undefined;
+    /** What lays the axes' numbers and names over the canvas. */
+    private labels: CSS2DRenderer | undefined;
     /** Told whenever the camera moves: the view panel. */
     public onViewChange: (() => void) | undefined;
     /** What is drawn on the result besides its colours ('caeMarks.ts'), as it was last asked for. */
@@ -220,6 +238,9 @@ class MeshView {
     constructor(private readonly host: HTMLElement) {
         host.classList.add('cae-canvas');
         this.scene.add(this.stage);
+        this.grid.matrixAutoUpdate = false;
+        this.grid.userData[UNCLIPPED] = true;
+        this.scene.add(this.grid);
         this.ready = createSurface('the analysis view').then((surface) => {
             if (this.disposed) {
                 // Replaced while the surface was being made: nobody will draw
@@ -240,6 +261,10 @@ class MeshView {
     private attach(surface: Surface): void {
         this.surface = surface;
         this.host.appendChild(surface.domElement);
+        // Over the canvas, as the 3D view's callouts are, for the axes' labels.
+        this.labels = new CSS2DRenderer();
+        this.labels.domElement.className = 'callouts';
+        this.host.appendChild(this.labels.domElement);
 
         const controls = new OrbitControls(this.camera, surface.domElement);
         controls.enableDamping = true;
@@ -325,10 +350,6 @@ class MeshView {
         // the result this one replaces.
         const cutsBefore = this.cutShown;
         const turn = ++this.showing;
-        this.frameOf =
-            extension === 'stl'
-                ? { size: 1, yUp: false, offset: [0, 0, 0] }
-                : { size: 0.001, yUp: true, offset: [0, 0, 0] };
         const object = extension === 'stl' ? loadStl(bytes) : await loadGltf(bytes, extension);
         await this.ready;
         if (this.disposed || this.surface === undefined || turn !== this.showing) {
@@ -340,6 +361,12 @@ class MeshView {
             dispose(object);
             return;
         }
+        // Only now: until here the result on screen, and the grid drawn with
+        // it, are still the one this replaces.
+        this.frameOf =
+            extension === 'stl'
+                ? { size: 1, yUp: false, offset: [0, 0, 0] }
+                : { size: 0.001, yUp: true, offset: [0, 0, 0] };
         if (this.software) {
             paintable(object);
         }
@@ -351,9 +378,17 @@ class MeshView {
             this.boxes = boxesOf(object, DEFAULT_COLOR);
             this.scene.add(this.boxes);
         }
+        // Sized by the whole result, and kept for its cuts: a section changes
+        // what is drawn, not where PartCAD's origin is or how big the part is.
+        // Before 'frame', which tells the view panel, whose readout says it.
+        this.gridSizeOf = gridSize(this.bounds());
+        this.drawGrid();
         if (framed || !this.wasFramed) {
             this.frame(object);
             this.wasFramed = true;
+        } else {
+            // Not framed, so told here: the panel's readout of the cells.
+            this.onViewChange?.();
         }
         this.drawMarks();
         this.resize();
@@ -626,6 +661,40 @@ class MeshView {
         this.dirty = true;
     }
 
+    /** Draw the coordinate grid on the planes the view panel's Grid boxes say. */
+    public setGrid(planes: GridPlanes): void {
+        this.gridPlanes = { ...planes };
+        this.drawGrid();
+    }
+
+    /** Draw the three axes through the origin, with their ticks and numbers, as the view panel's Axes box says. */
+    public setAxes(on: boolean): void {
+        this.axesShown = on;
+        this.drawGrid();
+    }
+
+    /** The sides of the grid's major and minor cells, in millimetres; undefined before the result is shown. */
+    public gridSpacing(): { major: number; minor: number } | undefined {
+        const size = this.gridSizeOf;
+        return size === undefined ? undefined : { major: size.spacing, minor: size.minor };
+    }
+
+    /**
+     * Put the grid and the axes on the scene again, as the boxes say, with
+     * PartCAD's frame put where the result's file says it is ('frameOf'): turned
+     * Z up to Y up and scaled to metres for a glTF, as it is for an STL.
+     */
+    private drawGrid(): void {
+        fillGrid(this.grid, this.gridPlanes, this.axesShown, this.model === undefined ? undefined : this.gridSizeOf);
+        const { size, yUp, offset } = this.frameOf;
+        this.grid.matrix
+            .makeRotationX(yUp ? Z_UP_TO_Y_UP : 0)
+            .multiply(new THREE.Matrix4().makeScale(size, size, size))
+            .setPosition(offset[0], offset[1], offset[2]);
+        this.grid.matrixWorldNeedsUpdate = true;
+        this.dirty = true;
+    }
+
     /** How big the whole result is, in PartCAD's frame: what the section sliders span; undefined before it is shown. */
     public bounds(): Bounds | undefined {
         if (this.model === undefined) {
@@ -734,7 +803,9 @@ class MeshView {
                 return;
             }
             this.dirty = false;
-            this.surface.render(this.scene, this.drawingCamera());
+            const camera = this.drawingCamera();
+            this.surface.render(this.scene, camera);
+            this.labels?.render(this.scene, camera);
         };
         this.frameRequest = requestAnimationFrame(tick);
     }
@@ -763,6 +834,9 @@ class MeshView {
             this.stage.remove(this.model);
             dispose(this.model);
             this.model = undefined;
+            // Sized for the result that went: the next one sizes it again.
+            this.gridSizeOf = undefined;
+            clearGrid(this.grid);
         }
         this.dropMarks();
     }
@@ -790,6 +864,8 @@ class MeshView {
         }
         this.controls?.dispose();
         this.drop();
+        this.labels?.domElement.remove();
+        this.labels = undefined;
         this.notice?.remove();
         if (this.surface !== undefined) {
             this.surface.dispose();
@@ -809,6 +885,7 @@ class MeshView {
         this.camera.aspect = width / height;
         this.camera.updateProjectionMatrix();
         this.surface.setSize(width, height);
+        this.labels?.setSize(width, height);
         this.dirty = true;
     }
 }
@@ -1106,6 +1183,15 @@ export class CaeResult implements CaeResultView {
     private meshView: MeshView | undefined;
     /** Whether a mesh is drawn in perspective, as the view panel beside it says. */
     private perspective = true;
+    /** The grid's planes and the axes, as the view panel says: kept for the next mesh, as 'perspective' is. */
+    private gridPlanes: GridPlanes = NO_GRID;
+    private axesShown = false;
+    /** Whether the conditions and findings are drawn on the model, as its box says: kept for the next mesh too. */
+    private marksShown = true;
+    /** Told when that box is ticked or cleared, so that it is kept for the next Digital Thread. */
+    public onMarks: ((on: boolean) => void) | undefined;
+    /** That box, while the side column has one. */
+    private marksBox: HTMLInputElement | undefined;
     /**
      * Which contents the model band is showing, counted up on every change.
      *
@@ -1193,6 +1279,9 @@ export class CaeResult implements CaeResultView {
         if (MESH_TYPES.has(extension)) {
             const view = new MeshView(this.stage);
             view.setPerspective(this.perspective);
+            view.setGrid(this.gridPlanes);
+            view.setAxes(this.axesShown);
+            view.showMarks(this.marksShown);
             view.onViewChange = () => this.onViewChange?.();
             this.meshView = view;
             // Where the conditions are and the findings are about, on the
@@ -1470,6 +1559,37 @@ export class CaeResult implements CaeResultView {
         this.meshView?.fit();
     }
 
+    /** Draw the coordinate grid on these planes: on this mesh, and on every one after it. */
+    public setGrid(planes: GridPlanes): void {
+        this.gridPlanes = { ...planes };
+        this.meshView?.setGrid(planes);
+    }
+
+    /** Draw the three axes, or not: on this mesh, and on every one after it. */
+    public setAxes(on: boolean): void {
+        this.axesShown = on;
+        this.meshView?.setAxes(on);
+    }
+
+    /** Whether the conditions and findings are drawn on the model, as they were left: on this mesh and every one after it. */
+    public get marksOn(): boolean {
+        return this.marksShown;
+    }
+
+    /** Draw the conditions and findings on the model, or not, as they were left; nothing is told. */
+    public setMarks(on: boolean): void {
+        this.marksShown = on;
+        this.meshView?.showMarks(on);
+        if (this.marksBox !== undefined) {
+            this.marksBox.checked = on;
+        }
+    }
+
+    /** How big the grid's cells are on the mesh, in millimetres; undefined with no mesh shown. */
+    public gridSpacing(): { major: number; minor: number } | undefined {
+        return this.meshView?.gridSpacing();
+    }
+
     /**
      * Show where one named face or edge of the mesh is; null for all of it as it
      * was. Only the run's own model has them by name, so a choice of the
@@ -1597,6 +1717,7 @@ export class CaeResult implements CaeResultView {
      */
     private showSide(data: CaeData | undefined, conditions: Mark[], any: boolean): void {
         empty(this.side);
+        this.marksBox = undefined;
         empty(this.legendHost);
         const legend = data !== undefined && drawLegend(this.legendHost, data);
         this.side.appendChild(this.legendHost);
@@ -1636,8 +1757,13 @@ export class CaeResult implements CaeResultView {
         const toggle = el('label', 'cae-marks-toggle');
         const box = el('input');
         box.type = 'checkbox';
-        box.checked = true;
-        box.addEventListener('change', () => this.meshView?.showMarks(box.checked));
+        box.checked = this.marksShown;
+        this.marksBox = box;
+        box.addEventListener('change', () => {
+            this.marksShown = box.checked;
+            this.meshView?.showMarks(box.checked);
+            this.onMarks?.(box.checked);
+        });
         toggle.appendChild(box);
         toggle.appendChild(document.createTextNode(' Conditions and findings on the model'));
         this.side.appendChild(toggle);
