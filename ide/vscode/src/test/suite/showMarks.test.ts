@@ -74,7 +74,7 @@ suite('Which of the shows this window asked for is still wanted', () => {
 suite('The Digital Thread host, sent a show it has moved on from', () => {
     /** A host with no panel to open, which says what it would have posted. */
     function host(marks: ShowMarks) {
-        const viewer = new PartcadViewer(vscode.Uri.file(__dirname), marks);
+        const viewer = new PartcadViewer(vscode.Uri.file(__dirname), undefined, marks);
         const posted: ViewerMessage[] = [];
         const inside = viewer as unknown as {
             create(): void;

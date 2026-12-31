@@ -1480,7 +1480,7 @@ location: [[100, 0, 0], [0, 0, 1], 0]
      * notebook - connects on its own schedule, and there would be nothing for it
      * to connect to.
      */
-    partcadViewer = new PartcadViewer(context.extensionUri);
+    partcadViewer = new PartcadViewer(context.extensionUri, context.globalState);
     partcadViewerServer = new PartcadViewerServer();
     // What PartCAD is doing, and what went wrong, said in notifications while the
     // Digital Thread is not on screen - and not while it is, where its banners

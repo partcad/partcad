@@ -100,6 +100,8 @@ import { applyFinish, setFinishShown } from './finish';
 import { PortItems } from './explode';
 import { FROM_GLTF, MM_TO_M, TO_GLTF, placement, transformed } from './frames';
 import { GeometryCache, geometryCache } from './geometryCache';
+import { GridPlanes, GridSize, NO_GRID, gridSize } from './grid';
+import { fillGrid } from './gridScene';
 import { geometryMissing, reportError, reportProgress } from './host';
 import { MaterialCluster, ShowMessage, ShowNode, TopologyFeature } from './messages';
 import { LABEL_DEFAULTS, LabelChoices } from './labels';
@@ -117,12 +119,13 @@ import {
     portLabel,
     totalSize,
 } from './nodes';
-import { Bounds } from './section';
+import { Bounds, formatLength } from './section';
 import { Navigable, onScreen, spaceMouse } from './spacemouse';
 import {
     ClippingGroup,
     SOFTWARE_TRIANGLE_BUDGET,
     Surface,
+    UNCLIPPED,
     boxesOf,
     createSurface,
     disposeBoxes,
@@ -1732,6 +1735,8 @@ export function clearGeometry(): void {
     sceneLights = undefined;
     refreshLook();
     fitting = undefined;
+    shownGridSize = undefined;
+    drawGrid();
     drawnBy.clear();
     shownNodes = [];
     faded.clear();
@@ -2836,6 +2841,12 @@ async function drawShow(message: ShowMessage): Promise<void> {
     // but its ports, and is framed on those.
     frame(group, geometryBox.isEmpty() ? new THREE.Box3().setFromObject(group) : geometryBox, first, centred);
     refreshLook();
+    // The grid under it: sized again for a whole object, and kept as it was for
+    // a cut of one, which is the same object.
+    if (!cut || shownGridSize === undefined) {
+        shownGridSize = gridSize(modelBounds());
+    }
+    drawGrid();
     // Every show of another object after the first is fitted, over a second,
     // from where the camera is ('fit'); and so is the same one again - an edit
     // saved, an agent's next version of it, which may have grown or shrunk -
@@ -3246,6 +3257,53 @@ export function setOpacity(opacity: number): void {
     // And what is drawn faint meanwhile, as it will be drawn once it is not.
     faded.forEach(apply);
     invalidate();
+}
+
+/** Which planes the Grid boxes ask the grid on. */
+let gridPlanes: GridPlanes = NO_GRID;
+
+/** Whether the Axes box asks for the three axes, their ticks and their numbers. */
+let axesShown = false;
+
+/** How the grid is sized for the object on the stage; undefined with nothing on it. */
+let shownGridSize: GridSize | undefined;
+
+/**
+ * The grid on the stage, in PartCAD's frame on it ('TO_GLTF') with its origin
+ * where PartCAD's is - which is where the model was moved to ('frame'). On the
+ * scene rather than with the model, so that the Opacity slider, the section
+ * preview and everything that walks the model leave it alone.
+ */
+const grid = new THREE.Group();
+grid.matrixAutoUpdate = false;
+grid.userData[UNCLIPPED] = true;
+scene.add(grid);
+
+/** Put the grid and the axes on the stage again, as the boxes say and sized for the object; or take them off. */
+function drawGrid(): void {
+    fillGrid(grid, gridPlanes, axesShown, content === undefined ? undefined : shownGridSize);
+    if (content !== undefined) {
+        grid.matrix.copy(TO_GLTF).setPosition(content.position);
+        grid.matrixWorldNeedsUpdate = true;
+    }
+    invalidate();
+}
+
+/** Draw the coordinate grid on the planes the view panel's Grid boxes say. */
+export function setGrid(planes: GridPlanes): void {
+    gridPlanes = { ...planes };
+    drawGrid();
+}
+
+/** Draw the three axes through the origin, with their ticks and numbers, as the view panel's Axes box says. */
+export function setAxes(on: boolean): void {
+    axesShown = on;
+    drawGrid();
+}
+
+/** The sides of the grid's major and minor cells, in millimetres; undefined with nothing on the stage. */
+export function gridSpacing(): { major: number; minor: number } | undefined {
+    return shownGridSize === undefined ? undefined : { major: shownGridSize.spacing, minor: shownGridSize.minor };
 }
 
 /**
