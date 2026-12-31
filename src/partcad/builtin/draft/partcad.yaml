@@ -46,7 +46,7 @@ desc: |
 # projection is the same one.
 pythonRequirements:
   - ocpsvg==0.6.0
-  - build123d==0.11.1
+  - build123d==0.12.0
   - cadquery-ocp-novtk==7.9.3.1.1
 
 render:

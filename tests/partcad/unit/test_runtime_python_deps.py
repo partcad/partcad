@@ -1014,7 +1014,7 @@ def test_a_layer_is_made_linked_and_given_all_it_adds_at_once(tmp_path, monkeypa
 def test_the_default_stack_gives_way_to_what_does_not_go_with_it(tmp_path, monkeypatch, asynchronous):
     """And the conflict that said so is no error: an error logged would fail the command that then went well."""
     runtime = _locking_runtime(tmp_path)
-    installed = '{"build123d": "0.12.0", "cadquery-ocp-novtk": "7.9.3.1.1"}'
+    installed = '{"build123d": "0.11.1", "cadquery-ocp-novtk": "7.9.3.1.1"}'
     done = _record_provisioning(
         runtime, monkeypatch, {"install": [CONFLICT, (0, "", "")], "installed": [(0, installed, "")]}
     )
@@ -1022,14 +1022,14 @@ def test_the_default_stack_gives_way_to_what_does_not_go_with_it(tmp_path, monke
     monkeypatch.setattr(pc.logging, "info", said.append)
     monkeypatch.setattr(pc.logging, "error", errors.append)
     session = PythonRuntime.get_session(runtime, "//some:part")
-    _ask(runtime, session, sandbox_versions.BUILD123D, "bd_warehouse==0.4.0")
+    _ask(runtime, session, sandbox_versions.BUILD123D, "bd_warehouse==0.3.0")
 
     _provision(runtime, session, asynchronous)
 
     assert _installs(done) == [
-        [sandbox_versions.BUILD123D, "bd_warehouse==0.4.0"],
+        [sandbox_versions.BUILD123D, "bd_warehouse==0.3.0"],
         # And what a wrapper reads its request with, which is out of sight now.
-        [sandbox_versions.ZSTD, "numpy", "build123d", "bd_warehouse==0.4.0"],
+        [sandbox_versions.ZSTD, "numpy", "build123d", "bd_warehouse==0.3.0"],
     ]
     # What it saw of the sandbox is taken out of its sight in between.
     commands = [command for _, command, _ in done]
@@ -1037,7 +1037,7 @@ def test_the_default_stack_gives_way_to_what_does_not_go_with_it(tmp_path, monke
     assert ["install" in command for command in commands].index(True) < unlinked
     assert not PythonRuntime.session_needs_install(runtime, session)
     assert errors == []
-    assert any("bd_warehouse==0.4.0" in each and "build123d 0.12.0" in each for each in said)
+    assert any("bd_warehouse==0.3.0" in each and "build123d 0.11.1" in each for each in said)
 
 
 @pytest.mark.parametrize("asynchronous", [False, True])
@@ -1089,7 +1089,7 @@ def test_a_layer_of_its_own_holds_one_build_of_ocp(tmp_path, monkeypatch, novtk)
     installed = '{"cadquery-ocp": "7.9.3.1.1", "cadquery-ocp-novtk": "%s", "ocpsvg": "0.6.0"}' % novtk
     done = _record_provisioning(runtime, monkeypatch, {"installed": [(0, installed, "")]})
     session = PythonRuntime.get_session(runtime, "//some:part")
-    _ask(runtime, session, "cadquery==2.8.0", "build123d==0.12.0")
+    _ask(runtime, session, "cadquery==2.8.0", "build123d==0.11.1")
 
     if novtk != "7.9.3.1.1":
         with pytest.raises(sandbox_layer.LayerError, match="one native module"):

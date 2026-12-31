@@ -70,7 +70,7 @@ nox-poetry==1.2.0
 # Neither has a release for Python 3.15, nor has OCP under them, so a 3.15 job
 # has no CAD stack in process and the tests that drive one skip. The wheel
 # itself needs none; see sandbox_versions.MAX_PYTHON_VERSION_CAD.
-build123d==0.11.1; python_version < "3.15"
+build123d==0.12.0; python_version < "3.15"
 ocpsvg==0.6.0; python_version < "3.15"
 # What '//builtin/cam' offsets, clips and strokes a printer's route with
 # ('cam_fff.py'). Like build123d, a test dependency and not a runtime one: the

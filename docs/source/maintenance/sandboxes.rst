@@ -26,7 +26,7 @@ The Python sandbox
 Every CAD script PartCAD runs -- a ``cadquery`` or ``build123d`` part, the
 importer that reads a ``STEP`` file, a ``render:`` or ``cam:`` implementation --
 runs in a sandbox rather than in the interpreter PartCAD itself is running on.
-That is what lets one package render against build123d 0.11 while another wants
+That is what lets one package render against build123d 0.12 while another wants
 0.9, and what keeps a CAD stack out of the environment you work in.
 
 ``pythonSandbox`` chooses how that sandbox is built:

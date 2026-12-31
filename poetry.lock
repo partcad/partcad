@@ -595,6 +595,26 @@ files = [
 ]
 
 [[package]]
+name = "bd-materials"
+version = "0.2.6"
+description = "Typical-values engineering materials for build123d -- with finishes and three.js PBR looks"
+optional = false
+python-versions = ">=3.10"
+groups = ["partcad"]
+markers = "python_version <= \"3.14\""
+files = [
+    {file = "bd_materials-0.2.6-py3-none-any.whl", hash = "sha256:1eee8785e0b767dcba39714be32694bc570cef0cd77888063525e207a8012d1a"},
+    {file = "bd_materials-0.2.6.tar.gz", hash = "sha256:150eefb474b0a9a4496839a84d5548153aca998c254a1ce3da28ebe22112ef5e"},
+]
+
+[package.dependencies]
+threejs-materials = ">=1.2.3,<1.3.0"
+webcolors = ">=24.8.0,<24.9.0"
+
+[package.extras]
+test = ["pytest (==9.0.3)"]
+
+[[package]]
 name = "behave"
 version = "1.2.6"
 description = "behave is behaviour-driven development, Python style"
@@ -803,21 +823,23 @@ virtualenv = ["virtualenv (>=20.17) ; python_version >= \"3.10\" and python_vers
 
 [[package]]
 name = "build123d"
-version = "0.11.1"
+version = "0.12.0"
 description = "A python CAD programming library"
 optional = false
 python-versions = "<3.15,>=3.10"
 groups = ["partcad"]
 markers = "python_version <= \"3.14\""
 files = [
-    {file = "build123d-0.11.1-py3-none-any.whl", hash = "sha256:4e95fa7ccbdc83e624313be492e7c4f5f0eb2ea1df36130eb718bb0c25a89e10"},
-    {file = "build123d-0.11.1.tar.gz", hash = "sha256:9647c3fc7e1ef11d9c335787a54cf26e9bbc2191186342fe9755ec24a480033b"},
+    {file = "build123d-0.12.0-py3-none-any.whl", hash = "sha256:c3ced4e28838dc6873304d5e612f2fe112923fbb3a4b46e072ef80ed5d8a234f"},
+    {file = "build123d-0.12.0.tar.gz", hash = "sha256:673e46410807bc71fa41730b01d5e3eae43907939ed49600c4f6c2b70d955871"},
 ]
 
 [package.dependencies]
 anytree = ">=2.8.0,<3"
+bd_materials = ">=0.2.0,<0.3.0"
 cadquery-ocp-novtk = ">=7.9,<8.0"
 ezdxf = ">=1.1.0,<2"
+fonttools = ">=4.39.0,<5"
 ipython = ">=8.0.0,<10"
 lib3mf = {version = ">=2.4.1", markers = "sys_platform != \"linux\" or platform_machine != \"aarch64\""}
 numpy = ">=2,<3"
@@ -829,14 +851,15 @@ scikit-learn = ">=1.5,<2"
 scipy = "*"
 svgpathtools = ">=1.5.1,<2"
 sympy = "*"
+threejs-materials = ">=1.2.1,<1.3.0"
 trianglesolver = "*"
-typing_extensions = ">=4.6.0,<5"
+typing_extensions = ">=4.16.0,<5"
 webcolors = ">=24.8.0,<24.9.0"
 
 [package.extras]
 all = ["build123d[development]", "build123d[docs]", "build123d[ocp-vscode]", "build123d[stubs]"]
-development = ["black", "mypy", "pylint", "pytest (>=9.1.1)", "pytest-benchmark", "pytest-cov", "pytest-xdist", "wheel"]
-docs = ["sphinx (==8.1.3)", "sphinx-copybutton", "sphinx-design", "sphinx-hoverxref", "sphinx-rtd-theme", "sphinx_autodoc_typehints"]
+development = ["black", "covdefaults", "diff-cover", "mypy", "pylint", "pytest (>=9.1.1)", "pytest-benchmark", "pytest-cov", "pytest-xdist", "wheel"]
+docs = ["sphinx (==8.1.3)", "sphinx-copybutton", "sphinx-design", "sphinx-hoverxref", "sphinx-llms-txt (>=0.7.1,<0.8)", "sphinx-rtd-theme", "sphinx_autodoc_typehints"]
 ocp-vscode = ["ocp_vscode"]
 stubs = ["cadquery-ocp-stubs (>=7.9,<8.0)"]
 
@@ -1496,6 +1519,23 @@ files = [
 ]
 
 [[package]]
+name = "dataclasses-json"
+version = "0.6.7"
+description = "Easily serialize dataclasses to and from JSON."
+optional = false
+python-versions = "<4.0,>=3.7"
+groups = ["partcad"]
+markers = "python_version <= \"3.14\""
+files = [
+    {file = "dataclasses_json-0.6.7-py3-none-any.whl", hash = "sha256:0dbf33f26c8d5305befd61b39d2b3414e8a407bedc2834dea9b8d642666fb40a"},
+    {file = "dataclasses_json-0.6.7.tar.gz", hash = "sha256:b6b3e528266ea45b9535223bc53ca645f5208833c29229e847b3f26a1cc55fc0"},
+]
+
+[package.dependencies]
+marshmallow = ">=3.18.0,<4.0.0"
+typing-inspect = ">=0.4.0,<1"
+
+[[package]]
 name = "debugpy"
 version = "1.8.22"
 description = "An implementation of the Debug Adapter Protocol for Python"
@@ -1566,6 +1606,41 @@ tomli = {version = "*", markers = "python_version < \"3.11\""}
 
 [package.extras]
 cli = ["tomli ; python_version < \"3.11\""]
+
+[[package]]
+name = "deprecated"
+version = "1.3.1"
+description = "Python @deprecated decorator to deprecate old python classes, functions or methods."
+optional = false
+python-versions = "!=3.0.*,!=3.1.*,!=3.2.*,!=3.3.*,>=2.7"
+groups = ["partcad"]
+markers = "python_version < \"3.12\""
+files = [
+    {file = "deprecated-1.3.1-py2.py3-none-any.whl", hash = "sha256:597bfef186b6f60181535a29fbe44865ce137a5079f295b479886c82729d5f3f"},
+    {file = "deprecated-1.3.1.tar.gz", hash = "sha256:b1b50e0ff0c1fddaa5708a2c6b0a6588bb09b892825ab2b214ac9ea9d92a5223"},
+]
+
+[package.dependencies]
+wrapt = ">=1.10,<3"
+
+[package.extras]
+dev = ["PyTest", "PyTest-Cov", "bump2version (<1)", "setuptools ; python_version >= \"3.12\"", "tox"]
+
+[[package]]
+name = "deprecated"
+version = "3.0.1"
+description = "Python @deprecated decorator to deprecate old python classes, functions or methods."
+optional = false
+python-versions = ">=3.12"
+groups = ["partcad"]
+markers = "python_version >= \"3.12\" and python_version <= \"3.14\""
+files = [
+    {file = "deprecated-3.0.1-py3-none-any.whl", hash = "sha256:eda314c115e8bc0fe52b90a6869e19240ac3cedb7449adfdba5981cf9ef693e1"},
+    {file = "deprecated-3.0.1.tar.gz", hash = "sha256:2f5a9fecc9961e26462846cf1e57f73a612b1d0b79c27dceeed8de647beadcee"},
+]
+
+[package.dependencies]
+wrapt = ">=1.16,<3"
 
 [[package]]
 name = "distconfig3"
@@ -2934,6 +3009,27 @@ files = [
 ]
 
 [[package]]
+name = "marshmallow"
+version = "3.26.2"
+description = "A lightweight library for converting complex datatypes to and from native Python datatypes."
+optional = false
+python-versions = ">=3.9"
+groups = ["partcad"]
+markers = "python_version <= \"3.14\""
+files = [
+    {file = "marshmallow-3.26.2-py3-none-any.whl", hash = "sha256:013fa8a3c4c276c24d26d84ce934dc964e2aa794345a0f8c7e5a7191482c8a73"},
+    {file = "marshmallow-3.26.2.tar.gz", hash = "sha256:bbe2adb5a03e6e3571b573f42527c6fe926e17467833660bebd11593ab8dfd57"},
+]
+
+[package.dependencies]
+packaging = ">=17.0"
+
+[package.extras]
+dev = ["marshmallow[tests]", "pre-commit (>=3.5,<5.0)", "tox"]
+docs = ["autodocsumm (==0.2.14)", "furo (==2024.8.6)", "sphinx (==8.1.3)", "sphinx-copybutton (==0.5.2)", "sphinx-issues (==5.0.0)", "sphinxext-opengraph (==0.9.1)"]
+tests = ["pytest", "simplejson"]
+
+[[package]]
 name = "matplotlib-inline"
 version = "0.2.2"
 description = "Inline Matplotlib backend for Jupyter"
@@ -3480,11 +3576,12 @@ version = "1.1.0"
 description = "Type system extensions for programs checked with the mypy type checker."
 optional = false
 python-versions = ">=3.8"
-groups = ["dev"]
+groups = ["dev", "partcad"]
 files = [
     {file = "mypy_extensions-1.1.0-py3-none-any.whl", hash = "sha256:1be4cccdb0f2482337c4743e60421de3a356cd97508abadd57d47403e94f5505"},
     {file = "mypy_extensions-1.1.0.tar.gz", hash = "sha256:52e68efc3284861e772bbcd66823fde5ae21fd2fdb51c62a211403730b916558"},
 ]
+markers = {partcad = "python_version <= \"3.14\""}
 
 [[package]]
 name = "narwhals"
@@ -4274,11 +4371,12 @@ version = "4.11.0"
 description = "A small Python package for determining appropriate platform-specific dirs, e.g. a `user data dir`."
 optional = false
 python-versions = ">=3.10"
-groups = ["dev", "docs", "test"]
+groups = ["dev", "docs", "partcad", "test"]
 files = [
     {file = "platformdirs-4.11.0-py3-none-any.whl", hash = "sha256:360ccded2b7fce0af0ff80cc8f5942a1c5d99b0e856033acb030bfc634709e74"},
     {file = "platformdirs-4.11.0.tar.gz", hash = "sha256:0555d18370482847566ffabcaa53ad7c6c1c29f195989ae1ed634a05f76ea1e0"},
 ]
+markers = {partcad = "python_version <= \"3.14\""}
 
 [[package]]
 name = "pluggy"
@@ -5003,6 +5101,23 @@ files = [
 
 [package.dependencies]
 cffi = ">=2.0"
+
+[[package]]
+name = "pygltflib"
+version = "1.16.5"
+description = "Python library for reading, writing and managing 3D objects in the Khronos Group gltf and gltf2 formats."
+optional = false
+python-versions = ">=3.6"
+groups = ["partcad"]
+markers = "python_version <= \"3.14\""
+files = [
+    {file = "pygltflib-1.16.5-py3-none-any.whl", hash = "sha256:41d3349c59dcf1586faeaee29c967be07ac2bf7cecdb8ae2b527da1f25afdaac"},
+    {file = "pygltflib-1.16.5.tar.gz", hash = "sha256:1f15740d5a7aaf71a5083e285af6b361184958e255659132f4ba8fe4f3d21ea9"},
+]
+
+[package.dependencies]
+dataclasses-json = ">=0.0.25"
+deprecated = "*"
 
 [[package]]
 name = "pygments"
@@ -7263,6 +7378,30 @@ files = [
 ]
 
 [[package]]
+name = "threejs-materials"
+version = "1.2.5"
+description = "Download PBR materials on demand and convert to Three.js MeshPhysicalMaterial JSON"
+optional = false
+python-versions = ">=3.10"
+groups = ["partcad"]
+markers = "python_version <= \"3.14\""
+files = [
+    {file = "threejs_materials-1.2.5-py3-none-any.whl", hash = "sha256:e622264388045fa35612b514ddaedecb213831c98aa0b140a101bbf3fdd527a6"},
+    {file = "threejs_materials-1.2.5.tar.gz", hash = "sha256:20c515709d26accb043a2ea28801ef7d9d7ad0cad7cbba99cb3004bd22dc5c40"},
+]
+
+[package.dependencies]
+numpy = ">2,<3"
+pillow = ">=12.2.0,<14.0.0"
+platformdirs = ">=4.9.6,<5.0.0"
+pygltflib = ">=1.16,<2.0"
+requests = ">=2.31.0,<3.0"
+
+[package.extras]
+dev = ["build", "bump-my-version", "mypy", "pytest", "twine", "types-requests"]
+materialx = ["materialx (==1.39.5)"]
+
+[[package]]
 name = "toml"
 version = "0.10.2"
 description = "Python Library for Tom's Obvious, Minimal Language"
@@ -7431,6 +7570,23 @@ files = [
     {file = "typing_extensions-4.16.0.tar.gz", hash = "sha256:dc983d19a509c94dba722ee6abd33940f7c05a89e243c47e907eb4db6f1a43e5"},
 ]
 markers = {docs = "python_version < \"3.13\"", test = "python_version <= \"3.14\""}
+
+[[package]]
+name = "typing-inspect"
+version = "0.9.0"
+description = "Runtime inspection utilities for typing module."
+optional = false
+python-versions = "*"
+groups = ["partcad"]
+markers = "python_version <= \"3.14\""
+files = [
+    {file = "typing_inspect-0.9.0-py3-none-any.whl", hash = "sha256:9ee6fc59062311ef8547596ab6b955e1b8aa46242d854bfc78f4f6b0eff35f9f"},
+    {file = "typing_inspect-0.9.0.tar.gz", hash = "sha256:b23fc42ff6f6ef6954e4852c1fb512cdd18dbea03134f91f856a95ccc9461f78"},
+]
+
+[package.dependencies]
+mypy-extensions = ">=0.3.0"
+typing-extensions = ">=3.7.4"
 
 [[package]]
 name = "typing-inspection"
@@ -8284,4 +8440,4 @@ type = ["pytest-mypy (>=1.0.1) ; platform_python_implementation != \"PyPy\""]
 [metadata]
 lock-version = "2.1"
 python-versions = ">=3.10,<3.16"
-content-hash = "b398facaf26f5c6c15883ca2a3ae9f8b61390f0387dab477c56cdc89ea1baa65"
+content-hash = "ed36a6d06c5dede252518a7212604ad8769cbedc1103594de289e7b57e4f3bf9"

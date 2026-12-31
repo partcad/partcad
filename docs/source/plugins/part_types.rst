@@ -169,7 +169,7 @@ which brings the OCP build PartCAD's wrappers use:
   FROM ${BASE}
 
   USER root
-  RUN pip install --no-cache-dir build123d==0.11.1
+  RUN pip install --no-cache-dir build123d==0.12.0
   COPY --chmod=0755 csg /usr/local/bin/csg
   USER pc
 

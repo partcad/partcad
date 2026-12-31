@@ -95,8 +95,8 @@ def camera_axes(origin, up, look_at):
 
     direction = (b3d.Vector(origin) - b3d.Vector(look_at)).normalized()
     camera = gp_Ax2()
-    camera.SetAxis(gp_Ax1(gp_Pnt(*origin), gp_Dir(*direction.to_tuple())))
-    camera.SetYDirection(gp_Dir(*b3d.Vector(up).normalized().to_tuple()))
+    camera.SetAxis(gp_Ax1(gp_Pnt(*origin), gp_Dir(*direction)))
+    camera.SetYDirection(gp_Dir(*b3d.Vector(up).normalized()))
     right, upward = camera.XDirection(), camera.YDirection()
     return (right.X(), right.Y(), right.Z()), (upward.X(), upward.Y(), upward.Z())
 
@@ -122,8 +122,8 @@ def _projector(origin, up, look_at):
 
     direction = (b3d.Vector(origin) - b3d.Vector(look_at)).normalized()
     camera = gp_Ax2()
-    camera.SetAxis(gp_Ax1(gp_Pnt(*origin), gp_Dir(*direction.to_tuple())))
-    camera.SetYDirection(gp_Dir(*b3d.Vector(up).normalized().to_tuple()))
+    camera.SetAxis(gp_Ax1(gp_Pnt(*origin), gp_Dir(*direction)))
+    camera.SetYDirection(gp_Dir(*b3d.Vector(up).normalized()))
     return HLRAlgo_Projector(camera)
 
 

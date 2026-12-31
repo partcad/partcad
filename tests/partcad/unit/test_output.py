@@ -997,7 +997,7 @@ def test_a_calling_package_does_not_configure_the_implementations_sandbox():
         "package": "//pub/feature/render/draftwright",
         "path": "render_draftwright.py",
         "pythonVersion": "3.10",
-        "pythonRequirements": ["build123d==0.11.1"],
+        "pythonRequirements": ["build123d==0.12.0"],
     }
     impl = output.Implementation(output.RENDER, "pdf", caller_says, _ImplementingPackage(declared="3.13"))
     assert impl.python_version() == "3.13"

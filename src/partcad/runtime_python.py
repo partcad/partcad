@@ -125,7 +125,7 @@ def get_local_partcad_pkg(dep: str) -> str:
 # where a version somebody asked for goes, is given SUPPORTED_CONSTRAINTS.
 #
 # Since 7.9 both 'cadquery-ocp' (what cadquery depends on) and
-# 'cadquery-ocp-novtk' (what build123d 0.11 depends on) declare
+# 'cadquery-ocp-novtk' (what build123d 0.12 depends on) declare
 # 'cadquery-ocp-proxy' at the exact same version, so bounding the proxy is what
 # keeps a single OCP generation in the sandbox -- capping only 'cadquery-ocp'
 # would leave the novtk edge free to pull a different one.

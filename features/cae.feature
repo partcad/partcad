@@ -36,7 +36,7 @@ Feature: `pc cae` command
       # interpreter and would fail on that import rather than on anything about
       # this test. These are the versions `partcad.sandbox_versions` pins.
       pythonRequirements:
-        - build123d==0.11.1
+        - build123d==0.12.0
         - cadquery-ocp==7.9.3.1.1
 
       interfaces:

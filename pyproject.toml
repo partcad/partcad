@@ -742,7 +742,7 @@ sphinx-autobuild = [
 # CAD stack in process: the wheel itself does not need one, and the tests that
 # drive one in process skip.
 ocpsvg = { version = "0.6.0", python = "<3.15" }
-build123d = { version = "0.11.1", python = "<3.15" }
+build123d = { version = "0.12.0", python = "<3.15" }
 # What '//builtin/cam' offsets and clips a printer's route with, and strokes a
 # route into what it removes or deposits ('cam_fff.py', 'cam_product.py'). Like
 # build123d, not a wheel dependency: the implementation runs in a sandbox that

@@ -24,7 +24,7 @@ Feature: An analysis's result, handed over as values and coloured by PartCAD
       # Pinned because the implementation below runs through the same sandbox
       # the part is built in, as in `cae.feature`.
       pythonRequirements:
-        - build123d==0.11.1
+        - build123d==0.12.0
         - cadquery-ocp==7.9.3.1.1
 
       interfaces:

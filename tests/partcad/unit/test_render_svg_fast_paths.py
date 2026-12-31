@@ -139,7 +139,7 @@ def test_measuring_edges_leaves_them_where_they_were(real_svg):
 
     assert all(edge.parent is None for edge in edges)
     reference = bd.Compound(children=_edges()).bounding_box()
-    assert (measured.min.to_tuple(), measured.max.to_tuple()) == (reference.min.to_tuple(), reference.max.to_tuple())
+    assert (tuple(measured.min), tuple(measured.max)) == (tuple(reference.min), tuple(reference.max))
 
 
 def _faces(shape):

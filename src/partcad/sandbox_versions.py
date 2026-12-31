@@ -45,7 +45,7 @@ class Default(str):
         return self
 
 
-# 'cadquery-ocp' and the 'cadquery-ocp-novtk' that build123d 0.11 depends on
+# 'cadquery-ocp' and the 'cadquery-ocp-novtk' that build123d 0.12 depends on
 # are NOT alternatives pip knows about: they are separate distributions that
 # both write the very same OCP native module, so whichever pip installs last
 # wins. The novtk build is compiled without the VTK-backed modules, and
@@ -61,7 +61,7 @@ CADQUERY_OCP = Default("cadquery-ocp==7.9.3.1.1")
 CADQUERY_OCP_NOVTK = Default("cadquery-ocp-novtk==7.9.3.1.1")
 OCP = CADQUERY_OCP_NOVTK
 OCPSVG = Default("ocpsvg==0.6.0")
-BUILD123D = Default("build123d==0.11.1")
+BUILD123D = Default("build123d==0.12.0")
 CADQUERY = Default("cadquery==2.8.0")
 OCP_TESSELLATE = Default("ocp-tessellate==3.4.1")
 TYPING_EXTENSIONS = Default("typing_extensions==4.16.0")
@@ -536,7 +536,7 @@ MIN_PYTHON_VERSION_CADQUERY = "3.11"
 MIN_PYTHON_VERSION_SAFE_PATH = "3.11"
 
 # The newest Python the pinned CAD stack is built for. cadquery-ocp 7.9.3.1.1,
-# cadquery 2.8.0, build123d 0.11.1 and nlopt 2.11.0 publish cp310 through cp314
+# cadquery 2.8.0, build123d 0.12.0 and nlopt 2.11.0 publish cp310 through cp314
 # and nothing above; a sandbox newer than this has no wheel for pip to find.
 #
 # Not a claim about what PartCAD supports: it is what *these pins* are built for,
