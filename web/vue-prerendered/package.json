@@ -1,6 +1,6 @@
 {
   "name": "@partcad/vue-prerendered",
-  "version": "0.10.172",
+  "version": "0.10.173",
   "description": "Vue composables and components for PartCAD packages rendered ahead of time",
   "keywords": [
     "partcad",
@@ -43,7 +43,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@partcad/core": "0.10.172"
+    "@partcad/core": "0.10.173"
   },
   "peerDependencies": {
     "vue": "^3.5.0"
