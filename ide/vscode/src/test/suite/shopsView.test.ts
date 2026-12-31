@@ -31,6 +31,7 @@ import {
     ToolRow,
     ToolsRow,
 } from '../../PartcadShops';
+import { removeTemporary } from './temporary';
 
 const root = path.join(__dirname, '..', '..', '..');
 const manifest = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
@@ -71,7 +72,7 @@ suite('My Shops', () => {
         chooseShop(undefined);
         setStateDirResolution(Promise.resolve(fallbackStateDir()));
         await resolvedStateDir();
-        fs.rmSync(home, { recursive: true, force: true });
+        removeTemporary(home);
     });
 
     const shops = async () => (await view.getChildren()) as ShopRow[];
@@ -273,7 +274,7 @@ suite('My Shops', () => {
             assert.deepStrictEqual([shopAliases(home), shopAliases(other)], [['default'], ['default', 'lab']]);
         } finally {
             Object.assign(window, { showWarningMessage, createInputBox });
-            fs.rmSync(other, { recursive: true, force: true });
+            removeTemporary(other);
         }
     });
 

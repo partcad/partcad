@@ -23,6 +23,7 @@ import { duration } from '../../webview/format';
 import type { FromQuotesView, QuotesMessage, ShownQuote } from '../../webview/quotesMessages';
 import { QuotesView, Remembered, whatOf } from '../../webview/quotesView';
 import { standIn } from './standIn';
+import { removeTemporary } from './temporary';
 
 /** Just enough of an element for 'dom.ts' and the view drawn with it. */
 class FakeElement {
@@ -421,7 +422,7 @@ suite('The panel of the Quotes view', () => {
         setLoadedPackage(undefined);
         setStateDirResolution(Promise.resolve(fallbackStateDir()));
         await resolvedStateDir();
-        fs.rmSync(home, { recursive: true, force: true });
+        removeTemporary(home);
     });
 
     /** What the view is told next, once 'enough' holds of it. */
