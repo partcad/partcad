@@ -40,6 +40,7 @@ import { isFeedEvent } from './viewer/payloads';
 import { activity } from './common/activity';
 import { ActivityNotifications } from './common/activityNotifications';
 import { PartcadViewerServer } from './viewer/PartcadViewerServer';
+import { advertiseViewerPort, setWindowViewerPort } from './viewer/windowPort';
 import { ExplorerItemLike, collectIdeState } from './ideState';
 import * as PartcadItem from './PartcadItem';
 import { examples } from './examples';
@@ -1502,6 +1503,11 @@ location: [[100, 0, 0], [0, 0, 1], 0]
         }),
     );
     await partcadViewerServer.start();
+    // Before the backend starts (`runServer` below): every PartCAD this window
+    // starts is told the port it got, so that what it shows lands here (#1150).
+    setWindowViewerPort(partcadViewerServer.boundPort);
+    advertiseViewerPort(context.environmentVariableCollection);
+    context.subscriptions.push({ dispose: () => setWindowViewerPort(undefined) });
 
     /* Instantiate the context viewer */
     // The extension's own version comes along, so that the view can say when the

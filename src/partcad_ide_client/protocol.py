@@ -5,11 +5,17 @@
 #
 """The wire format shared by 'partcad' (Python) and 'ide/vscode' (JS).
 
-The IDE is the server: it binds 'PARTCAD_IDE_PORT' on the loopback interface
-with SO_REUSEADDR and SO_REUSEPORT, and this module's client connects to it.
-The port is a constant rather than a negotiated one so that a 'partcad' process
-started outside the IDE - a CLI run, a notebook, a test - can find a running
-viewer without any discovery handshake.
+The IDE is the server: it binds 'PARTCAD_IDE_PORT' on the loopback interface,
+and this module's client connects to it. The port is a constant rather than a
+negotiated one so that a 'partcad' process started outside the IDE - a CLI run,
+a notebook, a test - can find a running viewer without any discovery handshake.
+
+Only one window holds it. Every other window listens on a free loopback port of
+its own, and tells what it starts which (#1150): its terminals and its stdio
+service by 'PARTCAD_IDE_PORT' in their environment, its connection to the daemon,
+which serves every window of the workspace, by 'viewer.port' (see
+'partcad_service_json_rpc.transport.connection'). A daemon passes each request's
+port to 'client.show'.
 
 A frame is a fixed 10-byte header followed by its payload:
 
@@ -48,7 +54,8 @@ the connection at the first header it does not know. So every acknowledgement an
 IDE sends says what it accepts (KEY_CAPABILITIES), and a client sends a binary
 frame only over a connection whose IDE has said it reads them; an IDE that says
 nothing is sent JSON frames, exactly as before. A connection is to one IDE window
-and a reconnection may be to another (two windows share the port), so what was
+and a reconnection may be to another (a daemon shows in each window at its own
+port, and an IDE may be replaced by a newer one at the same port), so what was
 learnt goes with the connection.
 
 **An IDE that accepts CAP_OFFER is asked before it is sent geometry.** A show is

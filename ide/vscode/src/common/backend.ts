@@ -48,6 +48,7 @@ import { InventoryAnswer, readInventoryAnswer } from './supplyOpen';
 import { writeTerminal } from '../terminal';
 import { refreshToolsPath } from './terminalPath';
 import { utf8Env } from './utf8Env';
+import { tellViewerPort, windowViewerPort, withViewerPort } from '../viewer/windowPort';
 import { initInvocation } from './workspaceFolderEnv';
 import { getDevelIndexFromSetting, getInternalStateDirFromSetting, getServiceChannelFromSetting } from './settings';
 import {
@@ -629,6 +630,25 @@ class JsonRpcBackend implements PartcadBackend {
         this.running = true;
         this.registerServerCommands();
         this.requestRenderedLogs();
+        this.stateViewerPort();
+    }
+
+    /**
+     * Tell the service where this window's Digital Thread listens, for what this
+     * connection's requests show to go there (#1150).
+     *
+     * The daemon serves every window of its workspace, and only the first holds
+     * the protocol's port; the others listen on ports of their own, which the
+     * daemon cannot know. Sent before anything else that could show, and not
+     * awaited, for the reason `requestRenderedLogs` is not. A service from
+     * before it answers "method not found", and shows where it always did.
+     */
+    private stateViewerPort(): void {
+        const port = windowViewerPort();
+        tellViewerPort(this.connection, port)?.then(
+            () => traceInfo(`PartCAD service: showing in this window's Digital Thread, on port ${port}`),
+            (e) => traceInfo(`PartCAD service: cannot be told this window's Digital Thread port (${e})`),
+        );
     }
 
     /**
@@ -2217,7 +2237,8 @@ function connectStdio(
     traceInfo(`PartCAD service: launching ${execPath} --stdio`);
     const proc = cp.spawn(execPath, ['--stdio', ...args], {
         cwd,
-        env: utf8Env(env),
+        // A service from before `viewer.port` reads the port from here.
+        env: utf8Env(withViewerPort(env)),
     }) as cp.ChildProcessWithoutNullStreams;
     proc.stderr.on('data', (d: Buffer) => outputChannel.append(d.toString()));
     // Without an 'error' listener, a failed launch (ENOENT/EACCES) is emitted

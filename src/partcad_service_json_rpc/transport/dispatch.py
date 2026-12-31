@@ -42,7 +42,7 @@ import typing
 from typing import Any, Callable, Dict, List, Optional, Set, Tuple
 
 from partcad_utils import logging as pc_logging
-from partcad_utils import timeouts
+from partcad_utils import shows, timeouts
 from partcad_utils.user_config import cpu_cores
 
 from ..core import serving
@@ -187,6 +187,7 @@ class Job:
         "sink",
         "lane",
         "level",
+        "viewer_port",
         "kind",
         "turn",
         "client",
@@ -202,6 +203,9 @@ class Job:
         # What its client said it logs at ('client_level'): PartCAD logs this
         # request at that, and None leaves the daemon's own level (review G4).
         self.level = client_level(level)
+        # Where its client's editor listens ('connection.VIEWER_PORT_METHOD'):
+        # what it shows goes there, and None leaves the daemon's own (#1150).
+        self.viewer_port: Optional[int] = None
         self.token = CancelToken()
         # Which of its client's requests a newer one makes stale (see 'core.lanes').
         self.lane = lane_of(request)
@@ -889,7 +893,7 @@ class Dispatch:
         request = serving.Serving(sink, job.client, job.turn, named, request_id)
         response = None
         try:
-            with serving.serving(request), pc_logging.processes_of_its_own():
+            with serving.serving(request), pc_logging.processes_of_its_own(), shows.to_port(job.viewer_port):
                 response = self._dispatcher.dispatch(job.request, session, job.token)
         except BaseException as e:  # pylint: disable=broad-except
             # The dispatcher answers every Exception itself; this is anything

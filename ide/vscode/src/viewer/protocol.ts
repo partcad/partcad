@@ -43,7 +43,9 @@ export const PARTCAD_IDE_PORT = 9137;
 export const PARTCAD_IDE_HOST = '127.0.0.1';
 
 /**
- * The port to listen on: the constant one, unless PARTCAD_IDE_PORT says otherwise.
+ * The port to listen on first: the constant one, unless PARTCAD_IDE_PORT says
+ * otherwise. Where another window holds it, the server listens on one of its own
+ * (`PartcadViewerServer.start`).
  *
  * The Python client honours the same variable, so both ends move together - a
  * developer running two IDE windows, or pointing a process at a throwaway

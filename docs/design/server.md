@@ -112,7 +112,8 @@ its endpoint: an AF_UNIX socket at `<state dir>/workspaces/<uid>/<hash>/socket`,
 belongs to one user, one internal state directory and one workspace (`partcad_utils.workspace`). It serves one
 request at a time from one thread, connections taking turns (`transport/dispatch.py`); each connection has a reader
 and a writer of its own; `$/cancelRequest` is honoured; a newer section cut supersedes an older one of the same
-connection (`core/lanes.py`); a connection states its own log level and how its log is drawn (`log.mode`). A client
+connection (`core/lanes.py`); a connection states its own log level and how its log is drawn (`log.mode`), and
+which editor window's Digital Thread its shows go to (`viewer.port`, #1150). A client
 asks the kernel who answered on the socket before it sends anything (`peer_problem`). The daemon restarts when
 `~/.partcad/config.yaml` changes.
 
@@ -1031,7 +1032,7 @@ role: the smallest deployment works, and whoever else is let in can do nothing u
 ### 9.2 What a role may call
 
 `partcad_utils.server_policy.METHOD_ACCESS` names every method of the daemon's registry and the least role that may
-call it -- the registry's, and the handful the daemon's reader answers beside it (`log.mode`, `$/cancelRequest`,
+call it -- the registry's, and the handful the daemon's reader answers beside it (`log.mode`, `viewer.port`, `$/cancelRequest`,
 `daemon.stop`, `daemon.settings`). A test fails when the registry has a method the table does not, so a method is
 classified in the change that adds it; and the server treats a name it does not know as an administrator's, so the
 mistake a missing entry can make is refusing. The rule for each class, with examples rather than the whole table:
@@ -1040,7 +1041,7 @@ mistake a missing entry can make is refusing. The rule for each class, with exam
   caches on the way: `list.*`, `info*`, `inspect.*` other than `inspect.file`, `render.inline`, `render.formats`,
   `output.formats`, `bom`, `cae.export`, `cae.render`, `qual.sim.*`, `ops.rev.list|diff|status`,
   `ops.used_by`, `ops.impact`, `ops.hash`, `search.objects`, `comment.list`, `context.create`, `rpc.discover`,
-  `version`, `log.mode`, `$/cancelRequest`, and what the editor extension opens with (`activate`, `package.load`,
+  `version`, `log.mode`, `viewer.port`, `$/cancelRequest`, and what the editor extension opens with (`activate`, `package.load`,
   `package.refresh`).
 - **editor** -- a method that writes a declaration or a file into the workspace, or records a result in it:
   `add.*`, `import.object`, `copy.object`, `filter.object`, `convert.object`, `init`, `install`, `update`,

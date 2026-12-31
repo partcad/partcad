@@ -741,6 +741,28 @@ class DaemonClient:
         except (OSError, ValueError, TimeoutError):
             pass
 
+    def tell_viewer_port(self, environ=None) -> None:
+        """Tell the service which editor window this client is in: 'viewer.port' with the port PARTCAD_IDE_PORT names.
+
+        The daemon serves every window of its workspace, and each window's
+        Digital Thread listens on a port of its own, which the extension puts in
+        its terminals' PARTCAD_IDE_PORT; told it, the daemon shows what this
+        client asks for in that window (#1150). Nothing where the variable names
+        no port, which leaves the daemon's own. A notification, which a service
+        from before it reads as a method it does not have, and does not answer.
+        """
+        try:
+            from partcad_ide_client.client import stated_port
+        except ImportError:
+            return
+        port = stated_port(environ)
+        if port is None:
+            return
+        try:
+            write_message(self._write, {"jsonrpc": "2.0", "method": "viewer.port", "params": {"port": port}})
+        except (OSError, ValueError, TimeoutError):
+            pass
+
     def _close(self, request_id, signals: "_Signals", said: str, answer) -> None:
         """After a first Ctrl-C: say what is being closed, and wait for it - until the answer, or a second Ctrl-C.
 
