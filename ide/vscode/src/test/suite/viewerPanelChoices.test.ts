@@ -16,7 +16,7 @@ import {
     readPanelChoices,
     rememberPanelChoice,
 } from '../../viewer/panelChoices';
-import { ANALYSIS_TABS } from '../../webview/messages';
+import { SOLVED_TABS } from '../../webview/messages';
 
 /** A 'globalState' that keeps what it is given in a map. */
 class FakeMemento implements vscode.Memento {
@@ -38,6 +38,9 @@ class FakeMemento implements vscode.Memento {
 
 /** The 3D tab's id, as a key: a literal '3d' is not a camelCase property name. */
 const THREE_D = '3d';
+
+/** The FEA Static study's tab id, as a key, for the same reason. */
+const FEA_STATIC = 'analysis-fea-static';
 
 const ONLY_XY = { planes: { xy: true, xz: false, yz: false }, axes: true };
 const ONLY_YZ = { planes: { xy: false, xz: false, yz: true }, axes: false };
@@ -75,8 +78,8 @@ suite('View panel choices', () => {
         assert.deepStrictEqual(panelChoiceOf({ ...ONLY_XY, opacity: '0.5' }), ONLY_XY);
         assert.deepStrictEqual(panelChoiceOf({ ...ONLY_XY, opacity: 0 }), { ...ONLY_XY, opacity: 0 });
         const state = new FakeMemento();
-        assert.strictEqual(await rememberPanelChoice(state, 'fea', { ...ONLY_YZ, marks: false }), true);
-        assert.deepStrictEqual(readPanelChoices(state), { fea: { ...ONLY_YZ, marks: false } });
+        assert.strictEqual(await rememberPanelChoice(state, FEA_STATIC, { ...ONLY_YZ, marks: false }), true);
+        assert.deepStrictEqual(readPanelChoices(state), { [FEA_STATIC]: { ...ONLY_YZ, marks: false } });
     });
 
     test('only the boxes are kept, whatever else comes with them', () => {
@@ -86,11 +89,13 @@ suite('View panel choices', () => {
         );
     });
 
-    test("the tabs kept are the 3D view's two and every Analysis tab, as the renderer has them", async () => {
-        assert.deepStrictEqual([...PANEL_TABS], ['3d', 'cam', ...ANALYSIS_TABS]);
+    test("the tabs kept are the 3D view's two and every solved Analysis study, as the renderer has them", async () => {
+        assert.deepStrictEqual([...PANEL_TABS], ['3d', 'cam', ...SOLVED_TABS]);
         const state = new FakeMemento();
-        assert.strictEqual(await rememberPanelChoice(state, 'fea', ONLY_XY), true);
-        assert.deepStrictEqual(readPanelChoices(state), { fea: ONLY_XY });
+        assert.strictEqual(await rememberPanelChoice(state, FEA_STATIC, ONLY_XY), true);
+        assert.deepStrictEqual(readPanelChoices(state), { [FEA_STATIC]: ONLY_XY });
+        // A tab id from before the studies had tabs of their own is not one.
+        assert.strictEqual(await rememberPanelChoice(state, 'fea', ONLY_XY), false);
     });
 
     test('a damaged entry reads as nothing, and its good tabs as themselves', () => {

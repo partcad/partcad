@@ -2431,7 +2431,7 @@ const viewCam = new ViewPanel(
 viewPanels.cam = viewCam;
 
 /** The tabs whose view panels' boxes are kept: the 3D view's two, and the Analysis tabs'. */
-type PanelTab = '3d' | 'cam' | AnalysisTabId;
+type PanelTab = '3d' | 'cam' | SolvedTabId;
 
 /**
  * Hand the host a panel's boxes, which it ticks again in the next Digital
@@ -2471,7 +2471,7 @@ const keepOpacity = (() => {
 
 /** Tick the boxes as the host kept them, and draw what the panel on screen now says. */
 function onPanelChoices(choices: PanelChoicesMessage['choices']): void {
-    for (const tab of ['3d', 'cam', ...ANALYSIS_TABS] as PanelTab[]) {
+    for (const tab of ['3d', 'cam', ...SOLVED_TABS] as PanelTab[]) {
         const choice = choices[tab];
         if (choice !== undefined) {
             viewPanels[tab]?.setPanelChoice(choice);
@@ -2485,7 +2485,7 @@ function onPanelChoices(choices: PanelChoicesMessage['choices']): void {
     viewCam.setAnimate(animate);
     applyPanelChoice();
     // An analysis's result draws them on its mesh, and on every mesh after it.
-    for (const tab of ANALYSIS_TABS) {
+    for (const tab of SOLVED_TABS) {
         const panel = viewPanels[tab];
         if (panel !== undefined) {
             caeResults[tab]?.setGrid(panel.gridPlanes);

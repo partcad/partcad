@@ -21,8 +21,20 @@ import * as vscode from 'vscode';
 /** The 'globalState' key the choices are kept under. */
 export const PANEL_CHOICES_KEY = 'partcad.viewer.panelChoices';
 
-/** The tabs whose panels have the boxes kept: the 3D view's two, and the Analysis tabs ('ANALYSIS_TABS'). */
-export const PANEL_TABS = ['3d', 'cam', 'fea', 'cfd', 'warpage'] as const;
+/**
+ * The tabs whose panels have the boxes kept: the 3D view's two, and every
+ * Analysis study a solver draws a result for ('SOLVED_TABS').
+ */
+export const PANEL_TABS = [
+    '3d',
+    'cam',
+    'analysis-fea-static',
+    'analysis-fea-dynamic',
+    'analysis-fea-thermal',
+    'analysis-cfd-internal',
+    'analysis-cfd-external',
+    'analysis-warpage',
+] as const;
 
 export type PanelTab = (typeof PANEL_TABS)[number];
 
