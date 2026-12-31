@@ -158,10 +158,13 @@ def test_without_a_main_the_message_lists_what_landed_since_the_last_bump(reposi
 
 def test_a_title_does_not_stop_ci_for_the_bump(repository):
     repository.land("A typo [skip ci] (#1)")
+    repository.land("Nested [[no ci]] (#3)")
     sha = repository.land("Another [CI Skip] (#2)")
     status, output = repository.bump(sha)
     assert status == 0, output
-    assert repository.message().split("\n", 1)[1] == "\n- Another CI Skip (#2)\n- A typo skip ci (#1)"
+    assert repository.message().split("\n", 1)[1] == (
+        "\n- Another (CI Skip) (#2)\n- Nested [(no ci)] (#3)\n- A typo (skip ci) (#1)"
+    )
 
 
 def test_a_title_that_only_starts_like_a_bump_is_not_one(repository):

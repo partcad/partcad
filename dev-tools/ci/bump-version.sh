@@ -77,8 +77,9 @@ changes() {
     fi
   done <<<"${history}" |
     # GitHub runs no workflow for a commit with one of these anywhere in its
-    # message, and a title that has one must not do that to the bump.
-    sed -E 's/\[(skip ci|ci skip|no ci|skip actions|actions skip)\]/\1/Ig'
+    # message, and a title that has one must not do that to the bump. Parentheses
+    # rather than nothing, so that no brackets around it make another one.
+    sed -E 's/\[(skip ci|ci skip|no ci|skip actions|actions skip)\]/(\1)/Ig'
 }
 
 # Return once 'devel' has not moved for PC_BUMP_QUIET seconds.

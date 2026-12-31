@@ -94,8 +94,8 @@ nothing when there is no such commit. A bump is some 200 jobs, and several at on
 **A bump's message is `Version X.Y.Z` and the titles merged since the last release**, meaning since `main`, not since the
 last bump: any bump may be the one released, and `deploy.yml` makes that list the GitHub release's notes. The workflows
 tell a bump by the prefix `Version ` *and* the author, because an expression cannot match a number and a pull request may
-be called "Version the cache"; `bump-version.sh` and `setup-devcontainer` match the whole first line.
-A title's `[skip ci]` loses its brackets in the list, or GitHub would run nothing for the bump.
+be called "Version the cache"; `setup-devcontainer` checks the author and the whole first line, `bump-version.sh` the line.
+A title's `[skip ci]` gets parentheses in the list instead of its brackets, or GitHub would run nothing for the bump.
 
 **A release's dev container image is published by one job of one run, so nothing may depend on it being there.** The
 `CI-Dev` run of the bump is what pushes `partcad-devcontainer:<release>`; when that job failed (0.10.142, 0.10.151),
