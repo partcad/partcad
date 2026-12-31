@@ -88,7 +88,7 @@ def _cut(shape, tool):
 def _solids(shape):
     from OCP.TopAbs import TopAbs_SOLID
     from OCP.TopExp import TopExp_Explorer
-    from OCP.TopoDS import TopoDS
+    from occt_compat import TopoDS
 
     explorer = TopExp_Explorer(shape, TopAbs_SOLID)
     found = []
@@ -177,7 +177,7 @@ def _bounds(region):
 
 
 def _box_of(solid):
-    from OCP.Bnd import Bnd_Box
+    from occt_compat import Bnd_Box
     from OCP.BRepBndLib import BRepBndLib
 
     box = Bnd_Box()
@@ -218,7 +218,7 @@ def sawn(stock, cuts):
     the saw starts where the stock starts along 'normal', goes 'length' into it,
     and what is further along is the offcut.
     """
-    from OCP.Bnd import Bnd_Box
+    from occt_compat import Bnd_Box
     from OCP.BRepBndLib import BRepBndLib
     from OCP.BRepBuilderAPI import BRepBuilderAPI_MakeFace
     from OCP.BRepPrimAPI import BRepPrimAPI_MakeHalfSpace

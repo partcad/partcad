@@ -211,10 +211,7 @@ def section_for(shape):
     """
     if not _noted:
         return None
-    from OCP.TopAbs import TopAbs_FACE, TopAbs_SOLID
-    from OCP.TopExp import TopExp
-    from OCP.TopLoc import TopLoc_Location
-    from OCP.TopTools import TopTools_IndexedMapOfShape
+    from occt_compat import TopAbs_FACE, TopAbs_SOLID, TopExp, TopLoc_Location, TopTools_IndexedMapOfShape
 
     import ocp_serialize
 
@@ -308,7 +305,7 @@ def _placed_uvs(faces, definitions, places):
     out), in 'TopExp::MapShapes' order; 'definitions' and 'places' say which of
     them each noted face is, every placement of it within the part.
     """
-    from OCP.TopLoc import TopLoc_Location
+    from occt_compat import TopLoc_Location
 
     uvs = [None] * faces.Extent()
     moved = {}
@@ -397,8 +394,7 @@ def note_bodies(colored, set_of):
     """
     import cmf_section
     import numpy as np
-    from OCP.BRep import BRep_Builder
-    from OCP.TopoDS import TopoDS_Compound
+    from occt_compat import BRep_Builder, TopoDS_Compound
 
     sets = {}
     builder = BRep_Builder()
@@ -533,11 +529,7 @@ def _note_triangles(shape, read, origin):
     where it is in none, which the image is then drawn as it is over.
     """
     import cmf_section
-    from OCP.BRep import BRep_Tool
-    from OCP.TopAbs import TopAbs_FACE, TopAbs_VERTEX
-    from OCP.TopExp import TopExp
-    from OCP.TopoDS import TopoDS
-    from OCP.TopTools import TopTools_IndexedMapOfShape
+    from occt_compat import BRep_Tool, TopAbs_FACE, TopAbs_VERTEX, TopExp, TopoDS, TopTools_IndexedMapOfShape
 
     vertices, triangles, bases, laid = read
     by_corners = {}

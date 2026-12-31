@@ -65,7 +65,7 @@ def flatness(request):
     the shapes' tolerances - because the question is about a plane through the
     extreme point and not about a plane near it.
     """
-    from OCP.Bnd import Bnd_Box
+    from occt_compat import Bnd_Box, TopoDS
     from OCP.BRepAdaptor import BRepAdaptor_Surface
     from OCP.BRepBndLib import BRepBndLib
     from OCP.BRepGProp import BRepGProp
@@ -73,7 +73,6 @@ def flatness(request):
     from OCP.GProp import GProp_GProps
     from OCP.TopAbs import TopAbs_ShapeEnum
     from OCP.TopExp import TopExp_Explorer
-    from OCP.TopoDS import TopoDS
 
     shape = request["shape"]
 
@@ -228,7 +227,7 @@ def _solids(shape):
 def _faces(shape):
     from OCP.TopAbs import TopAbs_FACE
     from OCP.TopExp import TopExp_Explorer
-    from OCP.TopoDS import TopoDS
+    from occt_compat import TopoDS
 
     found = []
     explorer = TopExp_Explorer(shape, TopAbs_FACE)
@@ -410,7 +409,7 @@ def wall_alignment(request):
     from OCP.GProp import GProp_GProps
     from OCP.TopAbs import TopAbs_ShapeEnum
     from OCP.TopExp import TopExp_Explorer
-    from OCP.TopoDS import TopoDS
+    from occt_compat import TopoDS
 
     shape = request["shape"]
     source = request.get("source")
@@ -571,7 +570,7 @@ def cut(request):
       is a plane that misses the stock, which is a declaration that does not
       say what somebody meant.
     """
-    from OCP.Bnd import Bnd_Box
+    from occt_compat import Bnd_Box
     from OCP.BRepBndLib import BRepBndLib
 
     part = request["shape"]

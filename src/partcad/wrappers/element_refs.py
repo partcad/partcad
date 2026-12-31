@@ -48,7 +48,7 @@ def _elements(shape, element):
     """Every face ('face') or edge ('edge') of 'shape', in OCCT's order: index 0 is 'face:1'."""
     from OCP.TopAbs import TopAbs_EDGE, TopAbs_FACE
     from OCP.TopExp import TopExp
-    from OCP.TopTools import TopTools_IndexedMapOfShape
+    from occt_compat import TopTools_IndexedMapOfShape
 
     found = TopTools_IndexedMapOfShape()
     TopExp.MapShapes_s(shape, TopAbs_FACE if element == "face" else TopAbs_EDGE, found)
@@ -91,7 +91,7 @@ def _edge_middle(edge):
     from OCP.BRep import BRep_Tool
     from OCP.BRepAdaptor import BRepAdaptor_Curve
     from OCP.TopExp import TopExp
-    from OCP.TopoDS import TopoDS
+    from occt_compat import TopoDS
 
     edge = TopoDS.Edge_s(edge)  # pyright: ignore[reportAttributeAccessIssue]
     if BRep_Tool.Degenerated_s(edge):
@@ -105,7 +105,7 @@ def _face_point(face):
     """A point on a face, near the middle of it: the point of the face nearest its centre of mass."""
     from OCP.BRepGProp import BRepGProp
     from OCP.GProp import GProp_GProps
-    from OCP.TopoDS import TopoDS
+    from occt_compat import TopoDS
 
     face = TopoDS.Face_s(face)  # pyright: ignore[reportAttributeAccessIssue]
     props = GProp_GProps()
@@ -153,7 +153,7 @@ def inward(shape, points):
     from OCP.ShapeAnalysis import ShapeAnalysis_Surface
     from OCP.TopAbs import TopAbs_IN, TopAbs_REVERSED, TopAbs_SOLID
     from OCP.TopExp import TopExp_Explorer
-    from OCP.TopoDS import TopoDS
+    from occt_compat import TopoDS
     from OCP.gp import gp_Pnt
 
     faces = [TopoDS.Face_s(face) for face in _elements(shape, "face")]  # pyright: ignore[reportAttributeAccessIssue]
@@ -270,7 +270,7 @@ def anchors(shape, refs):
 
 
 def _box(shape):
-    from OCP.Bnd import Bnd_Box
+    from occt_compat import Bnd_Box
     from OCP.BRepBndLib import BRepBndLib
 
     box = Bnd_Box()
@@ -317,7 +317,7 @@ def locate(shape, point, tolerance=0.0, style=None):
     element written in that library's terms where one is found
     ('selection_for'), and its number otherwise.
     """
-    from OCP.Bnd import Bnd_Box
+    from occt_compat import Bnd_Box
     from OCP.gp import gp_Pnt
 
     vertex = _vertex(point)
@@ -405,7 +405,7 @@ def _anchor_of(piece):
     from OCP.BRepGProp import BRepGProp
     from OCP.GProp import GProp_GProps
     from OCP.TopAbs import TopAbs_EDGE, TopAbs_FACE, TopAbs_VERTEX
-    from OCP.TopoDS import TopoDS
+    from occt_compat import TopoDS
 
     kind = piece.ShapeType()
     if kind == TopAbs_FACE:
@@ -461,7 +461,7 @@ def _direction(shape, target):
     from OCP.GeomAbs import GeomAbs_Plane
     from OCP.GProp import GProp_GProps
     from OCP.TopAbs import TopAbs_FACE, TopAbs_REVERSED
-    from OCP.TopoDS import TopoDS
+    from occt_compat import TopoDS
 
     direction = None
     if target.ShapeType() == TopAbs_FACE:

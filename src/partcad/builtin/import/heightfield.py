@@ -157,8 +157,7 @@ def surface(pole_heights, extent):
     """The OCCT B-spline surface of the poles over 'extent' = (x0, y0, x1, y1), in mm."""
     from OCP.Geom import Geom_BSplineSurface
     from OCP.gp import gp_Pnt
-    from OCP.TColgp import TColgp_Array2OfPnt
-    from OCP.TColStd import TColStd_Array1OfInteger, TColStd_Array1OfReal
+    from occt_compat import TColgp_Array2OfPnt, TColStd_Array1OfInteger, TColStd_Array1OfReal
 
     def array(values, kind):
         result = kind(1, len(values))
@@ -205,7 +204,7 @@ def solid(pole_heights, extent):
     from OCP.ShapeFix import ShapeFix_Solid
     from OCP.TopAbs import TopAbs_SHELL
     from OCP.TopExp import TopExp_Explorer
-    from OCP.TopoDS import TopoDS
+    from occt_compat import TopoDS
 
     if float(numpy.min(pole_heights)) <= 0.0:
         raise ValueError("the surface reaches z = 0 or below, where its base is: give it a 'base'")

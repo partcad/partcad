@@ -370,9 +370,7 @@ def _placed_leaves(tree, memo, looks=False, finishes=False, owner_of=None):
 
 
 def _faces(shape):
-    from OCP.TopAbs import TopAbs_FACE
-    from OCP.TopExp import TopExp_Explorer
-    from OCP.TopoDS import TopoDS
+    from occt_compat import TopAbs_FACE, TopExp_Explorer, TopoDS
 
     found = []
     explorer = TopExp_Explorer(shape, TopAbs_FACE)
@@ -391,10 +389,7 @@ def _facing(face, towards):
     piece of a cylinder no wider than half of it (see '_silhouette_pieces') -
     look one way all over.
     """
-    from OCP.BRepAdaptor import BRepAdaptor_Surface
-    from OCP.BRepTools import BRepTools
-    from OCP.gp import gp_Pnt, gp_Vec
-    from OCP.TopAbs import TopAbs_REVERSED
+    from occt_compat import BRepAdaptor_Surface, BRepTools, gp_Pnt, gp_Vec, TopAbs_REVERSED
 
     u_min, u_max, v_min, v_max = BRepTools.UVBounds_s(face)
     point = gp_Pnt()
@@ -421,12 +416,16 @@ def _silhouette_pieces(face, towards):
     exactly there anyway. A face that is not part of a cylinder, or one looked
     at along its axis (every point of it edge-on), is its own one piece.
     """
-    from OCP.BRepAdaptor import BRepAdaptor_Surface
-    from OCP.BRepAlgoAPI import BRepAlgoAPI_Splitter
-    from OCP.BRepBuilderAPI import BRepBuilderAPI_MakeFace
-    from OCP.GeomAbs import GeomAbs_Cylinder
-    from OCP.gp import gp_Dir, gp_Pln, gp_Vec
-    from OCP.TopTools import TopTools_ListOfShape
+    from occt_compat import (
+        BRepAdaptor_Surface,
+        BRepAlgoAPI_Splitter,
+        BRepBuilderAPI_MakeFace,
+        GeomAbs_Cylinder,
+        gp_Dir,
+        gp_Pln,
+        gp_Vec,
+        TopTools_ListOfShape,
+    )
 
     surface = BRepAdaptor_Surface(face)
     if surface.GetType() != GeomAbs_Cylinder:
@@ -465,7 +464,7 @@ def without_backs(shape, origin):
     curved face is cut where it turns away first (see '_silhouette_pieces'), so
     the near half of a round wall goes and the far half stays.
     """
-    from OCP.gp import gp_Vec
+    from occt_compat import gp_Vec
 
     towards = gp_Vec(*[float(component) for component in origin])
     if towards.Magnitude() == 0.0:
@@ -542,8 +541,7 @@ def split_by_sides(tree, whole, warnings=None):
 
 def _has_geometry(shape):
     """Whether 'shape' holds anything a drawing could draw: a face, or an edge."""
-    from OCP.TopAbs import TopAbs_EDGE
-    from OCP.TopExp import TopExp_Explorer
+    from occt_compat import TopAbs_EDGE, TopExp_Explorer
 
     return TopExp_Explorer(shape, TopAbs_EDGE).More()
 
@@ -656,9 +654,7 @@ def faces_by_color(shape, colors, color):
     """
     if colors is None:
         return [(color, shape)]
-    from OCP.TopAbs import TopAbs_FACE
-    from OCP.TopExp import TopExp
-    from OCP.TopTools import TopTools_IndexedMapOfShape
+    from occt_compat import TopAbs_FACE, TopExp, TopTools_IndexedMapOfShape
 
     unplaced, root = root_frame(shape)
     faces = TopTools_IndexedMapOfShape()
@@ -672,8 +668,7 @@ def faces_by_color(shape, colors, color):
     # An edge that bounds no face - a wire beside the solid - has no face to
     # take a colour from, and would otherwise be left out of every group and so
     # out of the drawing: it is drawn in the node's own colour.
-    from OCP.TopAbs import TopAbs_EDGE
-    from OCP.TopTools import TopTools_IndexedDataMapOfShapeListOfShape
+    from occt_compat import TopAbs_EDGE, TopTools_IndexedDataMapOfShapeListOfShape
 
     edge_faces = TopTools_IndexedDataMapOfShapeListOfShape()
     TopExp.MapShapesAndAncestors_s(unplaced, TopAbs_EDGE, TopAbs_FACE, edge_faces)
@@ -692,7 +687,7 @@ def root_frame(shape):
     whatever takes a piece's location off to lay an image on it meets a part's
     faces in, gathered or whole ('texture_mapping.Layout').
     """
-    from OCP.TopLoc import TopLoc_Location
+    from occt_compat import TopLoc_Location
 
     return shape.Located(TopLoc_Location()), shape.Location()
 
@@ -940,9 +935,13 @@ def faces_by_look(shape, looks, look):
     bounding no face is drawn as, and everything where 'looks' was written for
     other geometry.
     """
-    from OCP.TopAbs import TopAbs_EDGE, TopAbs_FACE
-    from OCP.TopExp import TopExp
-    from OCP.TopTools import TopTools_IndexedDataMapOfShapeListOfShape, TopTools_IndexedMapOfShape
+    from occt_compat import (
+        TopAbs_EDGE,
+        TopAbs_FACE,
+        TopExp,
+        TopTools_IndexedDataMapOfShapeListOfShape,
+        TopTools_IndexedMapOfShape,
+    )
 
     unplaced, root = root_frame(shape)
     faces = TopTools_IndexedMapOfShape()

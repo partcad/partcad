@@ -103,7 +103,8 @@ def _quantity(rgba):
 
 def _labels(shape_tool, root):
     """Every shape label under 'root', the shapes its components refer to included, each once."""
-    from OCP.TDF import TDF_Label, TDF_LabelSequence
+    from OCP.TDF import TDF_Label
+    from occt_compat import TDF_LabelSequence
     from OCP.XCAFDoc import XCAFDoc_ShapeTool
 
     seen = set()
@@ -161,10 +162,10 @@ class Facts:
     """What a document states: the colour of each styled shape, and the material of each product's shapes."""
 
     def __init__(self, document):
-        from OCP.TDF import TDF_LabelSequence
+        from occt_compat import TDF_LabelSequence, XCAFPrs_IndexedDataMapOfShapeStyle
         from OCP.TopLoc import TopLoc_Location
         from OCP.XCAFDoc import XCAFDoc_DocumentTool, XCAFDoc_ShapeTool
-        from OCP.XCAFPrs import XCAFPrs, XCAFPrs_IndexedDataMapOfShapeStyle
+        from OCP.XCAFPrs import XCAFPrs
 
         shape_tool = XCAFDoc_DocumentTool.ShapeTool_s(document.Main())
         roots = TDF_LabelSequence()
@@ -236,7 +237,7 @@ def section_of(shape, facts, by_partner=False):
     """
     from OCP.TopAbs import TopAbs_FACE, TopAbs_SOLID
     from OCP.TopExp import TopExp
-    from OCP.TopTools import TopTools_IndexedMapOfShape
+    from occt_compat import TopTools_IndexedMapOfShape
 
     import cmf_section
 
@@ -355,7 +356,7 @@ class _Index:
     """Where a shape is among 'found' (an indexed map of sub-shapes): exactly, or by partner."""
 
     def __init__(self, found, by_partner):
-        from OCP.TopTools import TopTools_IndexedMapOfShape
+        from occt_compat import TopTools_IndexedMapOfShape
 
         self.found = found
         self.by_partner = by_partner
@@ -654,7 +655,7 @@ def decode_table(text, definition, drawn):
     import cmf_section
     from OCP.TopAbs import TopAbs_SOLID
     from OCP.TopExp import TopExp
-    from OCP.TopTools import TopTools_IndexedMapOfShape
+    from occt_compat import TopTools_IndexedMapOfShape
 
     solid_map = TopTools_IndexedMapOfShape()
     TopExp.MapShapes_s(definition, TopAbs_SOLID, solid_map)
@@ -772,7 +773,7 @@ def _table(label, definition, stated):
     from OCP.TDataStd import TDataStd_NamedData
     from OCP.TopAbs import TopAbs_FACE
     from OCP.TopExp import TopExp
-    from OCP.TopTools import TopTools_IndexedMapOfShape
+    from occt_compat import TopTools_IndexedMapOfShape
 
     attribute = _attribute(label, TDataStd_NamedData.GetID_s())
     if attribute is None or not hasattr(attribute, "HasString"):
@@ -914,7 +915,7 @@ class Writer:
     def _color(self, label, definition, face_sets) -> None:
         from OCP.TopAbs import TopAbs_FACE, TopAbs_SOLID
         from OCP.TopExp import TopExp
-        from OCP.TopTools import TopTools_IndexedMapOfShape
+        from occt_compat import TopTools_IndexedMapOfShape
         from OCP.XCAFDoc import XCAFDoc_ColorSurf
 
         faces = TopTools_IndexedMapOfShape()
@@ -1060,12 +1061,12 @@ def _add_attribute(model, definition, name, value, context) -> None:
     from OCP.StepRepr import (
         StepRepr_CharacterizedDefinition,
         StepRepr_DescriptiveRepresentationItem,
-        StepRepr_HArray1OfRepresentationItem,
         StepRepr_PropertyDefinition,
         StepRepr_PropertyDefinitionRepresentation,
         StepRepr_RepresentedDefinition,
         StepRepr_Representation,
     )
+    from occt_compat import StepRepr_HArray1OfRepresentationItem
     from OCP.TCollection import TCollection_HAsciiString
 
     def text(value):
@@ -1123,7 +1124,7 @@ def write(path, shape, section=None, name=None):
     from OCP.TopAbs import TopAbs_FACE, TopAbs_SOLID
     from OCP.TopExp import TopExp
     from OCP.TopLoc import TopLoc_Location
-    from OCP.TopTools import TopTools_IndexedMapOfShape
+    from occt_compat import TopTools_IndexedMapOfShape
 
     writer = Writer()
     definition = shape.Located(TopLoc_Location())

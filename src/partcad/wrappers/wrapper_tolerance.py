@@ -61,8 +61,7 @@ def _features(shape, kind):
     from OCP.BRep import BRep_Tool
     from OCP.TopAbs import TopAbs_EDGE, TopAbs_FACE
     from OCP.TopExp import TopExp
-    from OCP.TopoDS import TopoDS
-    from OCP.TopTools import TopTools_IndexedDataMapOfShapeListOfShape, TopTools_IndexedMapOfShape
+    from occt_compat import TopoDS, TopTools_IndexedDataMapOfShapeListOfShape, TopTools_IndexedMapOfShape
 
     found = TopTools_IndexedMapOfShape()
     TopExp.MapShapes_s(shape, TopAbs_FACE if kind == "face" else TopAbs_EDGE, found)
@@ -97,7 +96,7 @@ def _signature(feature, kind):
     from OCP.BRepAdaptor import BRepAdaptor_Curve, BRepAdaptor_Surface
     from OCP.BRepGProp import BRepGProp
     from OCP.GProp import GProp_GProps
-    from OCP.TopoDS import TopoDS
+    from occt_compat import TopoDS
 
     props = GProp_GProps()
     if kind == "face":
@@ -114,7 +113,7 @@ def _signature(feature, kind):
 
 def _centre(shape):
     """Where the middle of a whole shape is, which a feature's centre is measured from."""
-    from OCP.Bnd import Bnd_Box
+    from occt_compat import Bnd_Box
     from OCP.BRepBndLib import BRepBndLib
 
     box = Bnd_Box()
@@ -126,7 +125,7 @@ def _centre(shape):
 
 
 def _diagonal(shape) -> float:
-    from OCP.Bnd import Bnd_Box
+    from occt_compat import Bnd_Box
     from OCP.BRepBndLib import BRepBndLib
 
     box = Bnd_Box()
@@ -148,7 +147,7 @@ def referenced_shapes(path):
     from OCP.IFSelect import IFSelect_RetDone
     from OCP.STEPCAFControl import STEPCAFControl_Reader
     from OCP.TCollection import TCollection_ExtendedString
-    from OCP.TDF import TDF_LabelSequence
+    from occt_compat import TDF_LabelSequence
     from OCP.TDocStd import TDocStd_Document
     from OCP.XCAFDoc import XCAFDoc_DimTolTool, XCAFDoc_DocumentTool, XCAFDoc_ShapeTool
 
@@ -209,7 +208,7 @@ def _toleranced_signatures(references, whole, kind):
     """The signatures of the features of 'kind' the references cover, relative to the centre of 'whole'."""
     from OCP.TopAbs import TopAbs_EDGE, TopAbs_FACE
     from OCP.TopExp import TopExp
-    from OCP.TopTools import TopTools_IndexedMapOfShape
+    from occt_compat import TopTools_IndexedMapOfShape
 
     if whole is None or not references:
         return []

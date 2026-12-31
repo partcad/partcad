@@ -112,12 +112,7 @@ def triangle_sets(whole, tree, warnings=None):
     paint - or when the tree is not what 'whole' was decoded from.
     """
     import cmf_export
-    from OCP.BRep import BRep_Tool
-    from OCP.TopAbs import TopAbs_FACE
-    from OCP.TopExp import TopExp
-    from OCP.TopLoc import TopLoc_Location
-    from OCP.TopoDS import TopoDS
-    from OCP.TopTools import TopTools_IndexedMapOfShape
+    from occt_compat import BRep_Tool, TopAbs_FACE, TopExp, TopLoc_Location, TopoDS, TopTools_IndexedMapOfShape
 
     if tree is None or not cmf_export.carries_cmf(tree):
         return None

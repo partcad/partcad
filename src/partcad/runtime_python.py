@@ -175,13 +175,15 @@ PIP_CONSTRAINTS = [
 ]
 
 # What a layer of its own is held to: the releases PartCAD's wrappers run on.
-# They import OCP themselves, whatever the version, so one they cannot run on is
-# one nothing can be built with, and pip saying that it is out of bounds is said
-# sooner and better than an import failing in the middle of a wrapper.
+# They call OCCT themselves, whatever binding of it and version there is (see
+# 'wrappers/occt_compat'), so one they cannot run on is one nothing can be built
+# with, and pip saying that it is out of bounds is said sooner and better than an
+# import failing in the middle of a wrapper.
 SUPPORTED_CONSTRAINTS = [
-    "cadquery-ocp>=7.7,<8",
-    "cadquery-ocp-novtk>=7.7,<8",
-    "build123d<0.13",
+    "cadquery-ocp>=7.7,<8.1",
+    "cadquery-ocp-novtk>=7.7,<8.1",
+    "nanocct>=8.0.2,<8.1",
+    "build123d<0.16",
     *PLATFORM_CONSTRAINTS,
 ]
 

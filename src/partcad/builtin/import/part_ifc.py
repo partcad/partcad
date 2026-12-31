@@ -136,7 +136,7 @@ def _children(shape):
 def _faces(shape):
     from OCP.TopAbs import TopAbs_FACE
     from OCP.TopExp import TopExp
-    from OCP.TopTools import TopTools_IndexedMapOfShape
+    from occt_compat import TopTools_IndexedMapOfShape
 
     found = TopTools_IndexedMapOfShape()
     TopExp.MapShapes_s(shape, TopAbs_FACE, found)
@@ -206,7 +206,7 @@ def _sewn_solid(shape, face_looks, tolerance):
     from OCP.BRepCheck import BRepCheck_Analyzer
     from OCP.ShapeFix import ShapeFix_Shape, ShapeFix_Solid
     from OCP.TopAbs import TopAbs_FACE, TopAbs_SHELL, TopAbs_SOLID
-    from OCP.TopoDS import TopoDS
+    from occt_compat import TopoDS
 
     sewer = BRepBuilderAPI_Sewing(tolerance, True, True, True, False)
     sewer.Add(shape)
@@ -326,7 +326,7 @@ def _triangles(shape):
     from OCP.BRepMesh import BRepMesh_IncrementalMesh
     from OCP.TopAbs import TopAbs_FACE, TopAbs_REVERSED
     from OCP.TopLoc import TopLoc_Location
-    from OCP.TopoDS import TopoDS
+    from occt_compat import TopoDS
 
     shape = BRepBuilderAPI_Copy(shape).Shape()  # the faces handed back unchanged keep no mesh of this one
     BRepMesh_IncrementalMesh(shape, 0.05, False, 0.5, True)
@@ -402,8 +402,7 @@ def _solid_from_regions(shape, face_looks):
     from OCP.BOPAlgo import BOPAlgo_MakerVolume
     from OCP.BRepCheck import BRepCheck_Analyzer
     from OCP.TopAbs import TopAbs_FACE, TopAbs_SOLID
-    from OCP.TopoDS import TopoDS
-    from OCP.TopTools import TopTools_IndexedMapOfShape, TopTools_ListOfShape
+    from occt_compat import TopoDS, TopTools_IndexedMapOfShape, TopTools_ListOfShape
 
     try:
         import numpy  # noqa: F401 - what the volume is measured with; without it, no solid is guessed at

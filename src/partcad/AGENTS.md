@@ -77,6 +77,7 @@ which of its rules hold something else up.
 | `output`, `builtin/`, an `export:`, `render:`, `import:`, `open:` or `cam:` section, a file's name | [file-types](../../docs/notes/core/file-types.md) |
 | reading STEP, glTF, IFC or DXF: `step_*`, `import_*`, `gltf_document`, `ifc_model`, `implicit_parts` | [reading-files](../../docs/notes/core/reading-files.md) |
 | `basic_shapes`, `brep_*`, `surface`, `shape_measure`, whether a part is a solid | [geometry](../../docs/notes/core/geometry.md) |
+| `occt_compat`, any wrapper that calls OCP | [occt](../../docs/notes/core/occt.md) |
 | `render_*`, `raster_scene`, `video_encode`, `viewpoint`, `visual`, `appearance` | [drawing](../../docs/notes/core/drawing.md) |
 | `shape_envelope`, `shape_gltf`, `ocp_serialize`, `wrapper_gltf`, `section_cuts`, `shape_visible` | [shape-payloads](../../docs/notes/core/shape-payloads.md) |
 | `assembly*`, `joint`, `motion`, `kinematics`, an ASSY file | [assemblies](../../docs/notes/core/assemblies.md) |

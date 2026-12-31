@@ -152,7 +152,7 @@ def _stated(part, raw, section, sewings):
     """What 'section' (of 'raw', the shape as read) says of 'part', made of it, as a part type's 'output["cmf"]'."""
     from OCP.TopAbs import TopAbs_FACE, TopAbs_SOLID
     from OCP.TopExp import TopExp
-    from OCP.TopTools import TopTools_IndexedMapOfShape
+    from occt_compat import TopTools_IndexedMapOfShape
 
     import cmf_section
 

@@ -451,14 +451,12 @@ def features_of(shape, line_width):
     comment names one. A seam, which a closed surface is cut along, and a
     degenerate edge are features of nothing, and are left out.
     """
-    from OCP.Bnd import Bnd_Box
+    from occt_compat import Bnd_Box, TopoDS, TopTools_IndexedDataMapOfShapeListOfShape, TopTools_IndexedMapOfShape
     from OCP.BRep import BRep_Tool
     from OCP.BRepBndLib import BRepBndLib
     from OCP.BRepMesh import BRepMesh_IncrementalMesh
     from OCP.TopAbs import TopAbs_EDGE, TopAbs_FACE
     from OCP.TopExp import TopExp
-    from OCP.TopoDS import TopoDS
-    from OCP.TopTools import TopTools_IndexedDataMapOfShapeListOfShape, TopTools_IndexedMapOfShape
 
     box = Bnd_Box()
     BRepBndLib.Add_s(shape, box)

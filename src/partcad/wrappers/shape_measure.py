@@ -44,8 +44,7 @@ def bbox(shape):
     caller placed it - so the box is in whatever frame the caller meant. 'None'
     for a shape that bounds nothing, which has no box to speak of.
     """
-    from OCP.Bnd import Bnd_Box
-    from OCP.BRepBndLib import BRepBndLib
+    from occt_compat import Bnd_Box, BRepBndLib
 
     box = Bnd_Box()
     BRepBndLib.Add_s(shape, box)
@@ -91,8 +90,7 @@ def _integrated(solid):
     with its products of inertia already negated - the tensor itself rather
     than the integrals - which is the form URDF, SDFormat and MJCF all state.
     """
-    from OCP.BRepGProp import BRepGProp
-    from OCP.GProp import GProp_GProps
+    from occt_compat import BRepGProp, GProp_GProps
 
     props = GProp_GProps()
     BRepGProp.VolumeProperties_s(solid, props)
@@ -112,7 +110,7 @@ def _moved(measured, transformation):
     scale, a mirror - changes what there is to integrate, so None, and the
     caller integrates it where it stands.
     """
-    from OCP.gp import gp_Pnt
+    from occt_compat import gp_Pnt
 
     if abs(transformation.ScaleFactor() - 1.0) > 1e-12 or transformation.IsNegative():
         return None
@@ -181,9 +179,7 @@ class Measurer:
 
     def _measured(self, shape):
         """'(solids, box)' of 'shape': each solid's '(volume, centroid, unit inertia)', and its box."""
-        from OCP.TopAbs import TopAbs_COMPOUND, TopAbs_SOLID
-        from OCP.TopExp import TopExp_Explorer
-        from OCP.TopoDS import TopoDS_Iterator
+        from occt_compat import TopAbs_COMPOUND, TopAbs_SOLID, TopExp_Explorer, TopoDS_Iterator
 
         if shape.IsNull():
             # Asked of a null shape, OCCT's ShapeType() does not raise: it
@@ -222,7 +218,7 @@ class Measurer:
 
     def _solid(self, solid):
         """'(volume, centroid, unit inertia)' of one solid, integrated once per 'TShape'."""
-        from OCP.TopLoc import TopLoc_Location
+        from occt_compat import TopLoc_Location
 
         location = solid.Location()
         local = solid.Located(TopLoc_Location())
@@ -276,11 +272,15 @@ def displacement(shape):
     faces are turned inward has a negative volume, and displaces that as it
     stands: the defect is worth seeing here too.
     """
-    from OCP.BRepBuilderAPI import BRepBuilderAPI_MakeSolid
-    from OCP.BRepClass3d import BRepClass3d
-    from OCP.TopAbs import TopAbs_SHELL, TopAbs_SOLID
-    from OCP.TopExp import TopExp_Explorer
-    from OCP.TopoDS import TopoDS, TopoDS_Iterator
+    from occt_compat import (
+        BRepBuilderAPI_MakeSolid,
+        BRepClass3d,
+        TopAbs_SHELL,
+        TopAbs_SOLID,
+        TopExp_Explorer,
+        TopoDS,
+        TopoDS_Iterator,
+    )
 
     result = {"displacement": None, "solids": 0, "cavities": 0}
     if shape is None or shape.IsNull():
@@ -332,10 +332,15 @@ def free_shells(shape):
     compsolids, solids - so this costs a step per solid and shell rather than
     one per face.
     """
-    from OCP.TopAbs import TopAbs_COMPOUND, TopAbs_COMPSOLID, TopAbs_SHELL, TopAbs_SOLID
-    from OCP.TopLoc import TopLoc_Location
-    from OCP.TopoDS import TopoDS_Iterator
-    from OCP.TopTools import TopTools_MapOfShape
+    from occt_compat import (
+        TopAbs_COMPOUND,
+        TopAbs_COMPSOLID,
+        TopAbs_SHELL,
+        TopAbs_SOLID,
+        TopLoc_Location,
+        TopoDS_Iterator,
+        TopTools_MapOfShape,
+    )
 
     if shape is None or shape.IsNull():
         return 0

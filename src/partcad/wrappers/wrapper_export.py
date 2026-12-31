@@ -847,11 +847,7 @@ def carries_mesh(shapes):
     Asked of the shapes as they were decoded and before anything is written from
     them, so that what it finds arrived with the object.
     """
-    from OCP.BRep import BRep_Tool
-    from OCP.TopAbs import TopAbs_ShapeEnum
-    from OCP.TopExp import TopExp_Explorer
-    from OCP.TopLoc import TopLoc_Location
-    from OCP.TopoDS import TopoDS
+    from occt_compat import BRep_Tool, TopAbs_ShapeEnum, TopExp_Explorer, TopLoc_Location, TopoDS
 
     for shape in shapes:
         explorer = TopExp_Explorer(shape, TopAbs_ShapeEnum.TopAbs_FACE)

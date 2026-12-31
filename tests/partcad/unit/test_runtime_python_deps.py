@@ -1122,6 +1122,35 @@ def test_a_layer_of_its_own_holds_one_build_of_ocp(tmp_path, monkeypatch, novtk)
     assert len(again) == 1 and "--no-deps" in again[0] and again[0][-1] == "cadquery-ocp==7.9.3.1.1"
 
 
+def test_a_layer_is_resolved_again_from_nothing_until_all_of_it_is_of_one_ocp(tmp_path, monkeypatch):
+    """What pip was told of one OCP it was not told of the next, and it leaves behind what it no longer needs."""
+    runtime = _locking_runtime(tmp_path)
+    came = [
+        '{"pip": "26.0", "build123d": "0.8.0", "cadquery-ocp": "8.0.1.2.0", "ocpsvg": "0.7.0"}',
+        '{"pip": "26.0", "build123d": "0.8.0", "cadquery-ocp": "7.7.2", "ocpsvg": "0.8.0", "nanocct": "8.0.2.2"}',
+        '{"pip": "26.0", "build123d": "0.8.0", "cadquery-ocp": "7.7.2", "ocpsvg": "0.3.4"}',
+    ]
+    done = _record_provisioning(runtime, monkeypatch, {"installed": [(0, each, "") for each in came]})
+    session = PythonRuntime.get_session(runtime, "//some:part")
+    _ask(runtime, session, "build123d==0.8.0")
+
+    _provision(runtime, session)
+
+    commands = [command for _, command, _ in done]
+    emptied = [command[command.index("--yes") + 1 :] for command in commands if "uninstall" in command]
+    assert emptied == [["build123d", "cadquery-ocp", "ocpsvg"], ["build123d", "cadquery-ocp", "nanocct", "ocpsvg"]]
+    told = [
+        c
+        for c in commands
+        if c[: len(sandbox_layer.WRITE_CONSTRAINTS_COMMAND)] == [*sandbox_layer.WRITE_CONSTRAINTS_COMMAND]
+    ]
+    assert [("cadquery-ocp<7.8" in each, "ocpsvg<0.4" in each) for each in told[-3:]] == [
+        (False, False),
+        (True, False),
+        (True, True),
+    ]
+
+
 def _forbid_locking(runtime, monkeypatch):
     """Make taking the environment lock a test failure."""
 

@@ -500,8 +500,9 @@ package that names one of them, or a range of it, gets what it named.
   them, and so is a version that does not exist.
 
 PartCAD's own scripts run beside the package's and exchange shapes with them, so
-an environment with OCP in it has to have one they can use: from 7.7 up to, and
-not including, 8.0. A requirement that leads to another is an error too.
+an environment with OpenCASCADE in it has to have one they can use: OCP from 7.7
+to 8.0, or nanocct 8.0, which build123d is built on from 0.15. A requirement that
+leads to another is an error too.
 
 ==========
 Validation

@@ -307,8 +307,7 @@ def whole_circles(shape):
     from OCP.GeomAbs import GeomAbs_Circle
     from OCP.TopAbs import TopAbs_EDGE
     from OCP.TopExp import TopExp
-    from OCP.TopoDS import TopoDS
-    from OCP.TopTools import TopTools_IndexedMapOfShape
+    from occt_compat import TopoDS, TopTools_IndexedMapOfShape
 
     edges = TopTools_IndexedMapOfShape()
     TopExp.MapShapes_s(shape, TopAbs_EDGE, edges)
@@ -354,8 +353,7 @@ def cylinders(shape):
     from OCP.GeomAbs import GeomAbs_Cylinder
     from OCP.TopAbs import TopAbs_FACE
     from OCP.TopExp import TopExp
-    from OCP.TopoDS import TopoDS
-    from OCP.TopTools import TopTools_IndexedMapOfShape
+    from occt_compat import TopoDS, TopTools_IndexedMapOfShape
 
     faces = TopTools_IndexedMapOfShape()
     TopExp.MapShapes_s(shape, TopAbs_FACE, faces)
@@ -457,8 +455,7 @@ def _edge_points(shape):
     from OCP.GeomAbs import GeomAbs_Line
     from OCP.TopAbs import TopAbs_EDGE
     from OCP.TopExp import TopExp
-    from OCP.TopoDS import TopoDS
-    from OCP.TopTools import TopTools_IndexedMapOfShape
+    from occt_compat import TopoDS, TopTools_IndexedMapOfShape
 
     edges = TopTools_IndexedMapOfShape()
     TopExp.MapShapes_s(shape, TopAbs_EDGE, edges)
@@ -554,8 +551,7 @@ def sketch_view(shape):
     from OCP.BRepBuilderAPI import BRepBuilderAPI_Transform
     from OCP.TopAbs import TopAbs_EDGE
     from OCP.TopExp import TopExp
-    from OCP.TopoDS import TopoDS
-    from OCP.TopTools import TopTools_IndexedMapOfShape
+    from occt_compat import TopoDS, TopTools_IndexedMapOfShape
 
     import build123d as b3d
 

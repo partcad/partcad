@@ -24,12 +24,12 @@ import pyexpat  # noqa: F401
 from OCP.BRepAlgoAPI import BRepAlgoAPI_Common
 from OCP.BRepBndLib import BRepBndLib
 from OCP.BRepGProp import BRepGProp
-from OCP.Bnd import Bnd_Box
 from OCP.GProp import GProp_GProps
 from OCP.TopAbs import TopAbs_SOLID
 from OCP.TopExp import TopExp_Explorer
 
 sys.path.append(os.path.dirname(__file__))
+from occt_compat import Bnd_Box
 import ocp_serialize
 import wrapper_common
 

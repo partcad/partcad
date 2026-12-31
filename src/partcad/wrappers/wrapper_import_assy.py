@@ -27,7 +27,7 @@ from OCP.XCAFApp import XCAFApp_Application
 from OCP.XCAFDoc import XCAFDoc_DocumentTool
 from OCP.STEPCAFControl import STEPCAFControl_Reader
 from OCP.IFSelect import IFSelect_RetDone
-from OCP.TDF import TDF_LabelSequence, TDF_Label, TDF_AttributeIterator
+from OCP.TDF import TDF_Label, TDF_AttributeIterator
 from OCP.TDataStd import TDataStd_Name
 from OCP.TCollection import TCollection_ExtendedString
 from OCP.TDocStd import TDocStd_Document
@@ -38,7 +38,6 @@ from OCP.gp import gp_Trsf
 from OCP.BRepBuilderAPI import BRepBuilderAPI_Transform
 from OCP.STEPControl import STEPControl_Writer, STEPControl_AsIs
 
-from OCP.Bnd import Bnd_Box
 from OCP.BRepBndLib import BRepBndLib
 from OCP.GProp import GProp_GProps
 from OCP.BRepGProp import BRepGProp
@@ -47,6 +46,7 @@ from OCP.TopExp import TopExp_Explorer
 from OCP.TopAbs import TopAbs_EDGE, TopAbs_FACE, TopAbs_SOLID, TopAbs_VERTEX
 
 sys.path.append(os.path.dirname(__file__))
+from occt_compat import TDF_LabelSequence, Bnd_Box
 import step_cmf
 import step_kinematics
 import step_metadata

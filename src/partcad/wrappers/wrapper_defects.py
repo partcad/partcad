@@ -62,6 +62,7 @@ DEFAULT_MIN_LENGTH = 1e-3
 def _statuses(analyzer, piece):
     """What OCCT finds wrong with 'piece' itself and where it meets its neighbours, by name; empty when nothing."""
     from OCP.BRepCheck import BRepCheck_Status
+    from occt_compat import check_statuses
 
     found = []
     result = analyzer.Result(piece)
@@ -75,10 +76,13 @@ def _statuses(analyzer, piece):
                 if name not in found:
                     found.append(name)
 
-    take(result.Status())
+    def valid():
+        return analyzer.IsValid(piece)
+
+    take(check_statuses(result.Status, valid))
     result.InitContextIterator()
     while result.MoreShapeInContext():
-        take(result.StatusOnShape())
+        take(check_statuses(result.StatusOnShape, valid))
         result.NextShapeInContext()
     return found
 
@@ -88,8 +92,7 @@ def _free_edges(shape):
     from OCP.BRep import BRep_Tool
     from OCP.TopAbs import TopAbs_EDGE, TopAbs_FACE, TopAbs_FORWARD, TopAbs_REVERSED, TopAbs_SOLID
     from OCP.TopExp import TopExp, TopExp_Explorer
-    from OCP.TopoDS import TopoDS
-    from OCP.TopTools import TopTools_IndexedDataMapOfShapeListOfShape
+    from occt_compat import TopoDS, TopTools_IndexedDataMapOfShapeListOfShape
 
     free = []
     explorer = TopExp_Explorer(shape, TopAbs_SOLID)
@@ -155,7 +158,7 @@ def find(request):
             if names:
                 edge_problems.setdefault(index, []).extend(names)
 
-    from OCP.TopTools import TopTools_MapOfShape
+    from occt_compat import TopTools_MapOfShape
 
     free = 0
     free_edges = TopTools_MapOfShape()

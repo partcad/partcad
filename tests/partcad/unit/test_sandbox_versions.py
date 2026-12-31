@@ -127,6 +127,31 @@ def test_what_goes_with_each_ocp():
     assert sandbox_versions.companions_out_of_step(installed) == ["ocpsvg>=0.4,<0.6"]
     assert sandbox_versions.companions_out_of_step({**installed, "ocpsvg": "0.5.0"}) == []
     assert sandbox_versions.companions_out_of_step({"ocpsvg": "0.7.0"}) == []
+    of_ocp_8 = {"cadquery-ocp-novtk": "8.0.1.2.0", "ocpsvg": "0.7.0", "ocp-gordon": "0.3.1", "build123d": "0.14.0"}
+    assert sandbox_versions.companions_out_of_step(of_ocp_8) == []
+
+
+def test_a_build123d_that_bounds_no_ocp_is_given_one_it_runs_on():
+    installed = {"build123d": "0.8.0", "cadquery-ocp": "8.0.1.2.0", "ocpsvg": "0.7.0"}
+    assert "cadquery-ocp<7.8" in sandbox_versions.companions_out_of_step(installed)
+    assert sandbox_versions.companions_out_of_step({**installed, "cadquery-ocp": "7.7.2"}) == ["ocpsvg<0.4"]
+    assert sandbox_versions.companions_out_of_step({**installed, "cadquery-ocp": "7.7.2", "ocpsvg": "0.3.4"}) == []
+    # One that does bound it is pip's to match.
+    assert sandbox_versions.companions_out_of_step({"build123d": "0.9.0", "cadquery-ocp": "7.8.1.1"}) == []
+
+
+def test_what_is_on_nanocct_goes_with_a_build123d_that_is():
+    installed = {"cadquery-ocp": "7.9.3.1.1", "nanocct": "8.0.2.2", "ocpsvg": "0.8.0", "ocp-gordon": "0.4.0"}
+    assert sandbox_versions.companions_out_of_step({**installed, "build123d": "0.15.0"}) == []
+    assert sandbox_versions.companions_out_of_step({**installed, "build123d": "0.12.0"}) == [
+        "ocpsvg>=0.6,<0.7",
+        "ocp-gordon>=0.2,<0.3",
+    ]
+
+
+def test_nanocct_by_name_is_a_part_of_the_stack():
+    """It is installed with the build123d that is on it, and never beside the default one."""
+    assert sandbox_versions.departs_from_defaults("nanocct==8.0.2.2")
 
 
 def test_which_defaults_gave_way():

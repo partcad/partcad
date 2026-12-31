@@ -254,7 +254,7 @@ def tolerance_for(diagonal, pixels):
 
 def bounding_box(shape):
     """'(low, high)' corners of 'shape', or None for a shape with nothing in it."""
-    from OCP.Bnd import Bnd_Box
+    from occt_compat import Bnd_Box
     from OCP.BRepBndLib import BRepBndLib
 
     box = Bnd_Box()
@@ -372,7 +372,7 @@ def _read_triangles(shape, original=None) -> tuple:
     from OCP.TopAbs import TopAbs_FACE, TopAbs_REVERSED
     from OCP.TopExp import TopExp_Explorer
     from OCP.TopLoc import TopLoc_Location
-    from OCP.TopoDS import TopoDS
+    from occt_compat import TopoDS
 
     points, normals, corners = [], [], []
     originals, owners = [], []
@@ -481,7 +481,7 @@ def textured_triangles(shape, tolerance, texture, longest):
     import texture_mapping
     from OCP.TopLoc import TopLoc_Location
     from OCP.TopoDS import TopoDS_Iterator
-    from OCP.TopTools import TopTools_IndexedMapOfShape
+    from occt_compat import TopTools_IndexedMapOfShape
 
     pieces = []
     iterator = TopoDS_Iterator(shape)
@@ -624,8 +624,7 @@ def free_edges(shape, tolerance, angular_tolerance=ANGULAR_TOLERANCE):
     from OCP.GCPnts import GCPnts_TangentialDeflection
     from OCP.TopAbs import TopAbs_EDGE, TopAbs_FACE
     from OCP.TopExp import TopExp
-    from OCP.TopoDS import TopoDS
-    from OCP.TopTools import TopTools_IndexedDataMapOfShapeListOfShape
+    from occt_compat import TopoDS, TopTools_IndexedDataMapOfShapeListOfShape
 
     ancestors = TopTools_IndexedDataMapOfShapeListOfShape()
     TopExp.MapShapesAndAncestors_s(shape, TopAbs_EDGE, TopAbs_FACE, ancestors)

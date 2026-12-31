@@ -75,7 +75,7 @@ def _explore(shape, kind, avoid=None):
     """Every sub-shape of 'shape' of 'kind' ("face", "wire" or "edge"), as that type - none inside an 'avoid'."""
     from OCP.TopAbs import TopAbs_EDGE, TopAbs_FACE, TopAbs_SHAPE, TopAbs_WIRE
     from OCP.TopExp import TopExp_Explorer
-    from OCP.TopoDS import TopoDS
+    from occt_compat import TopoDS
 
     types = {"face": TopAbs_FACE, "wire": TopAbs_WIRE, "edge": TopAbs_EDGE}
     cast = {
@@ -98,8 +98,7 @@ def _wires_of(sketch):
     a DXF of lines nobody joined into a polyline - joined end to end.
     """
     from OCP.ShapeAnalysis import ShapeAnalysis_FreeBounds
-    from OCP.TopTools import TopTools_HSequenceOfShape
-    from OCP.TopoDS import TopoDS
+    from occt_compat import TopTools_HSequenceOfShape, TopoDS
 
     faces = _explore(sketch, "face")
     wires = _explore(sketch, "wire", avoid="face")
@@ -216,7 +215,7 @@ def _polygon(wire):
 
 
 def _bounds(shape):
-    from OCP.Bnd import Bnd_Box
+    from occt_compat import Bnd_Box
     from OCP.BRepBndLib import BRepBndLib
 
     box = Bnd_Box()

@@ -245,7 +245,7 @@ class Layout:
     """
 
     def __init__(self) -> None:
-        from OCP.TopTools import TopTools_IndexedMapOfShape
+        from occt_compat import TopTools_IndexedMapOfShape
 
         self._faces = TopTools_IndexedMapOfShape()
         self._maps = []
@@ -260,10 +260,7 @@ class Layout:
 
     def add(self, shape, uvs) -> "Layout":
         """This layout, with the maps 'uvs' gives the faces of 'shape' (a 'UvMap' or None per face), unplaced."""
-        from OCP.TopAbs import TopAbs_FACE
-        from OCP.TopExp import TopExp
-        from OCP.TopLoc import TopLoc_Location
-        from OCP.TopTools import TopTools_IndexedMapOfShape
+        from occt_compat import TopAbs_FACE, TopExp, TopLoc_Location, TopTools_IndexedMapOfShape
 
         faces = TopTools_IndexedMapOfShape()
         TopExp.MapShapes_s(shape.Located(TopLoc_Location()), TopAbs_FACE, faces)

@@ -20,8 +20,8 @@ import sys
 # dies with an undefined-symbol ImportError.
 import pyexpat  # noqa: F401
 
+from OCP.IFSelect import IFSelect_RetDone
 from OCP.STEPControl import STEPControl_Reader
-import OCP.IFSelect
 from OCP.TopoDS import (
     TopoDS_Builder,
     TopoDS_Compound,
@@ -49,7 +49,7 @@ def _plain(readable_path):
     wrapper_common.quiet_occt()
     reader = STEPControl_Reader()
     readStatus = reader.ReadFile(readable_path)
-    if readStatus != OCP.IFSelect.IFSelect_RetDone:
+    if readStatus != IFSelect_RetDone:
         raise Exception("STEP File could not be loaded")
     for i in range(reader.NbRootsForTransfer()):
         reader.TransferRoot(i + 1)

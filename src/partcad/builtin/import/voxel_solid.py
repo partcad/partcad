@@ -99,7 +99,7 @@ def solids(labels, size, origin=(0.0, 0.0, 0.0), max_boxes=DEFAULT_MAX_BOXES):
     """
     from OCP.TopAbs import TopAbs_FACE, TopAbs_SOLID
     from OCP.TopExp import TopExp, TopExp_Explorer
-    from OCP.TopTools import TopTools_IndexedMapOfShape
+    from occt_compat import TopTools_IndexedMapOfShape
 
     import ocp_serialize
 
@@ -163,7 +163,7 @@ def _fused(pieces):
     from OCP.ShapeUpgrade import ShapeUpgrade_UnifySameDomain
     from OCP.TopAbs import TopAbs_SOLID
     from OCP.TopExp import TopExp_Explorer
-    from OCP.TopTools import TopTools_ListOfShape
+    from occt_compat import TopTools_ListOfShape
 
     if len(pieces) == 1:
         return pieces

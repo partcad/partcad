@@ -24,8 +24,7 @@ class NoCavity(Exception):
 
 
 def _solids(shape):
-    from OCP.TopAbs import TopAbs_SOLID
-    from OCP.TopExp import TopExp_Explorer
+    from occt_compat import TopAbs_SOLID, TopExp_Explorer
 
     found, explorer = [], TopExp_Explorer(shape, TopAbs_SOLID)
     while explorer.More():
@@ -36,13 +35,17 @@ def _solids(shape):
 
 def _within(solid):
     """A place inside a solid."""
-    from OCP.BRepClass3d import BRepClass3d_SolidClassifier
-    from OCP.BRepGProp import BRepGProp_Face
-    from OCP.BRepTools import BRepTools
-    from OCP.gp import gp_Pnt, gp_Vec
-    from OCP.TopAbs import TopAbs_FACE, TopAbs_IN
-    from OCP.TopExp import TopExp_Explorer
-    from OCP.TopoDS import TopoDS
+    from occt_compat import (
+        BRepClass3d_SolidClassifier,
+        BRepGProp_Face,
+        BRepTools,
+        gp_Pnt,
+        gp_Vec,
+        TopAbs_FACE,
+        TopAbs_IN,
+        TopExp_Explorer,
+        TopoDS,
+    )
 
     import cae_support
 
@@ -67,8 +70,7 @@ def _within(solid):
 
 
 def _inside(solid, place, size):
-    from OCP.BRepClass3d import BRepClass3d_SolidClassifier
-    from OCP.TopAbs import TopAbs_IN
+    from occt_compat import BRepClass3d_SolidClassifier, TopAbs_IN
 
     return BRepClass3d_SolidClassifier(solid, place, _ON * size).State() == TopAbs_IN
 
@@ -91,7 +93,7 @@ def cavity(shape, openings):
         NoCavity: nothing is enclosed - an outline that is smaller than its opening, or two members with a
             gap between them - or the openings are not all of one cavity.
     """
-    from OCP.BOPAlgo import BOPAlgo_MakerVolume
+    from occt_compat import BOPAlgo_MakerVolume
 
     import cae_support
 

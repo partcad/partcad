@@ -50,8 +50,7 @@ def split(shape, layer_of, by_edge=True):
     """
     from OCP.TopAbs import TopAbs_ShapeEnum
     from OCP.TopExp import TopExp
-    from OCP.TopoDS import TopoDS
-    from OCP.TopTools import TopTools_IndexedMapOfShape
+    from occt_compat import TopoDS, TopTools_IndexedMapOfShape
 
     groups = {}
     if by_edge:

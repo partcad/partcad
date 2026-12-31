@@ -147,12 +147,11 @@ def _optimal(shape):
     nothing could mesh such a face again; an SDF part or an STL read as a mesh
     is made of them.
     """
-    from OCP.Bnd import Bnd_Box
+    from occt_compat import Bnd_Box, TopoDS
     from OCP.BRep import BRep_Tool
     from OCP.BRepBndLib import BRepBndLib
     from OCP.TopAbs import TopAbs_ShapeEnum
     from OCP.TopExp import TopExp_Explorer
-    from OCP.TopoDS import TopoDS
 
     box = Bnd_Box()
     BRepBndLib.AddOptimal_s(shape, box, False, False)
@@ -264,7 +263,7 @@ def _project_polygonal(shape, origin, up, look_at):
     from OCP.HLRBRep import HLRBRep_PolyAlgo, HLRBRep_PolyHLRToShape
     from OCP.TopAbs import TopAbs_ShapeEnum
     from OCP.TopExp import TopExp_Explorer
-    from OCP.TopoDS import TopoDS
+    from occt_compat import TopoDS
 
     wrapped = shape.wrapped if hasattr(shape, "wrapped") else shape
     # Each part once, however many times it is placed.
@@ -304,7 +303,7 @@ def _visible_of(to_shape, shape):
     """
     from OCP.TopAbs import TopAbs_ShapeEnum
     from OCP.TopExp import TopExp_Explorer
-    from OCP.TopoDS import TopoDS
+    from occt_compat import TopoDS
 
     edges = []
     for compound in (
@@ -330,7 +329,7 @@ def _hidden_of(to_shape, exact):
     """
     from OCP.TopAbs import TopAbs_ShapeEnum
     from OCP.TopExp import TopExp_Explorer
-    from OCP.TopoDS import TopoDS
+    from occt_compat import TopoDS
 
     compounds = (to_shape.HCompound(), to_shape.OutLineHCompound())
     if exact:

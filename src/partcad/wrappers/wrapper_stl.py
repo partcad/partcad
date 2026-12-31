@@ -14,11 +14,12 @@ from OCP.RWStl import RWStl
 from OCP.BRep import BRep_Builder
 from OCP.TopoDS import TopoDS_Face, TopoDS_Shell, TopoDS_Solid
 from OCP.TopAbs import TopAbs_FACE
-from OCP.BRepCheck import BRepCheck_Shell, BRepCheck_Solid, BRepCheck_Status
+from OCP.BRepCheck import BRepCheck_Analyzer, BRepCheck_Shell, BRepCheck_Solid, BRepCheck_Status
 from OCP.BRepGProp import BRepGProp
 from OCP.GProp import GProp_GProps
 
 sys.path.append(os.path.dirname(__file__))
+from occt_compat import check_statuses
 import wrapper_common
 
 # What this wrapper reports for what it produces (see 'partcad.code_version'):
@@ -71,9 +72,9 @@ def process(path, request):
                 raise RuntimeError("Failed to read STL file: Infinite solid")
             solid_check = BRepCheck_Solid(solid)
             solid_check.Minimum()
-            statuses = solid_check.Status()
-            if statuses.Size() > 0 and statuses.First() != BRepCheck_Status.BRepCheck_NoError:
-                raise RuntimeError("Failed to read the STL file: Solid check failed: %s" % statuses.First())
+            statuses = check_statuses(solid_check.Status, lambda: BRepCheck_Analyzer(solid).IsValid())
+            if statuses and statuses[0] != BRepCheck_Status.BRepCheck_NoError:
+                raise RuntimeError("Failed to read the STL file: Solid check failed: %s" % statuses[0])
             gprops = GProp_GProps()
             BRepGProp.VolumeProperties_s(solid, gprops)
             if gprops.Mass() <= 0:

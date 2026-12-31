@@ -27,7 +27,7 @@ CACHE_VERSION = 1
 
 
 def process(request):
-    from OCP.TColgp import TColgp_Array1OfPnt
+    from occt_compat import TColgp_Array1OfPnt
     from OCP.gp import gp_Pnt
     from OCP.Geom import Geom_BezierCurve
     from OCP.BRepBuilderAPI import BRepBuilderAPI_MakeEdge, BRepBuilderAPI_MakeWire

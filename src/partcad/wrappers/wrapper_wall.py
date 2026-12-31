@@ -83,7 +83,7 @@ def _explore(shape, kind):
     """Every sub-shape of 'shape' of 'kind' ("face", "wire" or "edge"), as that type."""
     from OCP.TopAbs import TopAbs_EDGE, TopAbs_FACE, TopAbs_WIRE
     from OCP.TopExp import TopExp_Explorer
-    from OCP.TopoDS import TopoDS
+    from occt_compat import TopoDS
 
     cast = {
         "face": TopoDS.Face_s,  # pyright: ignore[reportAttributeAccessIssue]
@@ -100,7 +100,7 @@ def _explore(shape, kind):
 
 def _bounds(shape):
     """'(x_min, y_min, z_min, x_max, y_max, z_max)' of 'shape', measured on its exact geometry."""
-    from OCP.Bnd import Bnd_Box
+    from occt_compat import Bnd_Box
     from OCP.BRepBndLib import BRepBndLib
 
     box = Bnd_Box()
@@ -339,7 +339,7 @@ def oriented(face, radius):
         # from it for a negative one.
         wanted = gp_Vec(-point.X(), -radius - point.Y(), 0.0) * (1.0 if radius > 0.0 else -1.0)
     if normal.Dot(wanted) < 0.0:
-        from OCP.TopoDS import TopoDS
+        from occt_compat import TopoDS
 
         return TopoDS.Face_s(face.Reversed())  # pyright: ignore[reportAttributeAccessIssue]
     return face
@@ -403,7 +403,8 @@ def build(
     from OCP.BRep import BRep_Builder
     from OCP.BRepBuilderAPI import BRepBuilderAPI_MakeFace, BRepBuilderAPI_Transform
     from OCP.gp import gp_Ax1, gp_Ax2, gp_Dir, gp_Pnt, gp_Trsf
-    from OCP.TopoDS import TopoDS, TopoDS_Compound
+    from OCP.TopoDS import TopoDS_Compound
+    from occt_compat import TopoDS
 
     length = float(length)
     height = float(height)

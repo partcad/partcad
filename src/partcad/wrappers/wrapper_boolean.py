@@ -65,7 +65,7 @@ class Operand:
         import cmf_section
         from OCP.TopAbs import TopAbs_FACE, TopAbs_SOLID
         from OCP.TopExp import TopExp
-        from OCP.TopTools import TopTools_IndexedMapOfShape
+        from occt_compat import TopTools_IndexedMapOfShape
 
         self.which = which
         self.shape = ocp_serialize.decode_shape(envelope)
@@ -99,7 +99,7 @@ class Operand:
         """What the solid 'face' bounds is made of, or None."""
         from OCP.TopAbs import TopAbs_FACE, TopAbs_SOLID
         from OCP.TopExp import TopExp
-        from OCP.TopTools import TopTools_IndexedDataMapOfShapeListOfShape
+        from occt_compat import TopTools_IndexedDataMapOfShapeListOfShape
 
         if self._parents is None:
             self._parents = TopTools_IndexedDataMapOfShapeListOfShape()
@@ -166,7 +166,7 @@ def _volume(shape) -> float:
 
 
 def _shapes(*shapes):
-    from OCP.TopTools import TopTools_ListOfShape
+    from occt_compat import TopTools_ListOfShape
 
     listed = TopTools_ListOfShape()
     for shape in shapes:
@@ -203,7 +203,7 @@ class Carried:
     """
 
     def __init__(self):
-        from OCP.TopTools import TopTools_IndexedMapOfShape
+        from occt_compat import TopTools_IndexedMapOfShape
 
         self.faces, self.solids = {}, {}
         self._seen = {False: TopTools_IndexedMapOfShape(), True: TopTools_IndexedMapOfShape()}
@@ -244,7 +244,7 @@ class Carried:
         """Give each solid of 'shape' that nothing was carried to what the solids its faces came from are made of."""
         from OCP.TopAbs import TopAbs_FACE, TopAbs_SOLID
         from OCP.TopExp import TopExp
-        from OCP.TopTools import TopTools_IndexedDataMapOfShapeListOfShape, TopTools_IndexedMapOfShape
+        from occt_compat import TopTools_IndexedDataMapOfShapeListOfShape, TopTools_IndexedMapOfShape
 
         if not self._lent:
             return
@@ -297,7 +297,7 @@ def by_volume(operation: str, first: Operand, second: Operand):
 
 def _same(solid, other) -> bool:
     """Whether two solids are the same solid, to within what a BREP round trip changes."""
-    from OCP.Bnd import Bnd_Box
+    from occt_compat import Bnd_Box
     from OCP.BRepBndLib import BRepBndLib
 
     if solid.IsSame(other):
@@ -315,7 +315,7 @@ def _same(solid, other) -> bool:
 
 
 def _tight_box(shape):
-    from OCP.Bnd import Bnd_Box
+    from occt_compat import Bnd_Box
     from OCP.BRepBndLib import BRepBndLib
 
     box = Bnd_Box()
@@ -332,7 +332,7 @@ def inside(solid, other_solids) -> bool:
     whole of the solid.
     """
     from OCP.BRepAlgoAPI import BRepAlgoAPI_Common
-    from OCP.Bnd import Bnd_Box
+    from occt_compat import Bnd_Box
     from OCP.BRepBndLib import BRepBndLib
 
     if any(_same(solid, other) for other in other_solids):

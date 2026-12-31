@@ -69,7 +69,7 @@ OCP = CADQUERY_OCP_NOVTK
 OCPSVG = Default("ocpsvg==0.6.0")
 BUILD123D = Default("build123d==0.12.0")
 CADQUERY = Default("cadquery==2.8.0")
-OCP_TESSELLATE = Default("ocp-tessellate==3.4.1")
+OCP_TESSELLATE = Default("ocp-tessellate==3.7.0")
 TYPING_EXTENSIONS = Default("typing_extensions==4.16.0")
 # A range for the same reason NUMPY below is one, on a different axis: no single
 # nlopt release covers every platform PartCAD runs on, so pip picks per platform.
@@ -281,11 +281,13 @@ _DEFAULT_BY_DISTRIBUTION = {
 # is compiled against it, and what calls it. One of these at another version
 # cannot be laid over a sandbox holding the default ones -- pip would find half
 # of the stack there, already installed, and the interpreter would load one
-# half of each. 'cadquery-ocp-proxy' is how the two OCP builds agree on theirs.
+# half of each. 'cadquery-ocp-proxy' is how the two OCP builds agree on theirs, and
+# 'nanocct' is the other binding of OCCT, which build123d is on from 0.15: asked for
+# by name, it is asked for with the build123d that is on it.
 _ONE_GENERATION = frozenset(
     distribution_name(requirement)
     for requirement in (CADQUERY_OCP, CADQUERY_OCP_NOVTK, OCPSVG, BUILD123D, CADQUERY, OCP_TESSELLATE)
-) | {"cadquery-ocp-proxy"}
+) | {"cadquery-ocp-proxy", "nanocct"}
 
 # The two builds of the OCP native module, and the libraries that bring the one
 # they were built against.
@@ -437,22 +439,39 @@ OCP_COMPANIONS = {
     "7.7": ("ocpsvg<0.4",),
     "7.8": ("ocpsvg>=0.4,<0.6", "ocp-gordon<0.2"),
     "7.9": ("ocpsvg>=0.6,<0.7", "ocp-gordon>=0.2,<0.3"),
+    "8.0": ("ocpsvg>=0.7,<0.8", "ocp-gordon>=0.3,<0.4"),
+}
+
+
+# And the releases that take any OCP there will ever be, with the ones they run on:
+# build123d bounds it from above since 0.9, and what came before calls
+# 'TopoDS_Shape.HashCode', which OCP 7.7 was the last to have.
+UNBOUNDED_ON_OCP = {
+    "build123d<0.9": tuple("%s<7.8" % name for name in sorted(_OCP_BUILDS)),
 }
 
 
 def companions_out_of_step(installed: dict) -> list:
-    """The bounds of OCP_COMPANIONS that what is installed - '{distribution: version}' - is outside of."""
+    """The bounds above that what is installed, '{distribution: version}', is outside of."""
     from packaging.requirements import Requirement
+
+    def outside(bound):
+        version = installed.get(distribution_name(bound))
+        return version and not Requirement(bound).specifier.contains(version, prereleases=True)
+
+    # The library first: it is the OCP that has to change then, and what goes with it follows.
+    for library, bounds in UNBOUNDED_ON_OCP.items():
+        if installed.get(distribution_name(library)) and not outside(library) and any(map(outside, bounds)):
+            return list(bounds)
 
     ocp = next((installed[name] for name in sorted(_OCP_BUILDS) if installed.get(name)), None)
     if ocp is None:
         return []
-    return [
-        bound
-        for bound in OCP_COMPANIONS.get(".".join(ocp.split(".")[:2]), ())
-        if installed.get(distribution_name(bound))
-        and not Requirement(bound).specifier.contains(installed[distribution_name(bound)], prereleases=True)
-    ]
+    # On nanocct, where build123d is: the OCP beside it is CadQuery's alone. With an
+    # older build123d, nanocct only came along with a companion that is on it.
+    if installed.get("nanocct") and not outside("build123d>=0.15"):
+        return []
+    return [bound for bound in OCP_COMPANIONS.get(".".join(ocp.split(".")[:2]), ()) if outside(bound)]
 
 
 def defaults_given_way(own: Iterable[str], installed: dict) -> list:
@@ -595,7 +614,7 @@ DEFAULT_PYTHON_VERSION_CADQUERY = (
 )
 
 # The oldest Python these pins have a wheel for, which is ocp-tessellate's floor
-# (3.4.1 declares 3.10 and newer). Below it a sandbox is given none of the stack,
+# (3.7.0 declares 3.10 and newer). Below it a sandbox is given none of the stack,
 # for the reason above the ceiling is: there is nothing for pip to find, and
 # since a failed install fails the sandbox (review U3 of stage 5), asking for it
 # was a 3.9 sandbox that could not even run 'python --version'.

@@ -730,8 +730,7 @@ class _Builder:
         from OCP.Geom import Geom_BSplineSurface, Geom_Plane
         from OCP.Geom2d import Geom2d_BSplineCurve
         from OCP.gp import gp_Ax3, gp_Dir, gp_Pnt, gp_Pnt2d
-        from OCP.TColgp import TColgp_Array1OfPnt2d, TColgp_Array2OfPnt
-        from OCP.TColStd import TColStd_Array1OfInteger, TColStd_Array1OfReal
+        from occt_compat import TColgp_Array1OfPnt2d, TColgp_Array2OfPnt, TColStd_Array1OfInteger, TColStd_Array1OfReal
         from OCP.TopAbs import TopAbs_FORWARD, TopAbs_REVERSED
         from OCP.TopoDS import TopoDS_Face, TopoDS_Wire
 

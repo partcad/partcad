@@ -30,6 +30,7 @@ import sys
 import pyexpat  # noqa: F401
 
 sys.path.append(os.path.dirname(__file__))
+import occt_compat
 import ocp_serialize
 import wrapper_common
 
@@ -71,7 +72,7 @@ def relocate(shape, offset):
     would otherwise never load it; any other form is handed to build123d
     itself. 'test_part_finish' holds the two to the same bytes.
     """
-    from OCP.BRepBuilderAPI import BRepBuilderAPI_Transform
+    from occt_compat import BRepBuilderAPI_Transform
 
     transformation = _packed_transformation(offset)
     if transformation is None:
@@ -95,8 +96,7 @@ def scale(shape, factor):
     build123d, which knows what else it accepts.
     """
     if _is_number(factor):
-        from OCP.BRepBuilderAPI import BRepBuilderAPI_Transform
-        from OCP.gp import gp_Pnt, gp_Trsf
+        from occt_compat import BRepBuilderAPI_Transform, gp_Pnt, gp_Trsf
 
         transformation = gp_Trsf()
         transformation.SetScale(gp_Pnt(shape.Location().Transformation().TranslationPart()), float(factor))
@@ -134,8 +134,7 @@ def _packed_transformation(offset):
 
     import math
 
-    from OCP.gp import gp_Ax1, gp_Dir, gp_Pnt, gp_Trsf, gp_Vec
-    from OCP.TopLoc import TopLoc_Location
+    from occt_compat import gp_Ax1, gp_Dir, gp_Pnt, gp_Trsf, gp_Vec, TopLoc_Location
 
     transformation = gp_Trsf()
     transformation.SetRotation(
@@ -152,9 +151,8 @@ def _compound(shapes):
     Location/Axis) are skipped rather than fatal, matching the tolerance of the
     in-process loops this replaces.
     """
-    import OCP.TopoDS  # noqa: F401
 
-    kept = [shape for shape in shapes if isinstance(shape, OCP.TopoDS.TopoDS_Shape) and not shape.IsNull()]
+    kept = [shape for shape in shapes if isinstance(shape, occt_compat.TopoDS_Shape) and not shape.IsNull()]
     return ocp_serialize.compound_of(kept)
 
 
@@ -177,9 +175,7 @@ def flatten(tree):
     leaf states any, for 'wrapper_common.finished' to finish and encode.
     """
     import cmf_export
-    from OCP.TopAbs import TopAbs_FACE, TopAbs_SOLID
-    from OCP.TopExp import TopExp
-    from OCP.TopTools import TopTools_IndexedMapOfShape
+    from occt_compat import TopAbs_FACE, TopAbs_SOLID, TopExp, TopTools_IndexedMapOfShape
 
     whole, decoded = ocp_serialize.decode_tree(tree)
     memo = {}

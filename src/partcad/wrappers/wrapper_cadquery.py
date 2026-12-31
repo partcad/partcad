@@ -17,8 +17,12 @@ import sys
 sys.path.append(os.path.dirname(__file__))
 import cmf_capture
 import custom_cqgi
+import occt_compat
 import wrapper_common
 import py_stubs.ocp_vscode  # Make 'sys.modules["py_stub.ocp_vscode"]' available
+
+# CadQuery is on OCP, whatever else a package has installed beside it.
+occt_compat.use("OCP")
 
 # What this wrapper reports for what it produces (see 'partcad.code_version'):
 # raise it with any change that changes that, and everything it produced

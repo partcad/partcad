@@ -60,7 +60,7 @@ CACHE_VERSION = 3
 def _bounds(shape):
     """The box 'shape' occupies, as ((x0, y0, z0), (x1, y1, z1)), or None for an empty one."""
     from OCP.BRepBndLib import BRepBndLib
-    from OCP.Bnd import Bnd_Box
+    from occt_compat import Bnd_Box
 
     box = Bnd_Box()
     BRepBndLib.Add_s(shape, box, True)
@@ -144,7 +144,7 @@ def _carried(section, shape, result, boolean):
     import cmf_section
     from OCP.TopAbs import TopAbs_FACE, TopAbs_SOLID
     from OCP.TopExp import TopExp
-    from OCP.TopTools import TopTools_IndexedMapOfShape
+    from occt_compat import TopTools_IndexedMapOfShape
 
     found = {}
     for kind, addressed in ((TopAbs_FACE, section.faces), (TopAbs_SOLID, section.solids)):

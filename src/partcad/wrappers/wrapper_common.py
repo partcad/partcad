@@ -10,11 +10,13 @@
 # This script contains code shared by all wrapper scripts.
 
 # import fcntl  # TODO(clairbee): replace it with whatever works on Windows if needed
+import importlib
 import locale
 import os
 import sys
 from typing import Any
 
+import occt_compat
 import ocp_serialize
 
 # The name/label the request carried, echoed onto the shape a response returns
@@ -100,32 +102,41 @@ def quiet_occt():
     banners in front of the user, as a warning, about nothing. Whether a
     transfer worked is what its return value says, and every caller checks it.
 
-    'handle_input()' has it done for every wrapper the moment OCP is loaded,
-    by whatever loads it ('quiet_occt_when_loaded()'); a wrapper calling it
-    again beside a reader or a writer does no harm. Idempotent and cheap; a
-    sandbox without OCP has nothing to quieten.
+    'handle_input()' has it done for every wrapper the moment a binding of OCCT is
+    loaded, by whatever loads it ('quiet_occt_when_loaded()'); a wrapper calling
+    it again beside a reader or a writer does no harm. Idempotent and cheap; a
+    sandbox without OCCT has nothing to quieten.
+
+    Every binding that is loaded, and not the one the wrapper uses: each has an
+    OCCT of its own in it, with a messenger of its own.
     """
-    try:
-        from OCP.Message import Message, Message_Gravity
-    except ImportError:
-        return
-    for printer in Message.DefaultMessenger_s().Printers():
-        printer.SetTraceLevel(Message_Gravity.Message_Fail)
+    for name in occt_compat.BINDINGS:
+        if name not in sys.modules:
+            continue
+        try:
+            message = importlib.import_module(name + ".Message")
+        except ImportError:
+            continue
+        for printer in message.Message.DefaultMessenger_s().Printers():
+            printer.SetTraceLevel(message.Message_Gravity.Message_Fail)
 
 
 class _QuietWhenOcctLoads:
-    """A finder on 'sys.meta_path' that quietens OCCT as OCP is first imported, by whoever imports it.
+    """A finder on 'sys.meta_path' that quietens OCCT as a binding of it is first imported, by whoever imports it.
 
-    Most wrappers load OCP only as they decode their request, or as the script
+    Most wrappers load it only as they decode their request, or as the script
     they run imports a CAD library, after 'handle_input()' could look for it:
     one call there saw nothing to quieten, and a call of its own in one wrapper
     left the other twenty saying OCCT's banners (review T8 of stage 8 B1). So
-    the loader of OCP is wrapped, once, to quieten OCCT when it is done, and
-    the finder takes itself off the path then.
+    the loader of a binding is wrapped, once, to quieten OCCT when it is done, and
+    the finder, which is one binding's, takes itself off the path then.
     """
 
+    def __init__(self, binding: str = "OCP"):
+        self.binding = binding
+
     def find_spec(self, fullname, path=None, target=None):
-        if fullname != "OCP":
+        if fullname != self.binding:
             return None
         for finder in list(sys.meta_path):
             if finder is self or not hasattr(finder, "find_spec"):
@@ -151,11 +162,12 @@ class _QuietWhenOcctLoads:
 
 
 def quiet_occt_when_loaded():
-    """Quieten OCCT now if OCP is loaded, or the moment it is: the one place every wrapper passes through."""
-    if "OCP" in sys.modules:
-        quiet_occt()
-    elif not any(isinstance(finder, _QuietWhenOcctLoads) for finder in sys.meta_path):
-        sys.meta_path.insert(0, _QuietWhenOcctLoads())
+    """Quieten OCCT now if a binding is loaded, or the moment one is: the one place every wrapper passes through."""
+    quiet_occt()
+    waited_for = [finder.binding for finder in sys.meta_path if isinstance(finder, _QuietWhenOcctLoads)]
+    for name in occt_compat.BINDINGS:
+        if name not in sys.modules and name not in waited_for:
+            sys.meta_path.insert(0, _QuietWhenOcctLoads(name))
 
 
 def handle_input(decode=True):
@@ -489,22 +501,20 @@ def solidify(shape) -> Any:
     the parent's location into its children, and a shape nobody asked about must
     not move.
     """
-    import OCP.TopAbs  # noqa: F401
-    import OCP.TopoDS  # noqa: F401
 
-    if shape is None or not isinstance(shape, OCP.TopoDS.TopoDS_Shape) or shape.IsNull():
+    if shape is None or not isinstance(shape, occt_compat.TopoDS_Shape) or shape.IsNull():
         return shape
 
     shape_type = shape.ShapeType()
-    if shape_type == OCP.TopAbs.TopAbs_SHELL:
+    if shape_type == occt_compat.TopAbs_SHELL:
         solid = _shell_to_solid(shape)
         return shape if solid is None else solid
-    if shape_type != OCP.TopAbs.TopAbs_COMPOUND:
+    if shape_type != occt_compat.TopAbs_COMPOUND:
         return shape
 
     children = []
     changed = False
-    iterator = OCP.TopoDS.TopoDS_Iterator(shape)
+    iterator = occt_compat.TopoDS_Iterator(shape)
     while iterator.More():
         child = iterator.Value()
         solidified = solidify(child)
@@ -517,8 +527,8 @@ def solidify(shape) -> Any:
     # Iterated cumulatively (TopoDS_Iterator's default), so each child comes out
     # with this compound's own location composed into it; the replacement is
     # therefore built at the identity rather than carrying that location twice.
-    builder = OCP.TopoDS.TopoDS_Builder()
-    rebuilt = OCP.TopoDS.TopoDS_Compound()
+    builder = occt_compat.TopoDS_Builder()
+    rebuilt = occt_compat.TopoDS_Compound()
     builder.MakeCompound(rebuilt)
     for child in children:
         builder.Add(rebuilt, child)
@@ -546,45 +556,37 @@ def solid_problems(shape):
     to any geometry, while it renders and measures like the part. That is the
     whole reason to ask.
     """
-    import OCP.BRep
-    import OCP.BRepCheck
-    import OCP.BRepGProp
-    import OCP.GProp
-    import OCP.TopAbs
-    import OCP.TopExp
-    import OCP.TopoDS
-    import OCP.TopTools
 
-    if shape is None or not isinstance(shape, OCP.TopoDS.TopoDS_Shape) or shape.IsNull():
+    if shape is None or not isinstance(shape, occt_compat.TopoDS_Shape) or shape.IsNull():
         return ["nothing was built"]
 
     found = []
     solids = []
-    explorer = OCP.TopExp.TopExp_Explorer(shape, OCP.TopAbs.TopAbs_SOLID)
+    explorer = occt_compat.TopExp_Explorer(shape, occt_compat.TopAbs_SOLID)
     while explorer.More():
         solids.append(explorer.Current())
         explorer.Next()
     if not solids:
         found.append("it holds no solid")
-    if OCP.TopExp.TopExp_Explorer(shape, OCP.TopAbs.TopAbs_FACE, OCP.TopAbs.TopAbs_SOLID).More():
+    if occt_compat.TopExp_Explorer(shape, occt_compat.TopAbs_FACE, occt_compat.TopAbs_SOLID).More():
         found.append("it has faces that belong to no solid")
     for solid in solids:
-        edges = OCP.TopTools.TopTools_IndexedDataMapOfShapeListOfShape()
-        OCP.TopExp.TopExp.MapShapesAndAncestors_s(solid, OCP.TopAbs.TopAbs_EDGE, OCP.TopAbs.TopAbs_FACE, edges)
+        edges = occt_compat.TopTools_IndexedDataMapOfShapeListOfShape()
+        occt_compat.TopExp.MapShapesAndAncestors_s(solid, occt_compat.TopAbs_EDGE, occt_compat.TopAbs_FACE, edges)
         for i in range(1, edges.Extent() + 1):
-            edge = OCP.TopoDS.TopoDS.Edge_s(edges.FindKey(i))  # pyright: ignore[reportAttributeAccessIssue]
+            edge = occt_compat.TopoDS.Edge_s(edges.FindKey(i))
             if (
                 edges.FindFromIndex(i).Extent() == 1
-                and not OCP.BRep.BRep_Tool.Degenerated_s(edge)
-                and edge.Orientation() in (OCP.TopAbs.TopAbs_FORWARD, OCP.TopAbs.TopAbs_REVERSED)
+                and not occt_compat.BRep_Tool.Degenerated_s(edge)
+                and edge.Orientation() in (occt_compat.TopAbs_FORWARD, occt_compat.TopAbs_REVERSED)
             ):
                 found.append("a solid in it is open")
                 break
-        props = OCP.GProp.GProp_GProps()
-        OCP.BRepGProp.BRepGProp.VolumeProperties_s(solid, props)
+        props = occt_compat.GProp_GProps()
+        occt_compat.BRepGProp.VolumeProperties_s(solid, props)
         if props.Mass() <= 0.0:
             found.append("a solid in it has no volume inside it (%.3f mm^3)" % props.Mass())
-    if solids and not OCP.BRepCheck.BRepCheck_Analyzer(shape).IsValid():
+    if solids and not occt_compat.BRepCheck_Analyzer(shape).IsValid():
         found.append("OCCT finds it invalid")
     # Said once each: a part of a hundred open solids has one problem.
     return list(dict.fromkeys(found))
@@ -622,23 +624,18 @@ def _shell_to_solid(shell):
     that said it was nowhere would be written with its component's placement
     in its file, a file per placement.
     """
-    import OCP.BRep  # noqa: F401
-    import OCP.BRepCheck  # noqa: F401
-    import OCP.BRepLib  # noqa: F401
-    import OCP.TopLoc  # noqa: F401
-    import OCP.TopoDS  # noqa: F401
 
     try:
-        shell = OCP.TopoDS.TopoDS.Shell_s(shell)  # pyright: ignore[reportAttributeAccessIssue]
-        if OCP.BRepCheck.BRepCheck_Shell(shell).Closed() != OCP.BRepCheck.BRepCheck_Status.BRepCheck_NoError:
+        shell = occt_compat.TopoDS.Shell_s(shell)
+        if occt_compat.BRepCheck_Shell(shell).Closed() != occt_compat.BRepCheck_Status.BRepCheck_NoError:
             return None
 
         location = shell.Location()
-        builder = OCP.BRep.BRep_Builder()
-        solid = OCP.TopoDS.TopoDS_Solid()
+        builder = occt_compat.BRep_Builder()
+        solid = occt_compat.TopoDS_Solid()
         builder.MakeSolid(solid)
-        builder.Add(solid, shell.Located(OCP.TopLoc.TopLoc_Location()))
-        if not OCP.BRepLib.BRepLib.OrientClosedSolid_s(solid):
+        builder.Add(solid, shell.Located(occt_compat.TopLoc_Location()))
+        if not occt_compat.BRepLib.OrientClosedSolid_s(solid):
             return None
         if solid.IsNull():
             return None
@@ -682,9 +679,8 @@ def finished(shape, metadata=None, cmf=None):
     """
     if shape is None or (not _request_finish and not metadata and cmf is None):
         return shape
-    import OCP.TopoDS  # noqa: F401
 
-    if not isinstance(shape, OCP.TopoDS.TopoDS_Shape):
+    if not isinstance(shape, occt_compat.TopoDS_Shape):
         return shape
     before = shape
     shape, combined = _finished_live(shape, metadata)
@@ -694,8 +690,7 @@ def finished(shape, metadata=None, cmf=None):
 
 
 def _count(shape, kind) -> int:
-    from OCP.TopExp import TopExp
-    from OCP.TopTools import TopTools_IndexedMapOfShape
+    from occt_compat import TopExp, TopTools_IndexedMapOfShape
 
     found = TopTools_IndexedMapOfShape()
     TopExp.MapShapes_s(shape, kind, found)
@@ -717,7 +712,7 @@ def carried_cmf(section, before, after):
     """
     if section is None or before is after:
         return section
-    from OCP.TopAbs import TopAbs_FACE, TopAbs_SOLID
+    from occt_compat import TopAbs_FACE, TopAbs_SOLID
 
     if _count(before, TopAbs_FACE) != _count(after, TopAbs_FACE):
         sys.stderr.write("The colours and materials the source stated are dropped: finishing rebuilt its faces\n")
@@ -734,11 +729,7 @@ def carried_cmf(section, before, after):
 
 def _vertex_points(shape):
     """The points of the vertices of 'shape', in 'TopExp::MapShapes' order, as a list of '(x, y, z)'."""
-    from OCP.BRep import BRep_Tool
-    from OCP.TopAbs import TopAbs_VERTEX
-    from OCP.TopExp import TopExp
-    from OCP.TopoDS import TopoDS
-    from OCP.TopTools import TopTools_IndexedMapOfShape
+    from occt_compat import BRep_Tool, TopAbs_VERTEX, TopExp, TopoDS, TopTools_IndexedMapOfShape
 
     found = TopTools_IndexedMapOfShape()
     TopExp.MapShapes_s(shape, TopAbs_VERTEX, found)
@@ -761,7 +752,7 @@ def _moved_uvs(section, before, after):
     dropped, and its face laid by the box.
     """
     import cmf_section
-    from OCP.TopLoc import TopLoc_Location
+    from occt_compat import TopLoc_Location
 
     # In the frame a map is in: the geometry's own, its root's location left out.
     old = _vertex_points(before.Located(TopLoc_Location()))
@@ -819,16 +810,14 @@ def finished_shapes(shapes):
     if len(shapes) == 1:
         return [finished(shapes[0])]
 
-    import OCP.TopoDS  # noqa: F401
-
     def is_occt(value):
-        return type(value).__module__.split(".")[0] == "OCP"
+        return occt_compat.is_occt(value)
 
     if any(shape is not None and not is_occt(shape) for shape in shapes):
         return shapes
     kept = []
     for shape in shapes:
-        if isinstance(shape, OCP.TopoDS.TopoDS_Shape):
+        if isinstance(shape, occt_compat.TopoDS_Shape):
             if not shape.IsNull():
                 kept.append(shape)
         elif shape is not None:
@@ -898,9 +887,7 @@ def sketch_answer(shapes):
     A solid among 'shapes' fails the sketch rather than being dropped by
     'combine', and so does a tree with no edge, wire or face in it.
     """
-    from OCP.TopAbs import TopAbs_SOLID
-    from OCP.TopExp import TopExp_Explorer
-    from OCP.TopoDS import TopoDS_Shape
+    from occt_compat import TopAbs_SOLID, TopExp_Explorer, TopoDS_Shape
 
     for shape in flattened(shapes):
         if isinstance(shape, TopoDS_Shape) and not shape.IsNull() and TopExp_Explorer(shape, TopAbs_SOLID).More():
@@ -946,12 +933,10 @@ def combine(shapes, kind):
     Nested lists are walked and preserved in the components tree. Returns
     (TopoDS_Compound, components).
     """
-    import OCP.TopoDS  # noqa: F401
-    import OCP.TopAbs  # noqa: F401
 
-    lower_dim = (OCP.TopAbs.TopAbs_EDGE, OCP.TopAbs.TopAbs_WIRE, OCP.TopAbs.TopAbs_FACE)
-    builder = OCP.TopoDS.TopoDS_Builder()
-    compound = OCP.TopoDS.TopoDS_Compound()
+    lower_dim = (occt_compat.TopAbs_EDGE, occt_compat.TopAbs_WIRE, occt_compat.TopAbs_FACE)
+    builder = occt_compat.TopoDS_Builder()
+    compound = occt_compat.TopoDS_Compound()
     builder.MakeCompound(compound)
     components = []
 
@@ -964,14 +949,14 @@ def combine(shapes, kind):
                 walk(shape, child)
                 out.append(child)
                 continue
-            if not isinstance(shape, OCP.TopoDS.TopoDS_Shape) or shape.IsNull():
+            if not isinstance(shape, occt_compat.TopoDS_Shape) or shape.IsNull():
                 continue
             if kind == "sketch":
                 shape_type = shape.ShapeType()
-                if shape_type in (OCP.TopAbs.TopAbs_COMPOUND, OCP.TopAbs.TopAbs_SHELL):
+                if shape_type in (occt_compat.TopAbs_COMPOUND, occt_compat.TopAbs_SHELL):
                     # Descend into the wrapper and keep the edges/wires/faces it
                     # holds, instead of discarding it whole.
-                    iterator = OCP.TopoDS.TopoDS_Iterator(shape)
+                    iterator = occt_compat.TopoDS_Iterator(shape)
                     while iterator.More():
                         walk([iterator.Value()], out)
                         iterator.Next()

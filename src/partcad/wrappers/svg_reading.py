@@ -55,7 +55,7 @@ JOIN_TOLERANCE = 1e-3
 
 
 def _wire(shape):
-    from OCP.TopoDS import TopoDS
+    from occt_compat import TopoDS
 
     return TopoDS.Wire_s(shape)  # pyright: ignore[reportAttributeAccessIssue]
 
@@ -288,7 +288,7 @@ def _fused(faces):
     """
     from OCP.BRepAlgoAPI import BRepAlgoAPI_Fuse
     from OCP.ShapeUpgrade import ShapeUpgrade_UnifySameDomain
-    from OCP.TopTools import TopTools_ListOfShape
+    from occt_compat import TopTools_ListOfShape
 
     # A fuse is of its arguments with its tools, and does nothing without both.
     arguments = TopTools_ListOfShape()

@@ -154,7 +154,7 @@ def _write_merged(obj, path, builder) -> bool:
     from OCP.BRepTools import BRepTools
     from OCP.Message import Message_ProgressRange
     from OCP.RWGltf import RWGltf_CafWriter
-    from OCP.TColStd import TColStd_IndexedDataMapOfStringString
+    from occt_compat import TColStd_IndexedDataMapOfStringString
     from OCP.TCollection import TCollection_AsciiString
 
     original = obj.location
@@ -285,8 +285,7 @@ def _free_edges(shape) -> list:
     from OCP.BRep import BRep_Tool
     from OCP.TopAbs import TopAbs_EDGE, TopAbs_FACE
     from OCP.TopExp import TopExp
-    from OCP.TopoDS import TopoDS
-    from OCP.TopTools import TopTools_IndexedDataMapOfShapeListOfShape
+    from occt_compat import TopoDS, TopTools_IndexedDataMapOfShapeListOfShape
 
     ancestors = TopTools_IndexedDataMapOfShapeListOfShape()
     TopExp.MapShapesAndAncestors_s(shape, TopAbs_EDGE, TopAbs_FACE, ancestors)
@@ -444,7 +443,7 @@ def _face_triangles(shape, faces=False) -> tuple:
     from OCP.TopAbs import TopAbs_FACE, TopAbs_REVERSED
     from OCP.TopExp import TopExp_Explorer
     from OCP.TopLoc import TopLoc_Location
-    from OCP.TopoDS import TopoDS
+    from occt_compat import TopoDS
 
     points, normals, corners = [], [], []
     met, owners = [], []
@@ -894,7 +893,7 @@ def _face_sets(shape, section):
         return None
     from OCP.TopAbs import TopAbs_FACE, TopAbs_SOLID
     from OCP.TopExp import TopExp
-    from OCP.TopTools import TopTools_IndexedDataMapOfShapeListOfShape, TopTools_IndexedMapOfShape
+    from occt_compat import TopTools_IndexedDataMapOfShapeListOfShape, TopTools_IndexedMapOfShape
 
     faces = TopTools_IndexedMapOfShape()
     TopExp.MapShapes_s(shape, TopAbs_FACE, faces)
@@ -939,7 +938,7 @@ def _split_by_set(shape, colors, looks, sets):
 
     from OCP.TopAbs import TopAbs_FACE
     from OCP.TopExp import TopExp
-    from OCP.TopTools import TopTools_IndexedMapOfShape
+    from occt_compat import TopTools_IndexedMapOfShape
 
     # Gathered as 'appearance.faces_by_look' gathers them: unplaced, each group
     # put back at the shape's root location, which '_placed_triangles' takes off.

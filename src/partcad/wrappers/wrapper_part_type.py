@@ -102,11 +102,13 @@ a boolean works on one. So a partType need not know to declare the solid itself,
 and one that already does is unaffected.
 """
 
+import importlib
 import os
 import runpy
 import sys
 
 sys.path.append(os.path.dirname(__file__))
+import occt_compat
 import ocp_serialize
 import wrapper_common
 
@@ -186,9 +188,7 @@ def _section(stated, shape):
     if not isinstance(stated, dict) or shape is None:
         return None
     import cmf_section
-    from OCP.TopAbs import TopAbs_FACE, TopAbs_SOLID
-    from OCP.TopExp import TopExp
-    from OCP.TopTools import TopTools_IndexedMapOfShape
+    from occt_compat import TopAbs_FACE, TopAbs_SOLID, TopExp, TopTools_IndexedMapOfShape
 
     origin = "raw:" + str(stated.get("convention") or "partcad")
     palette = cmf_section.Section()
@@ -270,15 +270,16 @@ RUN_NAMES = {"part": "__partcad_part__", "sketch": "__partcad_sketch__"}
 
 
 def _without_ocp():
-    """What to say when this interpreter cannot import OCP, which a type's shapes are handed back in; None if it can.
+    """What to say when this interpreter cannot import OCCT, which a type's shapes are handed back in; None if it can.
 
     Asked before the script runs, so that the failure is about the environment
-    rather than about whatever line of the script first reached for OCP. In a
-    Python sandbox OCP is always there; in the image a partType's 'container:'
+    rather than about whatever line of the script first reached for it: for OCP,
+    or for nanocct where the type asked for a build123d on that. In a
+    Python sandbox one is always there; in the image a partType's 'container:'
     names, it is there only if the image put it there.
     """
     try:
-        import OCP  # noqa: F401
+        importlib.import_module(occt_compat.binding())
     except ImportError as e:
         return (
             "%s (Python %d.%d) cannot import OCP (%s). A type's script hands its shapes back as OCP "

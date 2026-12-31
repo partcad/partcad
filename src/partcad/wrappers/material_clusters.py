@@ -124,7 +124,7 @@ def face_materials(leaf, memo=None) -> list:
     """
     from OCP.TopAbs import TopAbs_FACE, TopAbs_SOLID
     from OCP.TopExp import TopExp
-    from OCP.TopTools import TopTools_IndexedDataMapOfShapeListOfShape
+    from occt_compat import TopTools_IndexedDataMapOfShapeListOfShape
 
     shape = leaf.definition
     faces = cmf_export._mapped(shape, TopAbs_FACE)
@@ -155,7 +155,7 @@ def _joined(shape, materials) -> list:
     """'[(material, [face index, ...]), ...]': the faces of one material that are joined edge to edge."""
     from OCP.TopAbs import TopAbs_EDGE, TopAbs_FACE
     from OCP.TopExp import TopExp
-    from OCP.TopTools import TopTools_IndexedDataMapOfShapeListOfShape
+    from occt_compat import TopTools_IndexedDataMapOfShapeListOfShape
 
     faces = cmf_export._mapped(shape, TopAbs_FACE)
     sets = _Sets(len(materials))
@@ -176,7 +176,7 @@ def _joined(shape, materials) -> list:
 
 def _box(shape):
     """'[xmin, ymin, zmin, xmax, ymax, zmax]' of 'shape', or None for nothing to measure."""
-    from OCP.Bnd import Bnd_Box
+    from occt_compat import Bnd_Box
     from OCP.BRepBndLib import BRepBndLib
 
     box = Bnd_Box()

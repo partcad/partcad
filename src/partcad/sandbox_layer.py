@@ -311,13 +311,25 @@ class Layer:
         loaded with, and pip is only told so by the newer releases: it lays an
         'ocpsvg' for OCP 8 beside the OCP 7.8 of an older build123d, and calls it
         resolved (see 'sandbox_versions.OCP_COMPANIONS'). So what came out is
-        looked at, and resolved again with what was missing said.
+        looked at, and resolved again with what was missing said, until there is
+        nothing to say: another OCP has other companions. Each time from nothing,
+        since pip leaves what it no longer needs where it is, and a nanocct left
+        beside an OCP is what 'ocp-tessellate' would take from then on.
 
         And it has to be one build of OCP. CadQuery depends on one and build123d
         on the other: two packages to pip and one native module on disk,
         whichever was written last, and "import cadquery" needs the one with VTK.
         """
         installed = yield from self._installed_versions()
+        bounds: list = []
+        while True:
+            unsaid = [bound for bound in sandbox_versions.companions_out_of_step(installed) if bound not in bounds]
+            if not unsaid:
+                break
+            bounds += unsaid
+            yield from self._emptied(installed)
+            yield from self._installed(self.own, self.own_constraints + bounds)
+            installed = yield from self._installed_versions()
         builds = [installed.get(name) for name in ("cadquery-ocp", "cadquery-ocp-novtk")]
         if all(builds) and builds[0] != builds[1]:
             raise LayerError(
@@ -328,9 +340,6 @@ class Layer:
         departed = sandbox_versions.defaults_given_way(self.own, installed)
         if departed and self.gave_way is not None:
             self.gave_way(departed)
-        companions = sandbox_versions.companions_out_of_step(installed)
-        if companions:
-            yield from self._installed(self.own, self.own_constraints + companions)
         if all(builds):
             # Without its dependencies: the VTK it is linked against came with
             # it the first time.
@@ -339,6 +348,13 @@ class Layer:
             exitcode, _, stderr = yield Step(LAYER, command, installs=[requirement])
             if exitcode != 0:
                 raise LayerError("Failed to put the VTK build of OCP back in %s: %s" % (self.path, self.said(stderr)))
+
+    def _emptied(self, installed: dict) -> Steps:
+        """Take out of the layer what is 'installed' in it, all but pip itself."""
+        names = sorted(name for name in installed if name and name != "pip")
+        exitcode, _, stderr = yield Step(LAYER, ["-m", "pip", *self.pip_flags, "uninstall", "--yes", *names])
+        if exitcode != 0:
+            raise LayerError("Failed to empty %s: %s" % (self.path, self.said(stderr)))
 
     def _installed_versions(self):
         """What is installed in the layer: '{distribution: version}'."""

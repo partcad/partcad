@@ -130,7 +130,7 @@ def _explore(shape, kind, cast):
 
 def _solids(shape):
     from OCP.TopAbs import TopAbs_SOLID
-    from OCP.TopoDS import TopoDS
+    from occt_compat import TopoDS
 
     return list(_explore(shape, TopAbs_SOLID, TopoDS.Solid_s))  # pyright: ignore[reportAttributeAccessIssue]
 
@@ -153,7 +153,7 @@ def _wires(face):
     """The wires of a face: the outer one first, then its holes."""
     from OCP.BRepTools import BRepTools
     from OCP.TopAbs import TopAbs_WIRE
-    from OCP.TopoDS import TopoDS
+    from occt_compat import TopoDS
 
     outer = BRepTools.OuterWire_s(face)
     return [outer] + [
@@ -205,7 +205,7 @@ def _foot(face, z0):
     """The corners a vertical face stands on, at the height 'z0' (quantized): two, but for an odd face."""
     from OCP.BRep import BRep_Tool
     from OCP.TopAbs import TopAbs_VERTEX
-    from OCP.TopoDS import TopoDS
+    from occt_compat import TopoDS
 
     corners = set()
     for vertex in _explore(face, TopAbs_VERTEX, TopoDS.Vertex_s):  # pyright: ignore[reportAttributeAccessIssue]
@@ -218,7 +218,7 @@ def _foot(face, z0):
 def prism_of(solid, index):
     """'solid' read as a layer's prism, or None where it is not one."""
     from OCP.TopAbs import TopAbs_FACE
-    from OCP.TopoDS import TopoDS
+    from occt_compat import TopoDS
 
     prism = _Prism(solid, index)
     tops, bottoms = set(), set()
@@ -555,7 +555,7 @@ def visible(prisms, loose=(), report=None):
     """
     import numpy as np
     from OCP.TopAbs import TopAbs_FACE
-    from OCP.TopoDS import TopoDS
+    from occt_compat import TopoDS
 
     report = {} if report is None else report
 

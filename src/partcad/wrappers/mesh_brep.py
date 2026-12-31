@@ -186,7 +186,7 @@ def _faces_on(points: np.ndarray, triangles: np.ndarray) -> list:
     from OCP.Poly import Poly_Triangle, Poly_Triangulation
     from OCP.TopAbs import TopAbs_FACE
     from OCP.TopExp import TopExp
-    from OCP.TopTools import TopTools_IndexedMapOfShape
+    from occt_compat import TopTools_IndexedMapOfShape
 
     used, local = np.unique(triangles, return_inverse=True)
     local = local.reshape(-1, 3) + 1  # OCCT counts from 1

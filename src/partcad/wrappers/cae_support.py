@@ -604,10 +604,7 @@ def faces_of(shape):
     is one face and has one index -- and because it is the order gmsh, given the
     same shape, is matched against in 'mesh()'.
     """
-    from OCP.TopAbs import TopAbs_FACE
-    from OCP.TopExp import TopExp
-    from OCP.TopoDS import TopoDS
-    from OCP.TopTools import TopTools_IndexedMapOfShape
+    from occt_compat import TopAbs_FACE, TopExp, TopoDS, TopTools_IndexedMapOfShape
 
     found = TopTools_IndexedMapOfShape()
     TopExp.MapShapes_s(shape, TopAbs_FACE, found)
@@ -618,8 +615,7 @@ def faces_of(shape):
 
 
 def _area_and_centroid(shape):
-    from OCP.BRepGProp import BRepGProp
-    from OCP.GProp import GProp_GProps
+    from occt_compat import BRepGProp, GProp_GProps
 
     properties = GProp_GProps()
     BRepGProp.SurfaceProperties_s(shape, properties)
@@ -629,9 +625,7 @@ def _area_and_centroid(shape):
 
 def _normal(face):
     """The outward normal of a planar face, or None for a curved one."""
-    from OCP.BRepAdaptor import BRepAdaptor_Surface
-    from OCP.GeomAbs import GeomAbs_Plane
-    from OCP.TopAbs import TopAbs_REVERSED
+    from occt_compat import BRepAdaptor_Surface, GeomAbs_Plane, TopAbs_REVERSED
 
     surface = BRepAdaptor_Surface(face)
     if surface.GetType() != GeomAbs_Plane:
@@ -650,8 +644,7 @@ def fingerprint(face, index):
 
 
 def _box(shape, enlarge=0.0):
-    from OCP.Bnd import Bnd_Box
-    from OCP.BRepBndLib import BRepBndLib
+    from occt_compat import Bnd_Box, BRepBndLib
 
     box = Bnd_Box()
     BRepBndLib.Add_s(shape, box)
@@ -674,10 +667,7 @@ def _sketch_faces(sketch):
     either. A closed wire is made into the face it bounds: an outline is a
     region, and it is the region that a condition is applied to.
     """
-    from OCP.BRepBuilderAPI import BRepBuilderAPI_MakeFace
-    from OCP.TopAbs import TopAbs_FACE, TopAbs_WIRE
-    from OCP.TopExp import TopExp_Explorer
-    from OCP.TopoDS import TopoDS, TopoDS_Shape
+    from occt_compat import BRepBuilderAPI_MakeFace, TopAbs_FACE, TopAbs_WIRE, TopExp_Explorer, TopoDS_Shape, TopoDS
 
     if sketch is None:
         return []
@@ -707,8 +697,7 @@ def _sketch_faces(sketch):
 
 def _split(shape, tools, fuzzy):
     """The shape with every tool face imprinted on its surface."""
-    from OCP.BRepAlgoAPI import BRepAlgoAPI_Splitter
-    from OCP.TopTools import TopTools_ListOfShape
+    from occt_compat import BRepAlgoAPI_Splitter, TopTools_ListOfShape
 
     arguments = TopTools_ListOfShape()
     arguments.Append(shape)
@@ -727,7 +716,7 @@ def _split(shape, tools, fuzzy):
 
 def _common_area(face, tool, fuzzy):
     """How much of 'face' the region 'tool' covers, in the face's own units."""
-    from OCP.BRepAlgoAPI import BRepAlgoAPI_Common
+    from occt_compat import BRepAlgoAPI_Common
 
     common = BRepAlgoAPI_Common(face, tool)
     common.SetFuzzyValue(fuzzy)
@@ -765,9 +754,7 @@ def _faces_at(faces, location, tolerance):
     out of the surface it belongs to -- and when neither is, both are returned
     rather than one picked at random.
     """
-    from OCP.BRepBuilderAPI import BRepBuilderAPI_MakeVertex
-    from OCP.BRepExtrema import BRepExtrema_DistShapeShape
-    from OCP.gp import gp_Pnt
+    from occt_compat import BRepBuilderAPI_MakeVertex, BRepExtrema_DistShapeShape, gp_Pnt
 
     origin, axis = _frame(location)
     point = gp_Pnt(*origin)
@@ -993,8 +980,7 @@ def _covering(faces, areas, regions, fuzzy):
 
 def _ball(origin, radius):
     """The solid sphere of 'radius' about 'origin': the neighbourhood of a port."""
-    from OCP.BRepPrimAPI import BRepPrimAPI_MakeSphere
-    from OCP.gp import gp_Pnt
+    from occt_compat import BRepPrimAPI_MakeSphere, gp_Pnt
 
     return BRepPrimAPI_MakeSphere(gp_Pnt(*origin), radius).Shape()
 
@@ -1017,10 +1003,7 @@ def _imprint_around(shape, ball, fuzzy):
     quicker still but cannot draw a curve across one already drawn: the second
     of two overlapping balls left a face of negative area.
     """
-    from OCP.BRepAlgoAPI import BRepAlgoAPI_Section
-    from OCP.TopAbs import TopAbs_EDGE
-    from OCP.TopExp import TopExp_Explorer
-    from OCP.TopoDS import TopoDS, TopoDS_Shape
+    from occt_compat import BRepAlgoAPI_Section, TopAbs_EDGE, TopExp_Explorer, TopoDS_Shape, TopoDS
 
     section = BRepAlgoAPI_Section(shape, ball, False)
     # Each curve as it lies on the part's face, which is what drawing it there
@@ -1044,8 +1027,14 @@ def _imprint_around(shape, ball, fuzzy):
 
 def _analytic(face):
     """Whether a face is a plane, a cylinder, a cone, a sphere or a torus."""
-    from OCP.BRepAdaptor import BRepAdaptor_Surface
-    from OCP.GeomAbs import GeomAbs_Cone, GeomAbs_Cylinder, GeomAbs_Plane, GeomAbs_Sphere, GeomAbs_Torus
+    from occt_compat import (
+        BRepAdaptor_Surface,
+        GeomAbs_Cone,
+        GeomAbs_Cylinder,
+        GeomAbs_Plane,
+        GeomAbs_Sphere,
+        GeomAbs_Torus,
+    )
 
     return BRepAdaptor_Surface(face).GetType() in (
         GeomAbs_Plane,
@@ -1058,9 +1047,7 @@ def _analytic(face):
 
 def _freeform_near(faces, origin, radius):
     """The faces '_imprint_around' leaves whole that come within 'radius' of 'origin'."""
-    from OCP.BRepBuilderAPI import BRepBuilderAPI_MakeVertex
-    from OCP.BRepExtrema import BRepExtrema_DistShapeShape
-    from OCP.gp import gp_Pnt
+    from occt_compat import BRepBuilderAPI_MakeVertex, BRepExtrema_DistShapeShape, gp_Pnt
 
     centre = gp_Pnt(*origin)
     point = BRepBuilderAPI_MakeVertex(centre).Vertex()
@@ -1145,7 +1132,7 @@ def _initialize(gmsh):
 
 
 def _write_brep(shape, path):
-    from OCP.BRepTools import BRepTools
+    from occt_compat import BRepTools
 
     if not BRepTools.Write_s(shape, path):
         raise ToolFailed("the part could not be written out for meshing")

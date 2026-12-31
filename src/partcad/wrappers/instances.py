@@ -28,8 +28,7 @@ Stdlib and OCP only, so that every sandbox that draws a shape can import it.
 
 def _unplaced(shape):
     """'shape' at no location and forward: what every placement of it has in common."""
-    from OCP.TopAbs import TopAbs_FORWARD
-    from OCP.TopLoc import TopLoc_Location
+    from occt_compat import TopAbs_FORWARD, TopLoc_Location
 
     return shape.Located(TopLoc_Location()).Oriented(TopAbs_FORWARD)
 
@@ -67,9 +66,7 @@ def pieces(shape):
     same piece, and two parts built from the same file but decoded apart are
     not. That is what sharing means to OCCT too.
     """
-    from OCP.TopAbs import TopAbs_COMPOUND
-    from OCP.TopoDS import TopoDS_Iterator
-    from OCP.TopTools import TopTools_IndexedMapOfShape
+    from occt_compat import TopAbs_COMPOUND, TopoDS_Iterator, TopTools_IndexedMapOfShape
 
     seen = TopTools_IndexedMapOfShape()
     counts = []
@@ -138,7 +135,7 @@ def mesh(shape, tolerance, angular_tolerance, relative=False, parallel=True):
     meshed once. The pieces go to the mesher together, so it works on them in
     parallel as it would have on the shape.
     """
-    from OCP.BRepMesh import BRepMesh_IncrementalMesh
+    from occt_compat import BRepMesh_IncrementalMesh
 
     found = pieces(shape)
     if not found.repeats:
@@ -149,8 +146,7 @@ def mesh(shape, tolerance, angular_tolerance, relative=False, parallel=True):
 
 def compound_of(shapes):
     """A compound holding 'shapes', each as it is."""
-    from OCP.BRep import BRep_Builder
-    from OCP.TopoDS import TopoDS_Compound
+    from occt_compat import BRep_Builder, TopoDS_Compound
 
     builder = BRep_Builder()
     compound = TopoDS_Compound()

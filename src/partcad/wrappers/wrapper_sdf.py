@@ -6,12 +6,12 @@ import numpy as np
 
 import sdf  # pyright: ignore[reportMissingImports]
 from OCP.gp import gp_Pnt
-from OCP.TColgp import TColgp_Array1OfPnt
-from OCP.Poly import Poly_Triangle, Poly_Array1OfTriangle, Poly_Triangulation
+from OCP.Poly import Poly_Triangle, Poly_Triangulation
 from OCP.TopoDS import TopoDS_Face
 from OCP.BRep import BRep_Builder
 
 sys.path.append(os.path.dirname(__file__))
+from occt_compat import TColgp_Array1OfPnt, Poly_Array1OfTriangle
 import wrapper_common
 import custom_cqgi
 import py_stubs.ocp_vscode  # Make 'sys.modules["py_stubs.ocp_vscode"]' available

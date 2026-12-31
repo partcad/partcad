@@ -81,7 +81,7 @@ class Leaf:
     @property
     def definition(self):
         """The node's own geometry, unplaced: what 'face_sets' and 'solid_sets' count the faces and solids of."""
-        from OCP.TopLoc import TopLoc_Location
+        from occt_compat import TopLoc_Location
 
         return self.shape.Located(TopLoc_Location())
 
@@ -121,7 +121,7 @@ def paired(tree, whole, warnings=None) -> list:
     sub-shape, at the same location - which a leaf placed again ('Leaf.placed')
     is not. A tree 'whole' is not the decoding of is answered with nothing.
     """
-    from OCP.TopoDS import TopoDS_Iterator
+    from occt_compat import TopoDS_Iterator
 
     found = []
 
@@ -226,8 +226,7 @@ def with_display(cmf_set, color):
 
 
 def _mapped(shape, kind):
-    from OCP.TopExp import TopExp
-    from OCP.TopTools import TopTools_IndexedMapOfShape
+    from occt_compat import TopExp, TopTools_IndexedMapOfShape
 
     found = TopTools_IndexedMapOfShape()
     TopExp.MapShapes_s(shape, kind, found)
@@ -253,7 +252,7 @@ def face_sets(leaf, memo=None, shape=None) -> list:
     geometry by default; any shape of the same faces in the same order will do
     (the geometry placed, a copy).
     """
-    from OCP.TopAbs import TopAbs_FACE
+    from occt_compat import TopAbs_FACE
 
     section = section_of(leaf.node, memo)
     shape = leaf.definition if shape is None else shape
@@ -266,7 +265,7 @@ def face_sets(leaf, memo=None, shape=None) -> list:
 
 def solid_sets(leaf, memo=None, shape=None) -> list:
     """The set each solid of a leaf's geometry is in, in 'TopExp::MapShapes' order: what it is made of."""
-    from OCP.TopAbs import TopAbs_SOLID
+    from occt_compat import TopAbs_SOLID
 
     section = section_of(leaf.node, memo)
     shape = leaf.definition if shape is None else shape
@@ -305,7 +304,7 @@ def groups(shape, sets) -> list:
     compound of faces per set, in the order the faces first meet them; the faces
     are the shape's own, so whatever mesh they carry is kept.
     """
-    from OCP.TopAbs import TopAbs_FACE
+    from occt_compat import TopAbs_FACE
 
     keys = []
     by_key = {}
@@ -331,7 +330,7 @@ def face_uv_maps(leaf, memo=None, shape=None) -> list:
     Its section's 'uvs' - the faces an image the file lays draws - and None for
     every face where the section has none, or was written for other geometry.
     """
-    from OCP.TopAbs import TopAbs_FACE
+    from occt_compat import TopAbs_FACE
 
     section = section_of(leaf.node, memo)
     shape = leaf.definition if shape is None else shape
@@ -410,10 +409,7 @@ def triangle_textures(whole, tree, warnings=None):
     tree is not what 'whole' was decoded from.
     """
     import numpy as np
-    from OCP.BRep import BRep_Tool
-    from OCP.TopAbs import TopAbs_FACE
-    from OCP.TopLoc import TopLoc_Location
-    from OCP.TopoDS import TopoDS
+    from occt_compat import BRep_Tool, TopAbs_FACE, TopLoc_Location, TopoDS
 
     if tree is None or not carries_cmf(tree):
         return None

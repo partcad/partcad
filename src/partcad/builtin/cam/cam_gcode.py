@@ -146,7 +146,7 @@ class _Slicer:
     """
 
     def __init__(self, obj):
-        from OCP.Bnd import Bnd_Box
+        from occt_compat import Bnd_Box
         from OCP.BRepBndLib import BRepBndLib
 
         self.obj = obj
@@ -190,8 +190,7 @@ class _Slicer:
         from OCP.ShapeAnalysis import ShapeAnalysis_FreeBounds
         from OCP.TopAbs import TopAbs_EDGE
         from OCP.TopExp import TopExp_Explorer
-        from OCP.TopoDS import TopoDS
-        from OCP.TopTools import TopTools_HSequenceOfShape
+        from occt_compat import TopoDS, TopTools_HSequenceOfShape
 
         try:
             cut = BRepAlgoAPI_Section(compound, gp_Pln(gp_Pnt(0.0, 0.0, z), gp_Dir(0.0, 0.0, 1.0)), False)

@@ -168,11 +168,14 @@ How a wrapper is started, forked, waited for and killed, and what environment it
   * **pip does not know what OCP is.** `cadquery-ocp` and `cadquery-ocp-novtk` write one module, and `ocpsvg` and
     `ocp-gordon` do not declare the OCP they were compiled against, so pip will put an `ocpsvg` for OCP 8 beside
     OCP 7.8. After an install `sandbox_layer` looks at what came of it (`_one_generation`,
-    `sandbox_versions.companions_out_of_step`), and installs again with what pip was not told.
+    `sandbox_versions.companions_out_of_step`), and installs again with what pip was not told, until it holds. A
+    build123d before 0.9 is the same the other way round: it takes any OCP, and runs on 7.7 alone. Each round starts
+    from an emptied layer, because pip leaves what it no longer needs: a nanocct that came with the wrong `ocpsvg` and
+    stayed is what `ocp-tessellate` then runs on, beside an OCP that everything else does.
   * **PartCAD's own wrappers run in a package's environment**, so an environment with an OCP they cannot use would
     install and then fail in PartCAD's code: `runtime_python.SUPPORTED_CONSTRAINTS` bounds it, and is given to pip
-    for every environment. `PIP_CONSTRAINTS`, which holds the *defaults* together, is given for the base and the
-    linked layers only.
+    for every environment ([occt.md](./occt.md) says what the wrappers do about the rest). `PIP_CONSTRAINTS`, which
+    holds the *defaults* together, is given for the base and the linked layers only.
   * **A library's default that has no release for the Python asked for** is refused before pip is asked
     (`sandbox_versions.unavailable`), since pip says only that it found no version of it. One that is merely
     *offered* (`offer_async`: CadQuery for a plugin's script, which may not import it) is left out instead.

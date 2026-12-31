@@ -35,10 +35,7 @@ def extent_or_size(obj):
 
 
 def get_faces(shape):
-    from OCP.TopTools import TopTools_IndexedMapOfShape
-    from OCP.TopAbs import TopAbs_FACE
-    from OCP.TopoDS import TopoDS
-    from OCP.TopExp import TopExp
+    from occt_compat import TopTools_IndexedMapOfShape, TopoDS, TopAbs_FACE, TopExp
 
     face_map = TopTools_IndexedMapOfShape()
     TopExp.MapShapes_s(shape, TopAbs_FACE, face_map)
@@ -50,10 +47,7 @@ def get_faces(shape):
 def tessellate(
     shape, tolerance: float = 0.1, angularTolerance: float = 0.1
 ) -> Tuple[List[Tuple[float, float, float]], List[Tuple[int, int, int]]]:
-    from OCP.TopAbs import TopAbs_Orientation
-    from OCP.TopLoc import TopLoc_Location
-    from OCP.BRep import BRep_Tool
-    from OCP.BRepTools import BRepTools
+    from occt_compat import TopAbs_Orientation, TopLoc_Location, BRep_Tool, BRepTools
 
     import instances
 

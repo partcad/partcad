@@ -61,7 +61,7 @@ def _shapes(shape, kind):
 def edges_of(shapes):
     """Every edge of 'shapes', in order."""
     from OCP.TopAbs import TopAbs_ShapeEnum
-    from OCP.TopoDS import TopoDS
+    from occt_compat import TopoDS
 
     return [
         TopoDS.Edge_s(edge)  # pyright: ignore[reportAttributeAccessIssue]
@@ -86,8 +86,7 @@ def compound(shapes):
 def joined(edges, tolerance):
     """'edges' joined end to end into as few wires as they make: for lines that bound no face."""
     from OCP.ShapeAnalysis import ShapeAnalysis_FreeBounds
-    from OCP.TopoDS import TopoDS
-    from OCP.TopTools import TopTools_HSequenceOfShape
+    from occt_compat import TopoDS, TopTools_HSequenceOfShape
 
     sequence = TopTools_HSequenceOfShape()
     for edge in edges:
@@ -105,7 +104,7 @@ def joined(edges, tolerance):
 def _split(edges, tolerance):
     """'edges' cut where they touch or cross one another, and sharing a vertex wherever they meet."""
     from OCP.BRepAlgoAPI import BRepAlgoAPI_BuilderAlgo
-    from OCP.TopTools import TopTools_ListOfShape
+    from occt_compat import TopTools_ListOfShape
 
     if len(edges) == 1:
         # Nothing to meet: the general fuse wants two things to fuse.
@@ -157,8 +156,7 @@ def _groups(split):
     """
     from OCP.TopAbs import TopAbs_ShapeEnum
     from OCP.TopExp import TopExp
-    from OCP.TopoDS import TopoDS
-    from OCP.TopTools import TopTools_IndexedDataMapOfShapeListOfShape, TopTools_IndexedMapOfShape
+    from occt_compat import TopoDS, TopTools_IndexedDataMapOfShapeListOfShape, TopTools_IndexedMapOfShape
 
     edges = TopTools_IndexedMapOfShape()
     TopExp.MapShapes_s(split, TopAbs_ShapeEnum.TopAbs_EDGE, edges)
@@ -191,7 +189,7 @@ def _groups(split):
 
 def _uv_bounds(pln, shapes):
     """The bounds, in 'pln''s own coordinates, of what 'shapes' draw."""
-    from OCP.Bnd import Bnd_Box
+    from occt_compat import Bnd_Box
     from OCP.BRepBndLib import BRepBndLib
     from OCP.ElSLib import ElSLib
     from OCP.gp import gp_Pnt
@@ -224,8 +222,7 @@ def _enclosed(group, pln, tolerance):
     from OCP.BRepBuilderAPI import BRepBuilderAPI_MakeFace
     from OCP.BRepTools import BRepTools
     from OCP.TopAbs import TopAbs_Orientation, TopAbs_ShapeEnum
-    from OCP.TopoDS import TopoDS
-    from OCP.TopTools import TopTools_IndexedMapOfShape, TopTools_ListOfShape
+    from occt_compat import TopoDS, TopTools_IndexedMapOfShape, TopTools_ListOfShape
 
     u0, u1, v0, v1 = _uv_bounds(pln, group)
     margin = max(u1 - u0, v1 - v0, 1.0)
@@ -278,7 +275,7 @@ def _enclosed(group, pln, tolerance):
 def _point_of(face):
     from OCP.BRep import BRep_Tool
     from OCP.TopAbs import TopAbs_ShapeEnum
-    from OCP.TopoDS import TopoDS
+    from occt_compat import TopoDS
 
     return BRep_Tool.Pnt_s(
         TopoDS.Vertex_s(_shapes(face, TopAbs_ShapeEnum.TopAbs_VERTEX)[0])  # pyright: ignore[reportAttributeAccessIssue]
@@ -286,7 +283,7 @@ def _point_of(face):
 
 
 def _box(shape):
-    from OCP.Bnd import Bnd_Box
+    from occt_compat import Bnd_Box
     from OCP.BRepBndLib import BRepBndLib
 
     box = Bnd_Box()
@@ -304,8 +301,7 @@ def _nested(areas, tolerance):
     from OCP.BRepAlgoAPI import BRepAlgoAPI_Cut
     from OCP.BRepClass import BRepClass_FaceClassifier
     from OCP.TopAbs import TopAbs_ShapeEnum, TopAbs_State
-    from OCP.TopoDS import TopoDS
-    from OCP.TopTools import TopTools_ListOfShape
+    from occt_compat import TopoDS, TopTools_ListOfShape
 
     boxes = [_box(area) for area in areas]
     inside = []

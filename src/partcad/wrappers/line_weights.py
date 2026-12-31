@@ -127,8 +127,7 @@ def edges_of(shape):
     """Every edge of 'shape', each once, in the order OCCT explores them."""
     from OCP.TopAbs import TopAbs_ShapeEnum
     from OCP.TopExp import TopExp
-    from OCP.TopoDS import TopoDS
-    from OCP.TopTools import TopTools_IndexedMapOfShape
+    from occt_compat import TopoDS, TopTools_IndexedMapOfShape
 
     found = TopTools_IndexedMapOfShape()
     TopExp.MapShapes_s(shape, TopAbs_ShapeEnum.TopAbs_EDGE, found)
@@ -190,7 +189,7 @@ def _same(signature, other):
 
 
 def _bounds(edge):
-    from OCP.Bnd import Bnd_Box
+    from occt_compat import Bnd_Box
     from OCP.BRepBndLib import BRepBndLib
 
     box = Bnd_Box()
@@ -312,8 +311,7 @@ def split(shape, weight_of, by_edge=True):
     """
     from OCP.TopAbs import TopAbs_ShapeEnum
     from OCP.TopExp import TopExp
-    from OCP.TopoDS import TopoDS
-    from OCP.TopTools import TopTools_IndexedMapOfShape
+    from occt_compat import TopoDS, TopTools_IndexedMapOfShape
 
     groups = {}
     if by_edge:

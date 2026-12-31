@@ -88,6 +88,9 @@ from typing import Any
 # cannot import that package. See 'serialize()'.
 import partcad_framing
 
+# The kernel by the names it is called by here, whichever binding of it there is.
+import occt_compat
+
 # Must come before OCP. VTK, which the OCP build we use links against, bundles
 # its own older copy of expat under the standard XML_* names, and once that is
 # loaded the standard library's pyexpat resolves against it and fails with
@@ -96,7 +99,8 @@ import partcad_framing
 # so this is where the ordering has to be established for them.
 import pyexpat  # noqa: F401
 
-# OCP is imported lazily, not at module load: this module is imported by core
+# The binding of OCCT in use ('occt_compat.binding'), under the name of the one that
+# most sandboxes have. Imported lazily, not at module load: this module is imported by core
 # code (via 'import ocp_serialize') that must not pull OCP into the 'import
 # partcad' path. 'pyexpat' above stays a module-level import so the expat/VTK
 # ordering is still established before OCP is ever loaded, whichever caller
@@ -135,8 +139,8 @@ def _ensure_ocp():
     if OCP is not None:
         return
 
-    _OCP: Any  # its submodules, imported by name below, are attributes of it only at runtime
-    import OCP as _OCP
+    # Its submodules, imported by name below, are attributes of it only at runtime.
+    _OCP: Any = importlib.import_module(occt_compat.binding())
 
     # The submodules have to be imported by name. In OCP 7.9 a bare "import OCP"
     # leaves 'OCP.TopoDS' and friends as unpopulated placeholders, so reaching
@@ -147,7 +151,7 @@ def _ensure_ocp():
     # as it runs, and the guard above lets a second thread on to a table that is
     # not built yet (see below).
     for submodule in _OCP_SUBMODULES:
-        importlib.import_module("OCP." + submodule)
+        occt_compat.package(submodule)
 
     # Named, never 'BinTools_FormatVersion_CURRENT': see BINARY_FORMAT_VERSION.
     # Absent from an OCCT older than 7.6, which has no versioned binary writer;
@@ -161,14 +165,14 @@ def _ensure_ocp():
     # its downcast() would find downcast_LUT still None and raise. (PartCAD runs
     # CPU-heavy work in a thread pool, so concurrent first use is reachable.)
     lut = {
-        _OCP.TopAbs.TopAbs_VERTEX: _OCP.TopoDS.TopoDS.Vertex_s,
-        _OCP.TopAbs.TopAbs_EDGE: _OCP.TopoDS.TopoDS.Edge_s,
-        _OCP.TopAbs.TopAbs_WIRE: _OCP.TopoDS.TopoDS.Wire_s,
-        _OCP.TopAbs.TopAbs_FACE: _OCP.TopoDS.TopoDS.Face_s,
-        _OCP.TopAbs.TopAbs_SHELL: _OCP.TopoDS.TopoDS.Shell_s,
-        _OCP.TopAbs.TopAbs_SOLID: _OCP.TopoDS.TopoDS.Solid_s,
-        _OCP.TopAbs.TopAbs_COMPOUND: _OCP.TopoDS.TopoDS.Compound_s,
-        _OCP.TopAbs.TopAbs_COMPSOLID: _OCP.TopoDS.TopoDS.CompSolid_s,
+        _OCP.TopAbs.TopAbs_VERTEX: occt_compat.TopoDS.Vertex_s,
+        _OCP.TopAbs.TopAbs_EDGE: occt_compat.TopoDS.Edge_s,
+        _OCP.TopAbs.TopAbs_WIRE: occt_compat.TopoDS.Wire_s,
+        _OCP.TopAbs.TopAbs_FACE: occt_compat.TopoDS.Face_s,
+        _OCP.TopAbs.TopAbs_SHELL: occt_compat.TopoDS.Shell_s,
+        _OCP.TopAbs.TopAbs_SOLID: occt_compat.TopoDS.Solid_s,
+        _OCP.TopAbs.TopAbs_COMPOUND: occt_compat.TopoDS.Compound_s,
+        _OCP.TopAbs.TopAbs_COMPSOLID: occt_compat.TopoDS.CompSolid_s,
     }
     downcast_LUT = lut
     OCP = _OCP
@@ -412,11 +416,9 @@ def encode_gltf(glb: bytes) -> bytes:
 
 
 def _write_binary(shape, with_triangles: bool) -> bytes:
-    with BytesIO() as bio:
-        # Normals never: a surface gives them back exactly, and a face with no
-        # surface keeps its own whatever this says (see BINARY_FORMAT_VERSION).
-        OCP.BinTools.BinTools.Write_s(shape, bio, with_triangles, False, _binary_version)
-        return bio.getvalue()
+    # Normals never: a surface gives them back exactly, and a face with no
+    # surface keeps its own whatever this says (see BINARY_FORMAT_VERSION).
+    return occt_compat.write_binary(shape, with_triangles, _binary_version)
 
 
 def _holds_mesh(payload: bytes) -> bool:
@@ -455,7 +457,7 @@ def _holds_lone_polygon(shape) -> bool:
     explorer = OCP.TopExp.TopExp_Explorer(shape, OCP.TopAbs.TopAbs_EDGE, OCP.TopAbs.TopAbs_FACE)
     location = OCP.TopLoc.TopLoc_Location()
     while explorer.More():
-        edge = OCP.TopoDS.TopoDS.Edge_s(explorer.Current())
+        edge = occt_compat.TopoDS.Edge_s(explorer.Current())
         if not OCP.BRep.BRep_Tool.IsGeometric_s(edge) and OCP.BRep.BRep_Tool.Polygon3D_s(edge, location) is not None:
             return True
         explorer.Next()
@@ -492,9 +494,7 @@ def shape_to_brep(shape) -> bytes:
     """
     _ensure_ocp()
     if _binary_version is None:
-        with BytesIO() as bio:
-            OCP.BRepTools.BRepTools.Write_s(shape, bio)
-            return bio.getvalue()
+        return occt_compat.write_ascii(shape)
 
     payload = _write_binary(shape, False)
     if _holds_mesh(payload):
@@ -591,9 +591,13 @@ def cmf_section_for(shape, faces=None, solids=None, own=None):
     import cmf_section
 
     _ensure_ocp()
-    from OCP.TopAbs import TopAbs_FACE, TopAbs_SOLID
-    from OCP.TopExp import TopExp
-    from OCP.TopTools import TopTools_IndexedDataMapOfShapeListOfShape, TopTools_IndexedMapOfShape
+    from occt_compat import (
+        TopAbs_FACE,
+        TopAbs_SOLID,
+        TopExp,
+        TopTools_IndexedDataMapOfShapeListOfShape,
+        TopTools_IndexedMapOfShape,
+    )
 
     faces, solids = faces or {}, solids or {}
     if not faces and not solids and own is None:
@@ -853,8 +857,7 @@ def toploc_from_packed(packed):
     """
     import math
 
-    from OCP.gp import gp_Trsf, gp_Ax1, gp_Pnt, gp_Dir, gp_Vec
-    from OCP.TopLoc import TopLoc_Location
+    from occt_compat import gp_Trsf, gp_Ax1, gp_Pnt, gp_Dir, gp_Vec, TopLoc_Location
 
     t, axis, angle = packed
     trsf = gp_Trsf()
@@ -1106,7 +1109,7 @@ def encode(obj, name=None, label=None, measurer=None):
     if isinstance(obj, OCP.TopoDS.TopoDS_Shape):
         return encode_shape(obj, name=name, label=label, measurer=measurer)
 
-    if type(obj).__module__.split(".")[0] == "OCP":
+    if occt_compat.is_occt(obj):
         _warn("dropping non-shape OCCT object of type %s" % type(obj))
         return None
 
