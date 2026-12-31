@@ -132,6 +132,16 @@ supplier:
   price and unit price, and whether it is in stock.
 - `cartId` is what an order would refer to. It is `None` from a store that has
   no carts.
+- **An entry with no `result` is not there yet, or failed.** Its `status` says
+  which: `pending` (the supplier is at work on it, or gives no more prices for
+  now), `connecting`, or `failed`, with `message` or `error`. It is not an error of
+  the command, and not "no price": say how far it is. Run the same command again
+  after `retryAfter` seconds; it goes on from there. `--wait` waits instead, which
+  can be hours: only with the user's yes, and in the background.
+- **The user's shop keeps every quote** until it runs out (`expire`, or a week), and
+  the same command answers from it without asking the supplier again. So a price
+  can be days old. `pc --no-ansi supply quote --list` shows what is kept, and
+  `--refresh` asks anew: do that before anything is ordered.
 
 What a quote sends: to a store, the vendors, SKUs and counts. To a
 `manufacturer`, the part's model, its making settings and the `user:` section

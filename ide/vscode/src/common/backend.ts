@@ -39,6 +39,8 @@ import {
     stepOf,
 } from './externalOpen';
 import { AttachmentMessageReader, AttachmentMessageWriter } from './framing';
+import { loadedPackage } from './loadedPackage';
+import { askForOneAgain, askForQuotes } from './quotes';
 import { withWorkshop, WORKSHOP_METHODS } from './shops';
 import { traceError, traceInfo } from './log/logging';
 import { runAsTask } from './loginTask';
@@ -51,6 +53,7 @@ import { utf8Env } from './utf8Env';
 import { initInvocation } from './workspaceFolderEnv';
 import { getDevelIndexFromSetting, getInternalStateDirFromSetting, getServiceChannelFromSetting } from './settings';
 import {
+    currentShop,
     fallbackStateDir,
     parseStateDirReport,
     ResolvedStateDir,
@@ -763,6 +766,23 @@ class JsonRpcBackend implements PartcadBackend {
     }
 
     /**
+     * Make a request that asks suppliers for quotes, with those the shop in use keeps, and keep what comes of it.
+     *
+     * On this machine, like the rest of a shop (see 'quotes.ts'): a supplier that has quoted is not
+     * asked again, and one that was still at it goes on from there. 'how' is what is asked for otherwise.
+     */
+    private async quoted(method: string, params: any, a: any): Promise<any> {
+        const { path: stateDir } = await resolvedStateDir();
+        return askForQuotes(
+            (sent) => this.send(method, sent, a.cancellation),
+            params,
+            { shop: currentShop(), stateDir, workspace: loadedPackage() },
+            [`${params.package}:${params.object}`],
+            a.quotes,
+        );
+    }
+
+    /**
      * Make one request, building whatever the service says it needs first.
      *
      * An assembly the service would have to build sub-assemblies for comes back
@@ -1406,23 +1426,24 @@ class JsonRpcBackend implements PartcadBackend {
             ),
         );
         reg('partcad.supplyQuote', (a) =>
-            this.send(
+            this.quoted(
                 'supply.quote',
                 // As for 'bom' above: what the user builds is not quoted.
-                // The panel can wait for a supplier that is to be asked again later, and says so.
-                {
-                    package: a.pkg,
-                    object: a.name,
-                    qos: a.qos,
-                    recursive: a.recursive,
-                    bvb: a.bvb,
-                    // eslint-disable-next-line @typescript-eslint/naming-convention
-                    can_wait: a.canWait,
-                    resume: a.resume,
-                },
-                a.cancellation,
+                { package: a.pkg, object: a.name, qos: a.qos, recursive: a.recursive, bvb: a.bvb },
+                a,
             ),
         );
+        // One quote of a shop asked for again, as the Quotes view shows it: gone on
+        // with or retried, and with 'refresh' asked for as if it never had been.
+        reg('partcad.supplyQuoteAgain', async (a) => {
+            const { path: stateDir } = await resolvedStateDir();
+            return askForOneAgain(
+                (params) => this.send('supply.quote.request', params, a.cancellation),
+                a.quote,
+                { shop: a.shop, stateDir },
+                a.refresh === true,
+            );
+        });
         // "Find in..." (see 'findIn.ts'): 'pc supply find --list', who would be
         // asked and nobody asked, and 'pc supply find --provider', whether that
         // one has it. The first is a method of its own, so that a daemon from
@@ -1524,15 +1545,7 @@ class JsonRpcBackend implements PartcadBackend {
         // ('partcad.component_prices'). The quote goes out to the suppliers, so it
         // can be cancelled like a tab's request.
         reg('partcad.componentPrices', (a) =>
-            this.send(
-                'supply.prices',
-                {
-                    package: a.pkg,
-                    object: a.name,
-                    kind: a.kind,
-                },
-                a.cancellation,
-            ),
+            this.quoted('supply.prices', { package: a.pkg, object: a.name, kind: a.kind }, a),
         );
         // Where each material of an object is, cluster by cluster, for the 3D
         // view's "Materials" callouts: worked out in a sandbox from the object's

@@ -154,9 +154,13 @@ builds is not quoted (see `partcad_utils.shops`). The two CLI ones do their work
 `SUPPLY_WINDOW_SECONDS` with a `reason` (see `timeouts` in `src/partcad_utils/AGENTS.md`): a supplier's first request can be
 minutes of silence starting its sandbox, and the client's default five minutes gave up on exactly that on Windows.
 
-Both `supply.quote` and `supply.quote.cart` take `can_wait` and `resume`, and answer `retryAfter` with what there is when
-a supplier is to be asked again later: see `supply_wait.py` in [manufacturing.md](../core/manufacturing.md). A client
-that sends no `can_wait` gets the supplier's refusal. `pc supply order` runs in the client, and waits there itself.
+`supply.quote`, `supply.quote.cart` and `supply.prices` take `quotes`, what the client's shop keeps of the ones it asked
+for (`partcad_utils.quotes.to_send`), and answer `records`, what it is to keep now (`keep`): see `quote_requests.py` in
+[manufacturing.md](../core/manufacturing.md). `refresh: true` asks every supplier anew. `supply.quote.request` is about
+one of them, `{quote: {id, provider, items, qos, ...}}`, which is how "Resume" and `--request-id` ask: it fills a cart
+with those items again, and the id it answers with is another one if what they are has changed since. **A record's `state`
+is between a supplier and PartCAD**: no client shows it, and the MCP server takes it out of what an agent reads. An older
+daemon answers no `records`, and nothing is kept. `pc supply order` runs in the client.
 
 `supply.find.list` (`pc supply find --list`, and the editor's "Find in...") answers in `supply.find`'s shape **without
 asking anybody**. It is a method and not a parameter of `supply.find` because a daemon from before it would ignore the

@@ -4,7 +4,7 @@ The methods that mirror a command, and those that mirror none. The ones behind t
 
 Method names mirror `partcad-cli` subcommands: `inspect.part|sketch|interface|assembly|scene|file`,
 `export.part|assembly|scene`, `ai.regenerate|change`, `add.part|assembly|scene`, `package.load|path|refresh`, `init`,
-`list.all`, `bom`, `assembly.guide`, `supply.find`, `supply.find.list` (`pc supply find --list`), `supply.quote.cart` (`pc supply quote`), `supply.quote`,
+`list.all`, `bom`, `assembly.guide`, `supply.find`, `supply.find.list` (`pc supply find --list`), `supply.quote.cart` (`pc supply quote`), `supply.quote.request` (`pc supply quote --request-id`), `supply.quote`,
 `supply.inventory` (`pc supply open`),
 `cae.analyze|defaults|list`, `cam.route`, `filter.object`,
 `copy.object`, `test`, `info`, `activate`, and `rpc.discover`. These mirror no subcommand:

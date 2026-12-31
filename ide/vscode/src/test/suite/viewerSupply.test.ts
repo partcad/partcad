@@ -9,7 +9,8 @@
 
 import * as assert from 'assert';
 import { SupplyData, SupplyOption } from '../../webview/messages';
-import { formatPrice, PricesToCome, SupplyView } from '../../webview/supply';
+import { formatPrice } from '../../webview/format';
+import { PricesToCome, SupplyView } from '../../webview/supply';
 
 /** Just enough of an element for 'dom.ts' and the tab drawn with it. */
 class FakeElement {
@@ -202,11 +203,11 @@ suite('Viewer Buy tab', () => {
     });
 
     test('prices that are to come are asked for when they are said to be there, and less often for nothing new', () => {
-        const asked: unknown[] = [];
+        let asked = 0;
         const timers: { call: () => void; wait: number }[] = [];
         const stopped: unknown[] = [];
         const again = new PricesToCome(
-            (resume) => asked.push(resume),
+            () => (asked += 1),
             (call, wait) => timers.push({ call, wait: wait / 1000 }),
             (timer) => stopped.push(timer),
         );
@@ -214,13 +215,14 @@ suite('Viewer Buy tab', () => {
             ...data(TO_COME),
             retryAfter,
             progress,
-            resume: { progress },
         });
 
         const at = again.answered(answer(700, 'a'));
         assert.ok(at !== undefined && Math.abs(at.getTime() - Date.now() - 702000) < 5000);
+        assert.ok(again.waiting);
         timers[0].call();
-        assert.deepStrictEqual(asked, [{ progress: 'a' }]);
+        assert.ok(!again.waiting);
+        assert.strictEqual(asked, 1);
         // Nothing more is known for having asked, three times; then something is.
         for (const progress of ['a', 'a', 'a', 'b']) {
             again.answered(answer(1, progress));
@@ -238,5 +240,31 @@ suite('Viewer Buy tab', () => {
         again.answered(answer(5, 'd'));
         again.forget();
         assert.deepStrictEqual(stopped, [6]);
+    });
+
+    test('says that quotes are kept, and what can be done about it', () => {
+        const clicks: (() => void)[] = [];
+        const listened = FakeElement.prototype.addEventListener;
+        FakeElement.prototype.addEventListener = function (this: FakeElement, _event?: unknown, call?: unknown) {
+            if (this.className === 'quotes-kept-action') {
+                clicks.push(call as () => void);
+            }
+        } as typeof listened;
+        const done: string[] = [];
+        try {
+            const root = new FakeElement('div');
+            new SupplyView(root as unknown as HTMLElement, {
+                askAnew: () => done.push('anew'),
+                showQuotes: () => done.push('quotes'),
+            }).render(data(SHOP), 'part');
+            assert.match(
+                root.textContent,
+                /Your shop keeps each quote until it runs out\.Request New QuotesShow All Quotes$/,
+            );
+            clicks.forEach((click) => click());
+            assert.deepStrictEqual(done, ['anew', 'quotes']);
+        } finally {
+            FakeElement.prototype.addEventListener = listened;
+        }
     });
 });

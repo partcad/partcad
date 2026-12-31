@@ -104,6 +104,11 @@ export function openPackage(name: string): void {
     vscode.postMessage(message);
 }
 
+/** Ask the host to open the Quotes view, with what the shop in use keeps. */
+export function showQuotes(): void {
+    vscode.postMessage({ type: 'showQuotes' });
+}
+
 /** Ask the host to open the 'partcad.yaml' that declares an object, at the key 'within' leads to. */
 export function openDeclaration(pkg: string, kind: string, name: string, within?: string[]): void {
     const message: OpenDeclarationMessage = { type: 'openDeclaration', package: pkg, kind, name, within };

@@ -11,8 +11,9 @@
 // tools there are to choose from ('tool.find'), and what an object says it is as
 // a tool ('tool.info').
 //
-// Each shop is a row and its tools are the rows under it. The shop in use is the
-// one with the green check mark, and it is this window's: chosen here, it is
+// Each shop is a row, with two under it: its tools, which are the rows under that,
+// and its quotes, which open in a view of their own ('viewer/QuotesPanel.ts'). The
+// shop in use is the one with the green check mark, and it is this window's: chosen here, it is
 // written into the workspace's settings as 'partcad.shop', which the requests
 // the extension makes, the terminals it opens and the MCP server it offers all
 // follow. The tool of each type that is used has a star.
@@ -26,6 +27,7 @@ import * as path from 'path';
 import * as vscode from 'vscode';
 
 import { traceError } from './common/log/logging';
+import { loadQuotes, UNFINISHED } from './common/quotes';
 import { getShopFromSetting } from './common/settings';
 import {
     addShop,
@@ -55,6 +57,8 @@ const ROW_SCHEME = 'partcad-shops';
 
 /** What of a shop's directory the view shows: not the locks, nor a file being written. */
 const SHOWN_FILES = /^(?:shop|tools)\.json$/;
+/** And of its quotes, which are counted here and shown in the Quotes view. */
+const QUOTE_FILES = /^quotes(?:\/[0-9a-f]+\.json)?$/;
 
 /** A part or an assembly that says it is a tool, as 'tool.find' lists it. */
 export interface FoundTool {
@@ -66,6 +70,12 @@ export interface FoundTool {
 
 function count(n: number, what: string): string {
     return `${n} ${what}${n === 1 ? '' : 's'}`;
+}
+
+/** Several things in a sentence: 'one, another and a third'. */
+function listed(things: readonly string[]): string {
+    const last = things[things.length - 1];
+    return things.length > 1 ? `${things.slice(0, -1).join(', ')} and ${last}` : last;
 }
 
 /** '//package:name' as its package and its name. */
@@ -89,11 +99,24 @@ function toolIcon(type: string): vscode.ThemeIcon | { light: vscode.Uri; dark: v
     return { light: file('light'), dark: file('dark') };
 }
 
+/** How many quotes there are in a shop, and how many of them are still to come. */
+export interface QuoteCount {
+    quotes: number;
+    toCome: number;
+}
+
+/** The quotes of a shop, counted: those that have run out are not among them. */
+export function countQuotes(shop: string, stateDir: string): QuoteCount {
+    const quotes = loadQuotes(shop, stateDir);
+    return { quotes: quotes.length, toCome: quotes.filter((quote) => UNFINISHED.has(quote.status)).length };
+}
+
 /** One shop. */
 export class ShopRow extends vscode.TreeItem {
     constructor(
         public readonly shop: Shop,
         public readonly inUse: boolean,
+        public readonly held: QuoteCount = { quotes: 0, toCome: 0 },
     ) {
         super(shop.name, inUse ? vscode.TreeItemCollapsibleState.Expanded : vscode.TreeItemCollapsibleState.Collapsed);
         this.id = `shop:${shop.alias}`;
@@ -101,7 +124,6 @@ export class ShopRow extends vscode.TreeItem {
             // First, so that a long alias in a narrow side bar does not hide it.
             ...(inUse ? ['in use'] : []),
             ...(shop.name === shop.alias ? [] : [shop.alias]),
-            ...(shop.tools.length > 0 ? [count(shop.tools.length, 'tool')] : []),
         ].join(' · ');
         this.iconPath = inUse
             ? new vscode.ThemeIcon('pass-filled', new vscode.ThemeColor('charts.green'))
@@ -116,6 +138,7 @@ export class ShopRow extends vscode.TreeItem {
         }
         const holds = [
             ...(shop.tools.length > 0 ? [`$(tools) ${count(shop.tools.length, 'tool')}`] : []),
+            ...(held.quotes > 0 ? [`$(tag) ${count(held.quotes, 'quote')}`] : []),
             ...(shop.choices > 0 ? [`$(checklist) Build vs Buy choices for ${count(shop.choices, 'object')}`] : []),
         ];
         about.appendMarkdown(`${holds.join(' &nbsp; ') || 'Nothing is in it yet.'}\n\n`);
@@ -124,7 +147,46 @@ export class ShopRow extends vscode.TreeItem {
         }
         this.tooltip = about;
         this.accessibilityInformation = {
-            label: `Shop ${shop.name}${inUse ? ', in use' : ''}, ${count(shop.tools.length, 'tool')}`,
+            label: `Shop ${shop.name}${inUse ? ', in use' : ''}`,
+        };
+    }
+}
+
+/** The tools of a shop, as the row they are under. */
+export class ToolsRow extends vscode.TreeItem {
+    constructor(public readonly shop: Shop) {
+        super('Tools', vscode.TreeItemCollapsibleState.Expanded);
+        this.id = `tools:${shop.alias}`;
+        this.description = shop.tools.length > 0 ? `${shop.tools.length}` : '';
+        this.iconPath = new vscode.ThemeIcon('tools');
+        this.contextValue = 'tools';
+        this.tooltip = 'What you make things with here';
+        this.accessibilityInformation = {
+            label: `Tools of ${shop.name}, ${shop.tools.length || 'none'}`,
+        };
+    }
+}
+
+/** The quotes of a shop: how many there are, and the way to the view they are shown in. */
+export class QuotesRow extends vscode.TreeItem {
+    constructor(
+        public readonly shop: Shop,
+        public readonly held: QuoteCount,
+    ) {
+        super('Quotes', vscode.TreeItemCollapsibleState.None);
+        this.id = `quotes:${shop.alias}`;
+        this.description = [
+            ...(held.quotes > 0 ? [`${held.quotes}`] : []),
+            ...(held.toCome > 0 ? [`${held.toCome} still to come`] : []),
+        ].join(' · ');
+        this.iconPath = new vscode.ThemeIcon('tag');
+        this.contextValue = 'quotes';
+        this.tooltip = 'What suppliers asked for the things you had quoted from this shop, kept until each runs out';
+        this.command = { title: 'Show the Quotes', command: 'partcad.shops.showQuotes', arguments: [this] };
+        this.accessibilityInformation = {
+            label: `Quotes of ${shop.name}, ${held.quotes || 'none'}${
+                held.toCome > 0 ? `, ${held.toCome} still to come` : ''
+            }`,
         };
     }
 }
@@ -180,7 +242,12 @@ export class HintRow extends vscode.TreeItem {
     }
 }
 
-export type Row = ShopRow | ToolRow | HintRow;
+export type Row = ShopRow | ToolsRow | QuotesRow | ToolRow | HintRow;
+
+/** Whether a row is a shop or something in one, which is then the shop a command on it is about. */
+function isInShop(row: unknown): row is ShopRow | ToolsRow | QuotesRow | ToolRow {
+    return row instanceof ShopRow || row instanceof ToolsRow || row instanceof QuotesRow || row instanceof ToolRow;
+}
 
 /** The tools of a shop in the order they are listed: by type, the default of each first. */
 export function listedTools(tools: readonly ShopTool[]): ShopTool[] {
@@ -242,6 +309,10 @@ export interface ShopsHost {
     shopChanged(): void;
     /** Select an object in the Explorer, and return its row; undefined where it lists no such object. */
     reveal(kind: string, pkg: string, name: string): Promise<RevealedRow | undefined>;
+    /** Open the Quotes view on a shop. */
+    showQuotes(shop: string): void;
+    /** The quotes a shop keeps are others now, or the shop itself is called something else. */
+    quotesChanged(): void;
 }
 
 /** The view, and everything done from it. */
@@ -308,6 +379,7 @@ export class PartcadShops implements vscode.TreeDataProvider<Row>, vscode.FileDe
             command('makeDefault', (row) => this.setDefault(row, true)),
             command('clearDefault', (row) => this.setDefault(row, false)),
             command('showTool', (row) => this.showTool(row)),
+            command('showQuotes', (row) => this.showQuotes(row)),
             command('copyToolPath', (row) => this.copyPath(row)),
             command('removeTool', (row) => this.removeTool(row)),
             command('addObject', (item) => this.addObject(item)),
@@ -357,6 +429,7 @@ export class PartcadShops implements vscode.TreeDataProvider<Row>, vscode.FileDe
     private refresh(): void {
         this.changed.fire(undefined);
         this.badges.fire(undefined);
+        this.host.quotesChanged();
         if (this.view !== undefined && this.stateDir !== undefined) {
             this.view.description = shopName(currentShop(), this.stateDir);
         }
@@ -372,21 +445,7 @@ export class PartcadShops implements vscode.TreeDataProvider<Row>, vscode.FileDe
         const watcher = vscode.workspace.createFileSystemWatcher(
             new vscode.RelativePattern(vscode.Uri.file(root), '**'),
         );
-        const seen = (uri: vscode.Uri) => {
-            const [alias, ...within] = path.relative(root, uri.fsPath).split(path.sep);
-            // A shop's own directory, or one of the two files in it that are shown.
-            if (within.length === 0 || (within.length === 1 && SHOWN_FILES.test(within[0]))) {
-                clearTimeout(this.pending);
-                this.worked ||= alias === currentShop();
-                this.pending = setTimeout(() => {
-                    this.refresh();
-                    if (this.worked) {
-                        this.worked = false;
-                        this.host.shopChanged();
-                    }
-                }, 200);
-            }
-        };
+        const seen = (uri: vscode.Uri) => this.seen(uri.fsPath);
         this.watcher = vscode.Disposable.from(
             watcher,
             watcher.onDidCreate(seen),
@@ -395,13 +454,43 @@ export class PartcadShops implements vscode.TreeDataProvider<Row>, vscode.FileDe
         );
     }
 
+    /** A file of a shop is another one now, or gone. */
+    private seen(file: string): void {
+        const [alias, ...within] = path.relative(this.watched ?? '', file).split(path.sep);
+        // A shop's own directory, or one of the files in it that are shown.
+        const itself = within.length === 0 || (within.length === 1 && SHOWN_FILES.test(within[0]));
+        if (!itself && !QUOTE_FILES.test(within.join('/'))) {
+            return;
+        }
+        clearTimeout(this.pending);
+        // A quote changes nothing about how a thing is made here.
+        this.worked ||= itself && alias === currentShop();
+        this.pending = setTimeout(() => {
+            this.refresh();
+            if (this.worked) {
+                this.worked = false;
+                this.host.shopChanged();
+            }
+        }, 200);
+    }
+
     getTreeItem(row: Row): vscode.TreeItem {
         return row;
     }
 
     getParent(row: Row): Row | undefined {
-        const shop = row instanceof ToolRow ? row.shop : row instanceof HintRow ? row.shop : undefined;
-        return shop && new ShopRow(shop, shop.alias === currentShop());
+        if (row instanceof ShopRow || row.shop === undefined) {
+            return undefined;
+        }
+        return row instanceof ToolRow || row instanceof HintRow ? new ToolsRow(row.shop) : this.shopRow(row.shop);
+    }
+
+    private shopRow(shop: Shop): ShopRow {
+        return new ShopRow(
+            shop,
+            shop.alias === currentShop(),
+            this.stateDir === undefined ? undefined : countQuotes(shop.alias, this.stateDir),
+        );
     }
 
     async getChildren(row?: Row): Promise<Row[]> {
@@ -411,7 +500,7 @@ export class PartcadShops implements vscode.TreeDataProvider<Row>, vscode.FileDe
         const inUse = currentShop();
         if (row === undefined) {
             const aliases = shopAliases(stateDir);
-            const rows: Row[] = aliases.map((alias) => new ShopRow(readShop(alias, stateDir), alias === inUse));
+            const rows: Row[] = aliases.map((alias) => this.shopRow(readShop(alias, stateDir)));
             if (!aliases.includes(inUse)) {
                 // Settings travel with a repository, and shops do not.
                 rows.unshift(
@@ -426,6 +515,9 @@ export class PartcadShops implements vscode.TreeDataProvider<Row>, vscode.FileDe
             return rows;
         }
         if (row instanceof ShopRow) {
+            return [new ToolsRow(row.shop), new QuotesRow(row.shop, row.held)];
+        }
+        if (row instanceof ToolsRow) {
             const { shop } = row;
             if (shop.tools.length === 0) {
                 return [
@@ -470,7 +562,7 @@ export class PartcadShops implements vscode.TreeDataProvider<Row>, vscode.FileDe
         but?: (shop: Shop) => boolean,
     ): Promise<{ shop?: Shop; stateDir: string }> {
         const stateDir = await this.directory();
-        if (row instanceof ShopRow || row instanceof ToolRow) {
+        if (isInShop(row)) {
             return { shop: readShop(row.shop.alias, stateDir), stateDir };
         }
         const inUse = currentShop();
@@ -568,7 +660,7 @@ export class PartcadShops implements vscode.TreeDataProvider<Row>, vscode.FileDe
         const row = new ShopRow(readShop(alias, await this.directory()), alias === currentShop());
         try {
             await this.view?.reveal(row, { select: object === undefined, focus: false, expand: true });
-            const within = await this.getChildren(row);
+            const within = await this.getChildren(new ToolsRow(row.shop));
             const under = within.find((one) => one instanceof ToolRow && one.tool.object === object) ?? within[0];
             await this.view?.reveal(under, { select: object !== undefined, focus: false });
         } catch (error) {
@@ -665,15 +757,17 @@ export class PartcadShops implements vscode.TreeDataProvider<Row>, vscode.FileDe
         if (!shop) {
             return;
         }
+        const { quotes } = countQuotes(shop.alias, stateDir);
         const holds = [
             ...(shop.tools.length > 0 ? [`its list of ${count(shop.tools.length, 'tool')}`] : []),
             ...(shop.choices > 0 ? [`the Build vs Buy choices of ${count(shop.choices, 'object')}`] : []),
+            ...(quotes > 0 ? [count(quotes, 'quote')] : []),
         ];
         const answer = await vscode.window.showWarningMessage(
             `Remove the shop '${shop.name}'?`,
             {
                 modal: true,
-                detail: holds.length > 0 ? `This removes ${holds.join(' and ')}, for good.` : 'It is empty.',
+                detail: holds.length > 0 ? `This removes ${listed(holds)}, for good.` : 'It is empty.',
             },
             'Remove',
         );
@@ -756,10 +850,7 @@ export class PartcadShops implements vscode.TreeDataProvider<Row>, vscode.FileDe
 
     private async addTool(row?: unknown): Promise<void> {
         const stateDir = await this.directory();
-        const shop = readShop(
-            row instanceof ShopRow || row instanceof ToolRow ? row.shop.alias : currentShop(),
-            stateDir,
-        );
+        const shop = readShop(isInShop(row) ? row.shop.alias : currentShop(), stateDir);
         const object = await this.pickTool(shop);
         if (object !== undefined) {
             await this.putObject(object, shop, stateDir);
@@ -843,6 +934,12 @@ export class PartcadShops implements vscode.TreeDataProvider<Row>, vscode.FileDe
             putTool(tool.object, tool.type, shop.alias, tool.default, stateDir);
             this.refresh();
         }
+    }
+
+    /** The Quotes view, of the shop it was asked for on, or of the one in use. */
+    private async showQuotes(row: unknown): Promise<void> {
+        await this.directory();
+        this.host.showQuotes(isInShop(row) ? row.shop.alias : currentShop());
     }
 
     private async copyPath(row: unknown): Promise<void> {

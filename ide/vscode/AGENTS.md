@@ -25,7 +25,7 @@ Read these before changing what they are about. The paths in them are relative t
 | opening a file in FreeCAD, Blender or another application | [open-in-application](../../docs/notes/vscode/open-in-application.md) |
 | workspace trust, installing dependencies, "Update PartCAD", the terminal's `PATH`, the MCP server | [installation](../../docs/notes/vscode/installation.md) |
 | the first-run question, the form of the region, the address and the location: `src/locale.ts` | [locale](../../docs/notes/vscode/locale.md) |
-| My Shops, which shop is in use, the kinds of tool: `PartcadShops`, `common/shops`, `common/toolKinds` | [shops](../../docs/notes/vscode/shops.md) |
+| My Shops, which shop is in use, the kinds of tool, the Quotes view: `PartcadShops`, `common/shops`, `common/toolKinds`, `common/quotes`, `viewer/QuotesPanel`, `webview/quotes*` | [shops](../../docs/notes/vscode/shops.md) |
 | the diagnostics of `partcad.yaml` and ASSY files, spelling | [diagnostics](../../docs/notes/vscode/diagnostics.md) |
 | the end-to-end tests, or anything only the PartCAD IDE does | [testing](../../docs/notes/vscode/testing.md) |
 | publishing, the icon, the name and the publisher | [publishing](../../docs/notes/vscode/publishing.md) |

@@ -60,8 +60,13 @@ its help, and use it only in §5, after the yes, once.
 ## 3. Quote it again, now
 
 ```sh
-pc --no-ansi supply quote --cheapest --json <object>#<count> 2>&1
+pc --no-ansi supply quote --refresh --cheapest --json <object>#<count> 2>&1
 ```
+
+`--refresh` asks the suppliers now: without it the answer can be the one the
+user's shop has kept for days. An entry with no `result` is not there yet, or
+failed (`status`, `/pc:manuf-buy` §5): run the command again, without `--refresh`,
+until it is, before going on.
 
 Add `-p <provider>` for the supplier the user picked, `-r` if assemblies are to
 be bought as parts, and `--ignore-missing` to see what nobody supplies. From

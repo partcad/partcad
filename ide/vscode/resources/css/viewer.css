@@ -1404,6 +1404,35 @@ body {
     font-weight: 600;
 }
 
+/* Under the prices of the Buy tab: that they are kept, and what to do about it. */
+.quotes-kept {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0.2rem 0.9rem;
+    margin-top: 1rem;
+    color: var(--vscode-descriptionForeground);
+}
+
+.quotes-kept-action {
+    padding: 0;
+    border: none;
+    background: transparent;
+    color: var(--vscode-textLink-foreground);
+    font: inherit;
+    cursor: pointer;
+}
+
+.quotes-kept-action:hover {
+    color: var(--vscode-textLink-activeForeground, var(--vscode-textLink-foreground));
+    text-decoration: underline;
+}
+
+.quotes-kept-action:focus-visible {
+    outline: 1px solid var(--vscode-focusBorder);
+    outline-offset: 1px;
+}
+
 .badge {
     margin-left: 0.5em;
     padding: 0 0.35em;

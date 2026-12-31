@@ -52,6 +52,7 @@ import {
     viewer,
     viewPanel,
     webviewFrame,
+    WIDTH,
     zoom,
 } from './vscode.mjs';
 
@@ -196,6 +197,58 @@ function scratchShops(folder) {
     pc('shops', 'add', 'lab', '--name', 'The lab at work');
     pc('tools', 'add', '--shop', 'lab', '//builtin/tools:screwdriver');
     return env;
+}
+
+/**
+ * Quotes for the first shop of 'scratchShops', as 'partcad_utils.quotes' keeps
+ * them: one of each kind, by suppliers that do not exist, so that nobody is
+ * asked for anything and the picture is the same every time.
+ */
+function scratchQuotes(env) {
+    const now = Math.floor(Date.now() / 1000);
+    const day = 24 * 3600;
+    const quotes = path.join(env.PC_INTERNAL_STATE_DIR, 'shops', 'default', 'quotes');
+    fs.mkdirSync(quotes, { recursive: true, mode: 0o700 });
+    const quote = (id, provider, status, items, rest) =>
+        fs.writeFileSync(
+            path.join(quotes, `${id}.json`),
+            JSON.stringify({
+                id,
+                provider,
+                qos: null,
+                status,
+                items: items.map(([name, count, price]) => ({ name: `//pub/examples/partcad/feature_tools:${name}`, count, price })),
+                destination: 'Springfield, IL, 62701, US',
+                answer: null,
+                state: null,
+                message: '',
+                error: '',
+                askAt: null,
+                asked: now - 7 * 60,
+                updated: now - 7 * 60,
+                expires: now + 7 * day,
+                objects: [':screw-in-block'],
+                // The root package of the examples, which is what is loaded of a folder in it.
+                workspace: EXAMPLES,
+                ...rest,
+            }),
+            { mode: 0o600 },
+        );
+    quote('5f0c1d9ab27e4438', '//acme/print:service', 'completed', [['block', 4, 31.6], ['jaw', 2, 48.2]], {
+        answer: { price: 88.75, currency: 'USD', cartId: 'Q-20417' },
+        message: 'Printed in 2 days. $8.95 of it is postage',
+        updated: now - 60,
+        expires: now + 3 * day,
+    });
+    quote('a83e47c06d15b92f', '//acme/farm:prints', 'pending', [['block', 40]], {
+        message: '30 of 40 priced, and Acme gives 30 prices an hour',
+        askAt: now + 24 * 60,
+        updated: now - 2 * 60,
+    });
+    quote('c2917be4f05a6d83', '//acme/metal:shop', 'failed', [['vise', 1]], {
+        error: 'It is 120 mm long, and the largest that Acme mills is 100 mm',
+        updated: now - 5 * 60,
+    });
 }
 
 /**
@@ -1042,6 +1095,31 @@ const SHOTS = {
                     width: view.x + view.width - side.x,
                     height: side.height,
                 });
+            },
+            env,
+        );
+    },
+
+    // The quotes a shop keeps, one of them open: docs/source/tools_vscode.rst, "Quotes".
+    async 'vscode-quotes'() {
+        const folder = path.join(EXAMPLES, 'feature_tools');
+        const env = scratchShops(folder);
+        scratchQuotes(env);
+        await inVSCode(
+            folder,
+            async (page) => {
+                await partcadView(page, ['Explorer', 'My Shops', 'Inspector']);
+                await layout(page, { sidebar: 420 });
+                await command(page, 'View: Close Panel').catch(() => {});
+                await paneHeight(page, 'Inspector', 170);
+                await page.locator('.pane-body .monaco-list-row', { hasText: 'Quotes' }).first().click();
+                await sleep(4000);
+                const quotes = await webviewFrame(page, '#quotes');
+                await quotes.locator('[data-key^="open 5f0c1d9ab27e4438"]').click();
+                await page.mouse.move(5, 5);
+                await tidy(page);
+                const side = await part(page, 'sidebar');
+                await shot(page, out('vscode-quotes'), { x: side.x, y: side.y, width: WIDTH - side.x, height: side.height });
             },
             env,
         );

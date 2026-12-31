@@ -147,6 +147,13 @@ routes or analyses anything carries both, the choices as `bvb` and the default t
 (`shops.workshop`; `withWorkshop` in the extension, `_with_workshop` in `mcp_server`): a client that sends no
 `tools` gets every printed part as it is declared, so a new method that analyses belongs in those lists.
 
+`quotes` is the rest of a shop, and a client's alone for the same reason: the quotes it asked for, one file each under
+`<internal state dir>/shops/<alias>/quotes/`, readable by their owner only, since a record holds what a supplier's script
+needs to go on (a cookie, a ticket) and where somebody lives. `ide/vscode/src/common/quotes.ts` is its twin, and
+`tests/partcad_utils/data/shop_quotes.json` is what both are held to: change the two together, there first. A record that
+has run out is removed by whoever looks next. `ask_again` is what a provider's script, the daemon and a client say to
+each other about a quote that is not there yet, and how long a client waits that was asked to.
+
 `tool_kinds` is the table of the kinds of tool there are -- a part's or an assembly's `tool: type:` -- with the
 interfaces each has to name and may, and what a print service does with what it is sent (`TAKES`). The client keeps
 tools by kind and the daemon reads their sections, and a test holds the schema and the

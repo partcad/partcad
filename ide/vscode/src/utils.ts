@@ -11,4 +11,14 @@ function joinPath(uri: vscode.Uri, ...pathFragment: string[]): vscode.Uri {
     return uri.with({ path: vscode.Uri.file(path.join(uri.fsPath, ...pathFragment)).path });
 }
 
-export { joinPath };
+/** What the one script a page may run is named by, in its content security policy. */
+function getNonce(): string {
+    let text = '';
+    const possible = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
+    for (let i = 0; i < 32; i++) {
+        text += possible.charAt(Math.floor(Math.random() * possible.length));
+    }
+    return text;
+}
+
+export { getNonce, joinPath };

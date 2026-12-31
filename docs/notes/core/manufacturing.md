@@ -333,9 +333,21 @@ The `manufacturing:` section, what is bought and what is made, and the routes of
   remembered (`Provider.prices_each`) and asked line by line. So are a set's items, a line that repeats a SKU, and what is
   beyond the supplier's stock: no price in a joint quote is theirs alone. What `--cheapest` and a split compare is
   different carts, and stays one question each.
-- **A supplier that says to ask again later is waited for by the client, never here**, because a script is stopped after
-  three minutes and a context serves one request at a time. `supply_wait.Quotes` is handed through as `asking`: it
-  passes `canWait` on, keeps the answers there are, and `rest()` is what the daemon answers beside them (`retryAfter`,
-  `message`, `waiting`, `resume`, `progress`). The client's half, and how long it waits, is
-  `partcad_utils.ask_again.until_answered`; the panel has its own (`PricesToCome` in `webview/supply.ts`). `resume` is
-  a token with times in it: tell whether anything new came by `progress`.
+- **A supplier is never waited for here**, because a script is stopped after three minutes and a context serves one request
+  at a time. A script answers at once with a status (`completed`, `pending`, `connecting`, `failed`) and the `state` it
+  goes on from; the words both ends use for that are `partcad_utils.ask_again`. `quote_requests.Quotes` is handed through
+  as `asking`: it is given what the client keeps (`quotes`, `{request id: record}`), asks a supplier only for what is not
+  in there, not before it said to come back, and `rest()` is what the daemon answers beside the prices: `records`, what
+  there is to keep of every request, with `retryAfter`, `message` and `progress`. Tell whether anything new came by
+  `progress`, since a `state` can have times in it.
+- **Nothing of a quote is kept here.** It is the client's, in its shop (`partcad_utils.quotes`, and its twin in the
+  extension). A caller that sends no `quotes`, not even `{}`, keeps none, and is waited for on its behalf for as long as a
+  script may run (`quote_requests.WAITS`): a `price:` requirement and the prices on a render.
+- **A request's id is what it is of and where it goes** (`request_id`): the provider and its parameters, the contents of
+  the cart and the address. Whatever is a secret is left out, since an id is shown, and so is when a STEP file was written,
+  which is in its header and would make every export another request.
+- **What a part is of is matched by the declaration a name stands for**, not by how the name is written:
+  `cmf.in_full()` makes what the part states mean the same in the provider's package, and `cmf.listed()` finds it among
+  what the provider lists. The cart then names it as the provider does, so a script looks it up in its own table. Why a
+  manufacturer does not make a part is `why_not_async()`, kept in `ProviderCartItem.refusal_by_provider`, and is said where
+  nobody else is left.

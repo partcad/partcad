@@ -849,7 +849,7 @@ suite('The Digital Thread host, moving on', () => {
     const registrations: vscode.Disposable[] = [];
 
     suiteSetup(() => {
-        for (const command of ['partcad.bom', 'partcad.cae', 'partcad.supplyQuote']) {
+        for (const command of ['partcad.bom', 'partcad.cae', 'partcad.supplyQuote', 'partcad.componentPrices']) {
             registrations.push(
                 standIn(
                     command,
@@ -909,16 +909,18 @@ suite('The Digital Thread host, moving on', () => {
         viewer.dispose();
     });
 
-    test('the Buy tab can wait for a price, and hands back what it was told to go on from', async () => {
+    test('the Buy tab and the component prices say which quotes to ask for again', async () => {
         const { viewer, host } = shown();
         const pending = [
-            host.fetchTab({ tab: 'supply', token: 1, resume: { known: 2 } }),
-            host.fetchTab({ tab: 'bom', token: 2 }),
+            host.fetchTab({ tab: 'supply', token: 1, quotes: 'anew' }),
+            host.fetchTab({ tab: 'design', token: 2, quotes: 'more' }),
+            host.fetchTab({ tab: 'bom', token: 3 }),
         ];
-        await until(() => asked.length === 2);
-        const [supply, bom] = asked.map((call) => call.args);
-        assert.deepStrictEqual([supply.canWait, supply.resume], [true, { known: 2 }]);
-        assert.ok(!('canWait' in bom));
+        await until(() => asked.length === 3);
+        const sent = Object.fromEntries(asked.map((call) => [call.command, call.args]));
+        assert.strictEqual(sent['partcad.supplyQuote'].quotes, 'anew');
+        assert.strictEqual(sent['partcad.componentPrices'].quotes, 'more');
+        assert.ok(!('quotes' in sent['partcad.bom']));
         asked.forEach((call) => call.answer());
         await Promise.all(pending);
         viewer.dispose();

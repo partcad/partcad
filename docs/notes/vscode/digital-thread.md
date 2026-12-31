@@ -301,4 +301,5 @@ None of those tabs is implemented here. `bom`, `assembly.guide`, `supply.quote`,
 `pc supply quote` fills, the analysis `pc cae <analysis>` runs, the simulation `pc qual test --simulation` runs), asked for
 as data rather
 than as a file -- the same rule as everywhere else in this extension: extend the one backend, do not
-reimplement it in TypeScript.
+reimplement it in TypeScript. What suppliers answered is kept in the shop, and handed over with the next request:
+[shops](./shops.md).

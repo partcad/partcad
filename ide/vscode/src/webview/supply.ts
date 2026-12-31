@@ -18,6 +18,7 @@
 
 import { el, empty, link, placeholder } from './dom';
 import { orderAs } from './bom';
+import { formatPrice, formatTime } from './format';
 import { SupplyData, SupplyItem, SupplyOption } from './messages';
 
 /** What is waited for nothing new, in seconds: the first time, and at most. As 'partcad_utils.ask_again' has them. */
@@ -39,14 +40,14 @@ export class PricesToCome {
     private progress: string | undefined;
 
     constructor(
-        private readonly ask: (resume: unknown) => void,
+        private readonly ask: () => void,
         private readonly later: (call: () => void, milliseconds: number) => unknown = (call, milliseconds) =>
             setTimeout(call, milliseconds),
         private readonly never: (timer: unknown) => void = (timer) => clearTimeout(timer as number),
     ) {}
 
     /** An answer came: when it is asked again, or undefined for one there is nothing more to come of. */
-    public answered(data: SupplyData): Date | undefined {
+    public answered(data: Pick<SupplyData, 'retryAfter' | 'progress'>): Date | undefined {
         this.stop();
         if (typeof data.retryAfter !== 'number' || !Number.isFinite(data.retryAfter)) {
             this.forget();
@@ -58,9 +59,14 @@ export class PricesToCome {
         const wait = (Math.max(data.retryAfter, this.atLeast, 0) + A_LITTLE_MORE) * 1000;
         this.timer = this.later(() => {
             this.timer = undefined;
-            this.ask(data.resume);
+            this.ask();
         }, wait);
         return new Date(Date.now() + wait);
+    }
+
+    /** Whether there is something to ask for again. */
+    public get waiting(): boolean {
+        return this.timer !== undefined;
     }
 
     /** Asked for something else, or not looked at any more: nothing is to come. */
@@ -78,6 +84,14 @@ export class PricesToCome {
     }
 }
 
+/** What can be done from the tab about the quotes in it. */
+export interface SupplyActions {
+    /** Ask every supplier anew, whatever the shop keeps. */
+    askAnew(): void;
+    /** Open the Quotes view, on the shop the quotes are kept in. */
+    showQuotes(): void;
+}
+
 export class SupplyView {
     private data: SupplyData | undefined;
     private listed = false;
@@ -85,7 +99,10 @@ export class SupplyView {
     private open: string | undefined;
     private again: Date | undefined;
 
-    constructor(private readonly root: HTMLElement) {}
+    constructor(
+        private readonly root: HTMLElement,
+        private readonly actions?: SupplyActions,
+    ) {}
 
     /**
      * Show the supply information of the object now on screen.
@@ -153,13 +170,29 @@ export class SupplyView {
 
     /** Who is waited for, and until when: the prices there are are not all there will be. */
     private sayWhatIsToCome(): void {
-        if (this.again === undefined) {
+        if (this.again !== undefined) {
+            const why = this.data?.message ? `${this.data.message.replace(/\.$/, '')}. ` : '';
+            this.root.appendChild(
+                el('p', 'placeholder', `${why}More prices are asked for at ${this.again.toLocaleTimeString()}.`),
+            );
+        }
+        const { actions } = this;
+        if (actions === undefined) {
             return;
         }
-        const why = this.data?.message ? `${this.data.message}. ` : '';
-        this.root.appendChild(
-            el('p', 'placeholder', `${why}More prices are asked for at ${this.again.toLocaleTimeString()}.`),
-        );
+        // These can be from last week: the shop keeps a quote until it runs out.
+        const about = el('p', 'quotes-kept');
+        about.appendChild(el('span', undefined, 'Your shop keeps each quote until it runs out.'));
+        for (const [text, title, act] of [
+            ['Request New Quotes', 'Ask every supplier again, instead of using the quotes there are', actions.askAnew],
+            ['Show All Quotes', 'Open the Quotes view, with every quote of the shop in use', actions.showQuotes],
+        ] as const) {
+            const button = el('button', 'quotes-kept-action', text);
+            button.title = title;
+            button.addEventListener('click', () => act());
+            about.appendChild(button);
+        }
+        this.root.appendChild(about);
     }
 
     private renderRow(item: SupplyItem): HTMLElement {
@@ -331,47 +364,6 @@ function renderOption(option: SupplyOption, item: SupplyItem): HTMLElement {
 
 function addProperty(list: HTMLElement, label: string, value: string): void {
     list.append(el('dt', undefined, label), el('dd', undefined, value));
-}
-
-/**
- * A price with its unit.
- *
- * A quote carries the price as a bare number; the currency comes from the
- * provider's configuration, and a provider that does not declare one leaves the
- * number to speak for itself rather than being labelled with a guess.
- *
- * Dollars are written '$1,234.50' whatever the editor's locale - which would
- * otherwise make them 'US$1,234.50' or '1.234,50 $' - because that is what a
- * reader looks for, and what the 2D tab's picture writes on a component too
- * ('price_label' in 'partcad/render_overlay.py'). Any other currency is written
- * the locale's way. Only what is shown is: the log and 'pc' keep the code.
- */
-export function formatPrice(price: number | null | undefined, currency: string | null | undefined): string {
-    if (price === null || price === undefined) {
-        return '';
-    }
-    if (currency && /^[A-Za-z]{3}$/.test(currency)) {
-        const code = currency.toUpperCase();
-        try {
-            return new Intl.NumberFormat(code === 'USD' ? 'en-US' : undefined, {
-                style: 'currency',
-                currency: code,
-            }).format(price);
-        } catch {
-            // Three letters that are not a currency code after all.
-        }
-    }
-    return currency ? `${price.toFixed(2)} ${currency}` : price.toFixed(2);
-}
-
-/** A POSIX timestamp as a local date and time, or '' when there is none. */
-export function formatTime(timestamp: number | null | undefined): string {
-    if (typeof timestamp !== 'number' || !Number.isFinite(timestamp)) {
-        return '';
-    }
-    // Seconds since the epoch: what a provider's quote carries (see
-    // 'examples/provider_store'), where JavaScript counts milliseconds.
-    return new Date(timestamp * 1000).toLocaleString();
 }
 
 function formatEta(min: number | null | undefined, max: number | null | undefined): string {

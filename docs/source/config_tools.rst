@@ -10,9 +10,10 @@ router, a printer. In PartCAD it is a part or an assembly like any other, with a
 interfaces that kind works with and is held by.
 
 The tools *you* have are not in any package. They are in your **shop**, on your
-machine, beside your Build vs Buy choices (see :ref:`dt-manufacturing-bvb`): a
-list of tools, one of each type marked as the default. So a package says what an
-object is, and the shop says what it is made with here.
+machine, beside your Build vs Buy choices (see :ref:`dt-manufacturing-bvb`) and the
+quotes you asked for (see :ref:`supply-quotes`): a list of tools, one of each type
+marked as the default. So a package says what an object is, and the shop says what
+it is made with here.
 
 See ``examples/feature_tools`` in the repository for all of it in one package.
 
@@ -30,7 +31,7 @@ A shop has two names:
 
 There is always one, whose alias is ``default``. It is called *My garage* until you
 call it something else, and it can neither be removed nor be given another alias.
-Others, each with tools and Build vs Buy choices of its own, are made with
+Others, each with tools, Build vs Buy choices and quotes of its own, are made with
 ``pc manuf shops`` or in the IDE:
 
 .. code-block:: shell
@@ -100,17 +101,20 @@ My Shops, in the IDE
    :alt: My Shops in the PartCAD side bar, with a screwdriver of a shop in the Digital Thread
 
 **My Shops** is in the PartCAD side bar, between the Explorer and the Inspector. It
-lists your shops with the tools in each, and does what the commands above do:
+lists your shops, with the **Tools** and the **Quotes** of each, and does what the
+commands above do:
 
 - **the shop of this workspace** is the one with the check mark. *Use in This
   Workspace*, on another one, moves it: the choice is kept in the workspace's own
   settings, as ``partcad.shop``, so each workspace remembers its shop. Terminals
   opened in the IDE, and the AI agents it serves, use the same one;
 - **+** at the top makes a shop, asking what to call it and what to refer to it by;
-- **+** on a shop adds a tool, from a list of those there are in the workspace and
+- **+** on **Tools** adds a tool, from a list of those there are in the workspace and
   in ``//builtin/tools``;
 - the star marks the default of each type, and clicking a tool shows it in the
-  Digital Thread.
+  Digital Thread;
+- **Quotes** says how many quotes the shop keeps, and opens them (see
+  :ref:`vscode-quotes`).
 
 .. _tools-section:
 

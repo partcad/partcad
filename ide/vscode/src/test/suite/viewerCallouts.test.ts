@@ -24,7 +24,7 @@ import {
     isComponent,
 } from '../../webview/callouts';
 import { ShowNode } from '../../webview/messages';
-import { formatPrice } from '../../webview/supply';
+import { formatPrice } from '../../webview/format';
 
 /** The node the sheet metal example's drawing arrives as, as far as this reads it. */
 function bends(): ShowNode {

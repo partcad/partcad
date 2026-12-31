@@ -10,6 +10,7 @@ import * as path from 'path';
 import * as vscode from 'vscode';
 import { InFlight, isCancellation } from '../common/cancellation';
 import { bytesOf } from '../common/framing';
+import { Asking } from '../common/quotes';
 import { readAllChoices, readChoices, writeChoices } from '../common/shops';
 import { traceError, traceInfo, traceVerbose } from '../common/log/logging';
 import { activity, ActivitySnapshot, Level, WorkHandle } from '../common/activity';
@@ -201,8 +202,8 @@ const FILE_TABS = new Set([...RENDER_TABS, 'assembly']);
 interface FetchTabRequest extends RenderRequest {
     tab: string;
     token: number;
-    /** On the Buy tab: what its last answer said to go on from, for the prices that were to come. */
-    resume?: unknown;
+    /** On the Buy tab and for the component prices: which quotes to ask for again; see 'Asking' in 'common/quotes.ts'. */
+    quotes?: Asking;
     implementation?: string;
     /** On an analysis tab: the remesh plugin's full name, or false for none; absent, the scenario's own. */
     remesh?: string | false;
@@ -496,13 +497,25 @@ export class PartcadViewer implements vscode.Disposable {
         return this.panel !== undefined;
     }
 
+    /** The column the viewer is in, where it is open. */
+    public get column(): vscode.ViewColumn | undefined {
+        return this.panel?.viewColumn;
+    }
+
+    /** Which column the Quotes view is in: the two share one, whichever was opened first. */
+    public neighbour: () => vscode.ViewColumn | undefined = () => undefined;
+
+    private newColumn(): vscode.ViewColumn {
+        return this.neighbour() ?? vscode.ViewColumn.Beside;
+    }
+
     /** Open the viewer (or bring it forward) without changing what it displays. */
     public reveal(preserveFocus = true): void {
         if (this.panel !== undefined) {
             this.panel.reveal(undefined, preserveFocus);
             return;
         }
-        this.create(vscode.ViewColumn.Beside, preserveFocus);
+        this.create(this.newColumn(), preserveFocus);
         if (this.lastShow !== undefined) {
             // Reopening after a close should not leave an empty canvas when we
             // still know what was in it. Its geometry is still here, decoded; a
@@ -574,7 +587,7 @@ export class PartcadViewer implements vscode.Disposable {
         // Showing something is what opens the viewer: the user asked to inspect
         // an item, and an inspection with nowhere to draw is not useful.
         if (this.panel === undefined) {
-            this.create(vscode.ViewColumn.Beside, true);
+            this.create(this.newColumn(), true);
         }
         this.post(this.lastShow);
     }
@@ -820,6 +833,8 @@ export class PartcadViewer implements vscode.Disposable {
                     // What the 3D view is cut to, so that a material is called
                     // out only where something is drawn.
                     args.section = message.section;
+                } else {
+                    args.quotes = message.quotes;
                 }
                 post({ data: await vscode.commands.executeCommand(command, args) });
                 return;
@@ -921,8 +936,7 @@ export class PartcadViewer implements vscode.Disposable {
                 args.bvb = readAllChoices((await resolvedStateDir()).path);
             }
             if (tab === 'supply') {
-                args.canWait = true;
-                args.resume = message.resume;
+                args.quotes = message.quotes;
             }
             if (analysis) {
                 args.analysis = tab;
@@ -1972,6 +1986,8 @@ export class PartcadViewer implements vscode.Disposable {
                     if (message.package) {
                         void vscode.commands.executeCommand('partcad.openInExplorer', message.package);
                     }
+                } else if (message.type === 'showQuotes') {
+                    void vscode.commands.executeCommand('partcad.shops.showQuotes');
                 } else if (message.type === 'openDeclaration') {
                     // Where the object says how it is printed, for the Warpage
                     // tab: what "Go to Declaration" opens, further in.
@@ -2201,7 +2217,7 @@ export class PartcadViewer implements vscode.Disposable {
     private html(webview: vscode.Webview): string {
         const scriptUri = webview.asWebviewUri(utils.joinPath(this.extensionUri, 'dist', 'viewer.js'));
         const styleUri = webview.asWebviewUri(utils.joinPath(this.extensionUri, 'resources', 'css', 'viewer.css'));
-        const nonce = getNonce();
+        const nonce = utils.getNonce();
 
         // No network: the geometry arrives over postMessage and is parsed from
         // memory, so the viewer never issues a network request. Nothing here may
@@ -2468,15 +2484,6 @@ function forWebview(node: ViewerNode, send: ReadonlySet<string>): WebviewNode {
         );
     }
     return result;
-}
-
-function getNonce(): string {
-    let text = '';
-    const possible = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
-    for (let i = 0; i < 32; i++) {
-        text += possible.charAt(Math.floor(Math.random() * possible.length));
-    }
-    return text;
 }
 
 /** How long the Digital Thread's webview has to collect its state and take the screenshot. */
