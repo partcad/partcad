@@ -21,7 +21,7 @@
 #
 # See `tools/containers/README.md` for the contract this promises and a derived
 # image inherits.
-ARG PYTHON_VERSION=3.11
+ARG PYTHON_VERSION=3.14
 
 # A wheel for `pycairo`, built here and thrown away with this stage.
 #
@@ -80,7 +80,7 @@ RUN pip wheel --no-deps --wheel-dir /wheels pycairo \
 FROM python:${PYTHON_VERSION}-slim AS runtime
 
 # Repeated because an ARG before FROM is out of scope after it.
-ARG PYTHON_VERSION=3.11
+ARG PYTHON_VERSION=3.14
 ARG PARTCAD_VERSION=dev
 
 # What `pc system prune` recognises. Without these an image cannot be told from

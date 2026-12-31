@@ -64,7 +64,13 @@ async def _run(
     response_serialized = await cache_artifacts.restore_response_async(cache, artifact)
     cached = response_serialized is not None
     if not cached:
-        runtime = ctx.get_python_runtime(version=sandbox_versions.DEFAULT_PYTHON_VERSION)
+        runtime = ctx.get_python_runtime(
+            version=(
+                sandbox_versions.DEFAULT_PYTHON_VERSION_CADQUERY
+                if sandbox_versions.CADQUERY in layer
+                else sandbox_versions.DEFAULT_PYTHON_VERSION
+            )
+        )
         session = runtime.get_session("measure:%s" % operation) if layer else None
         for dep in _DEPENDENCIES:
             await runtime.ensure_async(dep)

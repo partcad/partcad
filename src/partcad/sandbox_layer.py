@@ -162,6 +162,7 @@ class Layer:
     a failed command wrote short enough to quote, 'conflicts' is told what
     'pip check' answered in a layer that was just made, and 'gave_way' which
     defaults a layer of its own holds at another version, and which version.
+    'advice' is said besides where what was asked for could not be installed.
     """
 
     def __init__(
@@ -178,6 +179,7 @@ class Layer:
         conflicts: typing.Optional[typing.Callable[..., None]] = None,
         gave_way: typing.Optional[typing.Callable[[list], None]] = None,
         constraints_path: typing.Optional[str] = None,
+        advice: str = "",
     ):
         self.path = path
         self.linked = linked
@@ -190,6 +192,7 @@ class Layer:
         self.said = said
         self.conflicts = conflicts
         self.gave_way = gave_way
+        self.advice = advice
         self.constraints_path = constraints_path or path.rstrip("/\\") + "/" + CONSTRAINTS_FILE
 
     # ------------------------------------------------- said to another machine --
@@ -204,6 +207,7 @@ class Layer:
         for name in self._SAID:
             value = getattr(self, name)
             described[name] = None if value is None else [str(each) for each in value]
+        described["advice"] = self.advice
         return described
 
     @classmethod
@@ -218,7 +222,7 @@ class Layer:
             if not isinstance(value, list) or not all(isinstance(each, str) for each in value):
                 raise ValueError("'%s' of a layer must be a list of strings" % name)
             what[name] = value
-        return cls(path, **what, **how)
+        return cls(path, **what, advice=str(described.get("advice") or ""), **how)
 
     # ------------------------------------------------------------------ steps --
 
@@ -266,7 +270,7 @@ class Layer:
             return False
         raise LayerError(
             "%s into %s failed (pip exited with %s), so it is not taken for installed and the next run installs it"
-            " again: %s"
+            " again: %s%s"
             % (
                 (
                     "Installing %s, which are asked for together and cannot be had together,"
@@ -277,6 +281,7 @@ class Layer:
                 self.path,
                 exitcode,
                 self.said(stderr) or "it said nothing",
+                "\n" + self.advice if self.advice else "",
             )
         )
 

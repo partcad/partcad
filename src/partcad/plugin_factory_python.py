@@ -107,8 +107,15 @@ class PluginFactoryPython(PluginFactoryFile):
         # without OCP. Asked for above the newest Python the CAD stack is built
         # for it gets that Python, and no CAD stack to use (see 'query_async');
         # at or below it, the stack as before.
+        #
+        # Where nobody asked for a Python it is the one CadQuery is built for, which
+        # is what a provider script is given to model with ('cad_requirements').
         self.runtime = self.ctx.get_python_runtime(
-            python_version, image=shape_docker_image(self.config, self.project), cad=False
+            sandbox_versions.resolve_python_version(
+                python_version, default=sandbox_versions.DEFAULT_PYTHON_VERSION_CADQUERY
+            ),
+            image=shape_docker_image(self.config, self.project),
+            cad=False,
         )
         self.session = self.runtime.get_session(source_project.name)
 

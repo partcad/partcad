@@ -25,6 +25,11 @@ class PartFactoryPython(PartFactoryHomogen, PartFactoryFile):
     runtime: PythonRuntime
     cwd: str
 
+    # The Python a script of this kind runs on where nobody asked for one. A
+    # factory that installs something the default is too new for names here the
+    # newest that is built for (see 'sandbox_versions.DEFAULT_PYTHON_VERSION_CADQUERY').
+    DEFAULT_PYTHON_VERSION = sandbox_versions.DEFAULT_PYTHON_VERSION
+
     def __init__(
         self,
         ctx: "Context",
@@ -51,7 +56,8 @@ class PartFactoryPython(PartFactoryHomogen, PartFactoryFile):
         # default may be of another Python, the one this machine has.
         self.python_version = python_version or sandbox_versions.DEFAULT_PYTHON_VERSION
         self.runtime = self.ctx.get_python_runtime(
-            self.python_version, image=shape_docker_image(self.config, self.project)
+            sandbox_versions.resolve_python_version(self.python_version, default=self.DEFAULT_PYTHON_VERSION),
+            image=shape_docker_image(self.config, self.project),
         )
         self.session = self.runtime.get_session(source_project.name)
 

@@ -431,7 +431,7 @@ The Python it runs on
 ``pythonVersion`` is the interpreter a package's scripts run on, in a sandbox
 PartCAD builds for it. It is not the Python PartCAD itself runs on, and need not
 be one that machine has installed: a ``conda`` or ``docker`` sandbox is built at
-the version asked for.
+the version asked for. Where a package does not say, it is Python 3.14.
 
 .. code-block:: yaml
 
@@ -455,6 +455,21 @@ them, has to ask for a version of the library that Python can have as well (see
 plugin, a simulation and a qualification check answer with data, not a shape. A
 script of theirs that imports CadQuery or build123d in such a sandbox fails on the
 import, and PartCAD says why, once, as it creates the sandbox.
+
+On an Intel Mac, CadQuery is built for no newer Python than 3.13. CadQuery parts,
+CadQuery and DXF sketches and plugins are on 3.13 there where the package does not
+say, and everything else is on 3.14 as elsewhere.
+
+An older release of a library is often built for older versions of Python only:
+CadQuery 2.7 and build123d 0.10, for one, for no newer than 3.13. A package that
+asks for one of those has to say which Python to have it on, or its installation
+fails, naming ``pythonVersion``:
+
+.. code-block:: yaml
+
+  pythonVersion: "3.12"
+  pythonRequirements:
+    - cadquery==2.7.0
 
 .. _python-requirements:
 

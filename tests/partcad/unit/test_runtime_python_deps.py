@@ -1055,6 +1055,28 @@ def test_requests_that_cannot_be_met_together_are_an_error_and_the_layer_is_not_
     assert PythonRuntime.session_needs_install(runtime, session)
 
 
+def test_what_cannot_be_installed_on_a_python_nobody_asked_for_says_that_another_can_be(tmp_path, monkeypatch):
+    """An older CadQuery has no wheel for the newest Python, which is the one that is chosen."""
+    runtime = _locking_runtime(tmp_path)
+    for version, advised in [(sandbox_versions.Default("3.11"), True), ("3.11", False)]:
+        runtime.version = version
+        _record_provisioning(runtime, monkeypatch, {"install": [CONFLICT]})
+        session = PythonRuntime.get_session(runtime, "//some:part")
+        _ask(runtime, session, "cadquery==2.5.2")
+        with pytest.raises(sandbox_layer.LayerError) as raised:
+            _provision(runtime, session)
+        assert ("set 'pythonVersion'" in str(raised.value)) is advised
+
+
+def test_the_base_goes_without_nlopt_where_there_is_none(monkeypatch):
+    """Intel macOS above 3.13. Only CadQuery calls it, and it cannot be had there either."""
+    monkeypatch.setattr(sandbox_versions, "MAX_PYTHON_VERSION_CADQUERY", "3.13")
+    assert sandbox_versions.NLOPT not in base_requirements("3.14")
+    assert sandbox_versions.BUILD123D in base_requirements("3.14")
+    assert sandbox_versions.NLOPT in base_requirements("3.13")
+    assert sandbox_versions.NLOPT in base_requirements("3.14", here=False)
+
+
 def test_a_failure_that_is_no_conflict_does_not_make_the_default_give_way(tmp_path, monkeypatch):
     """A wheel that could not be built is not a stack that does not fit."""
     runtime = _locking_runtime(tmp_path)

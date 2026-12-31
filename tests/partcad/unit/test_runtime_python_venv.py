@@ -544,6 +544,15 @@ def test_at_the_ceiling_an_older_version_is_taken_rather_than_a_newer_one(ctx, m
 
 
 @posix_names
+def test_a_default_narrowed_for_a_script_is_not_built_from_a_newer_python(ctx, monkeypatch):
+    """CadQuery on an Intel Mac: 3.14 is what the rest of the stack runs on, and has none of it."""
+    on_path = {"python3": ("/host/python3", "3.14"), "python3.12": ("/host/py312", "3.12")}
+    _host_offers(monkeypatch, on_path, executable=("/host/partcad-python", "3.14"))
+    assert VenvPythonRuntime(ctx, _default("3.13", maximum="3.13")).host_exec_path == "/host/py312"
+    assert VenvPythonRuntime(ctx, _default("3.13")).host_exec_path == "/host/python3"
+
+
+@posix_names
 def test_newer_versions_are_tried_before_older_ones(ctx, monkeypatch):
     _host_offers(
         monkeypatch,

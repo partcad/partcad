@@ -163,7 +163,8 @@ def get_local_partcad_pkg(dep: str) -> str:
 # marker: the resolve on Linux, Windows and Apple silicon is unchanged.
 #
 # The residual gap NLOPT describes applies here too: Intel macOS wheels stop at
-# cp313, so a 3.14 sandbox on that platform still finds nothing to install.
+# cp313, so CadQuery's sandboxes are on 3.13 on that platform; see
+# sandbox_versions.MAX_PYTHON_VERSION_CADQUERY.
 PLATFORM_CONSTRAINTS = [
     'numba<=0.62.1; sys_platform == "darwin" and platform_machine == "x86_64"',
 ]
@@ -343,7 +344,7 @@ def environment_requirements(project, config) -> list[str]:
 
 
 @telemetry.instrument()
-def base_requirements(version: str) -> list:
+def base_requirements(version: str, here: bool = True) -> list:
     """What every Python sandbox has installed before anything runs in it, in order.
 
     One list, read by every sandbox, because two were how the ``remote`` sandbox
@@ -370,11 +371,12 @@ def base_requirements(version: str) -> list:
     the stack exists there, and only what exchanges no shapes with PartCAD is
     given such a sandbox (see sandbox_versions.carries_cad_stack). A wrapper
     still runs in one, because 'ocp_serialize' imports OCP only to read or write
-    a shape.
+    a shape. Nor is one of them there where only it has no wheel, which is nlopt
+    on Intel macOS: 'here' is whether the sandbox's interpreter is this machine's.
     """
     if not sandbox_versions.carries_cad_stack(version):
         return []
-    return [
+    stack = [
         sandbox_versions.OCP_TESSELLATE,
         sandbox_versions.NLOPT,
         sandbox_versions.NUMPY,
@@ -383,6 +385,7 @@ def base_requirements(version: str) -> list:
         sandbox_versions.BUILD123D,
         sandbox_versions.OCP,
     ]
+    return [each for each in stack if not sandbox_versions.unavailable(each, version, here=here)]
 
 
 def provisioning_flags(version: str) -> list:
@@ -704,6 +707,17 @@ class PythonRuntime(runtime.Runtime):
                 "%s: %s" % (session["name"], sandbox_layer.gave_way_said(self._said_by_somebody(session), departed))
             ),
             constraints_path=os.path.join(session["path"], sandbox_layer.CONSTRAINTS_FILE),
+            advice=self._python_advice(),
+        )
+
+    def _python_advice(self) -> str:
+        """What is said besides where what was asked for could not be installed on a Python nobody asked for."""
+        if not isinstance(self.version, sandbox_versions.Default):
+            return ""
+        return (
+            "This was for Python %s, which is what PartCAD chose, no 'pythonVersion' being set. A release that is built"
+            " for older ones only can be had on one of those: set 'pythonVersion', as in 'pythonVersion: \"3.12\"'."
+            % self.interpreter_version()
         )
 
     def own_base_requirements(self) -> list:
@@ -815,7 +829,7 @@ class PythonRuntime(runtime.Runtime):
         rendering on another one.
         """
         for requirement in requirements:
-            reason = sandbox_versions.unavailable(requirement, self.interpreter_version())
+            reason = sandbox_versions.unavailable(requirement, self.interpreter_version(), here=not self.CONTAINED)
             if reason:
                 raise RuntimeError(reason)
 
@@ -973,6 +987,10 @@ class PythonRuntime(runtime.Runtime):
         self.provisioned = True
         _PROVISIONED.add(self._provisioned_key())
 
+    # Whether the interpreter is a Linux container's, rather than one this machine
+    # runs itself: what decides which wheels there are for it.
+    CONTAINED = False
+
     # What this kind of sandbox holds beyond 'base_requirements', installed with
     # it. Nothing, unless the sandbox runs in one of PartCAD's own containers.
     EXTRA_BASE_REQUIREMENTS = ()
@@ -992,7 +1010,7 @@ class PythonRuntime(runtime.Runtime):
         """
         if not sandbox_versions.carries_cad_stack(version):
             return []
-        return base_requirements(version) + list(self.EXTRA_BASE_REQUIREMENTS)
+        return base_requirements(version, here=not self.CONTAINED) + list(self.EXTRA_BASE_REQUIREMENTS)
 
     def _subprocess_env(self):
         """Environment for a spawned sandbox process, or None to inherit ours.
@@ -1774,7 +1792,11 @@ class PythonRuntime(runtime.Runtime):
     def _offered(self, session) -> list:
         """What a session is offered that this sandbox's Python can have: one that cannot is not offered, and no error."""
         version = self.interpreter_version()
-        return [each for each in session["offered"] if not sandbox_versions.unavailable(each, version)]
+        return [
+            each
+            for each in session["offered"]
+            if not sandbox_versions.unavailable(each, version, here=not self.CONTAINED)
+        ]
 
     def warn_base_install(self, python_package, path) -> None:
         """Say so when something installs into the base after it was provisioned.

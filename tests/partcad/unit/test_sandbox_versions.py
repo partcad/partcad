@@ -376,3 +376,46 @@ def test_two_that_overwrite_each_other_are_left_as_they_came(monkeypatch):
     monkeypatch.setitem(sandbox_versions.GUARD_INVALIDATED_BY, "b==1", ("a==1",))
     monkeypatch.setitem(sandbox_versions.GUARD_INVALIDATED_BY, "a==1", ("b==1",))
     assert sandbox_versions.install_order(["a==1", "b==1", "c==1"]) == ["c==1", "a==1", "b==1"]
+
+
+# --------------------------------------------------------------------------- #
+# The one platform the default is too new for                                 #
+# --------------------------------------------------------------------------- #
+
+
+@pytest.fixture
+def on_intel_macos(monkeypatch):
+    """What 'sandbox_versions' is on an Intel Mac, where three of the wheels CadQuery needs stop at cp313."""
+    newest = sandbox_versions.MAX_PYTHON_VERSION_CADQUERY_INTEL_MACOS
+    monkeypatch.setattr(sandbox_versions, "MAX_PYTHON_VERSION_CADQUERY", newest)
+    monkeypatch.setattr(
+        sandbox_versions, "DEFAULT_PYTHON_VERSION_CADQUERY", sandbox_versions.Default(newest, maximum=newest)
+    )
+
+
+def test_cadquery_is_built_for_the_default_python_everywhere_but_on_intel_macos():
+    newest = sandbox_versions.MAX_PYTHON_VERSION_CADQUERY
+    assert newest == ("3.13" if sandbox_versions.is_intel_macos() else sandbox_versions.MAX_PYTHON_VERSION_CAD)
+    assert sandbox_versions.is_at_least(newest, sandbox_versions.DEFAULT_PYTHON_VERSION_CADQUERY)
+    assert isinstance(sandbox_versions.DEFAULT_PYTHON_VERSION_CADQUERY, sandbox_versions.Default)
+
+
+@pytest.mark.parametrize("requirement", [sandbox_versions.CADQUERY, sandbox_versions.NLOPT])
+def test_what_intel_macos_has_no_wheel_of_is_unavailable_there_and_in_no_container(on_intel_macos, requirement):
+    """A container is Linux whatever the machine is."""
+    assert sandbox_versions.unavailable(requirement, "3.13") is None
+    assert "to 3.13" in sandbox_versions.unavailable(requirement, "3.14")
+    assert sandbox_versions.unavailable(requirement, "3.14", here=False) is None
+    # The rest of the stack has its wheels there.
+    assert sandbox_versions.unavailable(sandbox_versions.BUILD123D, "3.14") is None
+
+
+def test_a_default_narrowed_for_cadquery_stays_in_the_range_it_was_chosen_in(on_intel_macos):
+    default = sandbox_versions.DEFAULT_PYTHON_VERSION_CADQUERY
+    of_a_package = sandbox_versions.resolve_python_version(">=3.12")
+    narrowed = sandbox_versions.resolve_python_version(of_a_package, default=default)
+    assert (narrowed, narrowed.minimum, narrowed.maximum) == ("3.13", "3.12", "3.13")
+    # What was asked for is not narrowed: it is met, or it is an error.
+    assert sandbox_versions.resolve_python_version("3.14", default=default) == "3.14"
+    newer = sandbox_versions.resolve_python_version(sandbox_versions.resolve_python_version(">=3.14"), default=default)
+    assert (newer, newer.maximum) == ("3.14", None)

@@ -855,7 +855,7 @@ files (``useDockerRemote``, ``remote``). To do the same locally:
 .. code-block:: bash
 
     $ export PC_SANDBOX_COVERAGE="$(mktemp -d /tmp/pc-sandbox-coverage.XXXXXX)"
-    $ poetry run python dev-tools/ci/sandbox_coverage.py prepare "$PC_SANDBOX_COVERAGE" --pythons '["3.11"]'
+    $ poetry run python dev-tools/ci/sandbox_coverage.py prepare "$PC_SANDBOX_COVERAGE" --pythons '["3.14"]'
     $ poetry run pytest tests/partcad/unit/test_part.py
     $ poetry run python dev-tools/ci/sandbox_coverage.py collect "$PC_SANDBOX_COVERAGE"
 

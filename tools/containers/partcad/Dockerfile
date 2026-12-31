@@ -50,7 +50,7 @@ ARG PARTCAD_VERSION=0.10.170
 # because the base images are published per architecture and not as a manifest
 # list.
 ARG BASE_IMAGE=ghcr.io/partcad/partcad-container-python
-ARG BASE_TAG=${PARTCAD_VERSION}-py3.11-gstreamer
+ARG BASE_TAG=${PARTCAD_VERSION}-py3.14-gstreamer
 ARG TARGETARCH
 
 # Where the wheel comes from: a build context named `wheels` holding exactly one

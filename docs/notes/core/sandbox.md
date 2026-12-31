@@ -185,5 +185,14 @@ How a wrapper is started, forked, waited for and killed, and what environment it
     carries, in a sandbox told apart from the one of whoever asked for the default's version by name
     (`DockerPythonRuntime.interpreter_version` reads `pyvenv.cfg`; `Environments.version_in` asks the image). Most
     images published for the index carry 3.11 and do not say so, which moving the default must not break.
+  * **The default is the newest Python the whole default stack has wheels for** (3.14), and a factory that cannot be
+    on it says so itself: `DEFAULT_PYTHON_VERSION` on the script factories, which `cadquery` and `dxf` set to
+    `sandbox_versions.DEFAULT_PYTHON_VERSION_CADQUERY` - 3.13 on Intel macOS, where nlopt, numba and llvmlite stop at
+    cp313, and the default everywhere else. It is a `Default` with a `maximum`, which is what keeps a `venv` sandbox
+    from being built out of a newer Python of the host's. The cache key keeps the package's Python: a shape's hash
+    must not differ between an Intel Mac and the machine that made the shared cache. The base leaves nlopt out where
+    it has no wheel, and a container on a Mac is Linux: hence `here` on `unavailable` and `base_requirements`.
+  * **An old release on the new default fails**, since most are built for no newer Python than there was. pip says
+    only that it found none, so `Layer.advice` adds `pythonVersion` where nobody had set it.
   * **Node.js** follows the same rule: `NoneJavaScriptRuntime.verify_node`, and `PartFactoryChili3d` for one older
     than Chili3D runs on.

@@ -457,6 +457,7 @@ class DockerPythonRuntime(runtime_python.PythonRuntime):
     # The interpreter is in the container, so there is nothing here to fork a
     # wrapper from (see 'sandbox_zygote').
     FORK_WRAPPERS = False
+    CONTAINED = True
 
     # Pillow, as every sandbox in a container has it (see the same line in
     # 'runtime_python_remote.RemotePythonRuntime').

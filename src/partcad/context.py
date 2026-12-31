@@ -2906,7 +2906,7 @@ class Context:
         named after what it is. Every other kind provides the default itself.
         Asked of the machine once per context.
         """
-        key = (python_runtime, version, version.minimum)
+        key = (python_runtime, version, version.minimum, version.maximum)
         if key not in self.python_versions_here:
             self.python_versions_here[key] = runtime_python_all.version_here(self, version, python_runtime)
         return self.python_versions_here[key]

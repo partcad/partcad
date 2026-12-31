@@ -847,7 +847,7 @@ jobs:
         run: |
           set -euo pipefail
           for arch in amd64 arm64; do
-            ref="${BASE_IMAGE}:${VERSION}-py3.11-gstreamer-${arch}"
+            ref="${BASE_IMAGE}:${VERSION}-py3.14-gstreamer-${arch}"
             for _ in $(seq 1 90); do
               if docker buildx imagetools inspect "${ref}" >/dev/null 2>&1; then
                 echo "${ref} is there"
@@ -879,7 +879,7 @@ jobs:
           PC_WHEELS_DIR=dist \
           PC_PARTCAD_VERSION="${VERSION}" \
           PC_BASE_IMAGE="${BASE_IMAGE}" \
-          PC_BASE_TAG="${VERSION}-py3.11-gstreamer" \
+          PC_BASE_TAG="${VERSION}-py3.14-gstreamer" \
           PC_PLATFORMS=linux/amd64,linux/arm64 \
           PC_PUSH="$([ "${PUBLISH}" = "true" ] && echo true || echo none)" \
             dev-tools/ci/build-partcad-image.sh

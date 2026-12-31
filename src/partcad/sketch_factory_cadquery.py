@@ -25,6 +25,9 @@ if typing.TYPE_CHECKING:
 class SketchFactoryCadquery(SketchFactoryPython):
     WRAPPERS = ("cadquery.py",)
 
+    # Of CadQuery's own choosing: Intel macOS has no wheels of it for the default.
+    DEFAULT_PYTHON_VERSION = sandbox_versions.DEFAULT_PYTHON_VERSION_CADQUERY
+
     def __init__(self, ctx: "Context", source_project: "Project", target_project: "Project", config, can_create=False):
         with pc_logging.Action("InitCadQuery", target_project.name, config["name"]):
             super().__init__(

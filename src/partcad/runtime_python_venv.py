@@ -112,7 +112,7 @@ class VenvPythonRuntime(runtime_python.PythonRuntime):
     def _candidates_by_version(self) -> list:
         """'python3.<minor>' for each version a CAD sandbox can be built from, nearest the one asked for first.
 
-        The one asked for, then each after it up to the CAD ceiling, then each
+        The one asked for, then each after it up to the newest that will do, then each
         before it down to sandbox_versions.MIN_PYTHON_VERSION_CADQUERY: no
         lower than CadQuery's floor, below which part of the stack would not
         install either.
@@ -124,7 +124,9 @@ class VenvPythonRuntime(runtime_python.PythonRuntime):
         if os.name == "nt":
             return []
         asked = sandbox_versions.major_minor_tuple(self.version)
-        ceiling = sandbox_versions.major_minor_tuple(sandbox_versions.MAX_PYTHON_VERSION_CAD)
+        ceiling = sandbox_versions.major_minor_tuple(
+            getattr(self.version, "maximum", None) or sandbox_versions.MAX_PYTHON_VERSION_CAD
+        )
         floor = sandbox_versions.major_minor_tuple(sandbox_versions.MIN_PYTHON_VERSION_CADQUERY)
         minors = list(range(asked[1], ceiling[1] + 1)) + list(
             range(min(asked[1], ceiling[1] + 1) - 1, floor[1] - 1, -1)
@@ -152,8 +154,13 @@ class VenvPythonRuntime(runtime_python.PythonRuntime):
             return True
         if not self._is_asked_for(version, path):
             return False
-        default = isinstance(self.version, sandbox_versions.Default)
-        return not (cad and default) or sandbox_versions.carries_cad_stack(version)
+        if not (cad and isinstance(self.version, sandbox_versions.Default)):
+            return True
+        # What a default was narrowed to for the script it is for ('Default.maximum').
+        newest = self.version.maximum
+        if newest is not None and not sandbox_versions.is_at_least(newest, sandbox_versions.major_minor(version)):
+            return False
+        return sandbox_versions.carries_cad_stack(version)
 
     def interpreter_version(self) -> str:
         """The version of the interpreter the environment is, or is about to be, built from.

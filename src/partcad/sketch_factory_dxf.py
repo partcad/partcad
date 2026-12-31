@@ -26,6 +26,9 @@ if typing.TYPE_CHECKING:
 class SketchFactoryDxf(SketchFactoryPython):
     WRAPPERS = ("import_dxf.py",)
 
+    # CadQuery reads the drawing: Intel macOS has no wheels of it for the default.
+    DEFAULT_PYTHON_VERSION = sandbox_versions.DEFAULT_PYTHON_VERSION_CADQUERY
+
     tolerance = 0.000001
     include = []
     exclude = []

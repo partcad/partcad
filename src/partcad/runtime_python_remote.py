@@ -175,6 +175,7 @@ class RemotePythonRuntime(runtime_python.PythonRuntime):
 
     # The interpreter is on the other side of the service (see 'sandbox_zygote').
     FORK_WRAPPERS = False
+    CONTAINED = True
 
     # A sandbox in a container has Pillow, which PartCAD's container images
     # carry a wheel of: what decodes an image other than a PNG - a JPEG a 3MF

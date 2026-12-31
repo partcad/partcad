@@ -63,7 +63,7 @@ inputs:
       .DEFAULT_PYTHON_VERSION` -- and not the version the job itself runs on.
       A suite whose packages ask for another interpreter needs that one too.
     required: false
-    default: "3.11"
+    default: "3.14"
 
 runs:
   using: "composite"

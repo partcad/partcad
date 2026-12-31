@@ -28,7 +28,7 @@
 #                       is not. Default: the Dockerfile's, which is this tree's
 #                       release -- and so the version of a wheel built from it.
 #   PC_BASE_TAG         The tag of the Python base image to build on, without
-#                       the architecture: '<tag>-py3.11-gstreamer'. Default:
+#                       the architecture: '<tag>-py3.14-gstreamer'. Default:
 #                       this tree's release, or 'PC_CONTAINER_IMAGE_TAG' when a
 #                       CI run built base images of its own (see
 #                       'partcad_utils.container_image').
@@ -61,7 +61,7 @@ if [ -z "${PC_BASE_TAG:-}" ]; then
   # The tag the sandbox images of this run were built under, when it built
   # its own, and the release's otherwise -- the same answer
   # 'container_image.image_tag' gives the code that pulls them.
-  PC_BASE_TAG="${PC_CONTAINER_IMAGE_TAG:-${release}}-py3.11-gstreamer"
+  PC_BASE_TAG="${PC_CONTAINER_IMAGE_TAG:-${release}}-py3.14-gstreamer"
 fi
 if [ -z "${PC_BASE_IMAGE:-}" ]; then
   owner=$(printf '%s' "${PC_CONTAINER_IMAGE_OWNER:-partcad}" | tr '[:upper:]' '[:lower:]')

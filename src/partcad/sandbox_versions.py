@@ -18,7 +18,9 @@ exchanged for one of these. 'Default' is what tells the two apart, and
 'linked_requirements' and 'own_requirements' are what is installed for them.
 """
 
+import platform
 import re
+import sys
 from typing import Dict, Iterable, Optional, Tuple
 
 
@@ -34,14 +36,18 @@ class Default(str):
     a request. That is the side to err on: it can fail, and cannot be ignored.
 
     'minimum' is the oldest that would still do, for a default chosen within a
-    range somebody gave ("pythonVersion: '>=3.12'").
+    range somebody gave ("pythonVersion: '>=3.12'"). 'maximum' is the newest that
+    what it was chosen for is built for, where that is not what the rest of the
+    stack is built for (see DEFAULT_PYTHON_VERSION_CADQUERY).
     """
 
     minimum: Optional[str]
+    maximum: Optional[str]
 
-    def __new__(cls, value: str, minimum: Optional[str] = None):
+    def __new__(cls, value: str, minimum: Optional[str] = None, maximum: Optional[str] = None):
         self = super().__new__(cls, value)
         self.minimum = minimum
+        self.maximum = maximum
         return self
 
 
@@ -92,9 +98,9 @@ TYPING_EXTENSIONS = Default("typing_extensions==4.16.0")
 # the OCP native module.
 #
 # One gap remains and this does not close it: nlopt publishes Intel macOS wheels
-# up to cp313 only, so a 3.14 sandbox there still finds no candidate. The default
-# is 3.11 and CAD sandboxes cap at MAX_PYTHON_VERSION_CAD, which is not platform
-# aware; see the note there.
+# up to cp313 only, so a 3.14 sandbox there still finds no candidate, and is made
+# without it (see 'unavailable' and runtime_python.base_requirements). Only CadQuery
+# calls it, which has the same gap there: see MAX_PYTHON_VERSION_CADQUERY.
 NLOPT = Default("nlopt>=2.9.1,<=2.11.0")
 # No single numpy release covers Python 3.10 through 3.14 (2.3 dropped 3.10),
 # so this one stays a range and pip picks per interpreter.
@@ -521,9 +527,13 @@ def install_order(requirements) -> list:
     return result
 
 
-# What a sandbox gets when the package does not ask for a specific interpreter.
-# One step ahead of the minimum PartCAD itself supports.
-DEFAULT_PYTHON_VERSION = Default("3.11")
+# What a sandbox gets when the package does not ask for a specific interpreter:
+# the newest Python the whole default stack is built for. What runs best is what
+# is chosen for whoever did not choose, and a newer one is supported for longer.
+#
+# A factory whose sandbox cannot be on it says which it can be on instead, and is
+# the only one to: see DEFAULT_PYTHON_VERSION_CADQUERY.
+DEFAULT_PYTHON_VERSION = Default("3.14")
 
 # cadquery 2.8 requires Python 3.11 or newer.
 MIN_PYTHON_VERSION_CADQUERY = "3.11"
@@ -546,20 +556,43 @@ MIN_PYTHON_VERSION_SAFE_PATH = "3.11"
 # named no version that there is one of. The floor above is a different kind of
 # thing: it belongs to CadQuery alone.
 #
-# This is one number for every platform, and on one of them it is a version too
-# high. Three of the things a CAD sandbox installs stop at cp313 on Intel macOS:
-# nlopt (see NLOPT above), and numba and llvmlite, which 'cadquery' pulls in and
-# which runtime_python.PLATFORM_CONSTRAINTS caps there for the same reason. It is
-# those three and not the CAD kernel: cadquery-ocp 7.9.3.1.1 does publish a cp314
-# Intel macOS wheel. That is worth knowing before reaching for the obvious-looking
-# fix of building and shipping a wheel of our own for the gap, because one such
-# wheel would move the failure from the first of the three to the second, which is
-# precisely what capping nlopt alone did.
+# One number for every platform; CadQuery's is another on one of them, and is
+# MAX_PYTHON_VERSION_CADQUERY.
 #
 # Bump this together with PINNED_REQUIREMENTS, not separately. There is a test
 # that it stays at or above MIN_PYTHON_VERSION_CADQUERY, which is the only part
 # of "keep it honest" a test can check; the rest is reading the wheel lists.
 MAX_PYTHON_VERSION_CAD = "3.14"
+
+
+def is_intel_macos() -> bool:
+    """Whether this interpreter is a macOS x86_64 one, which is what decides the wheels pip looks for.
+
+    True of an Intel interpreter under Rosetta on Apple silicon as well: it is
+    given Intel wheels.
+    """
+    return sys.platform == "darwin" and platform.machine() == "x86_64"
+
+
+# The newest Python CadQuery is built for: the stack's, except on Intel macOS.
+# Three of the things it installs stop at cp313 there: nlopt (see NLOPT above),
+# and numba and llvmlite, which runtime_python.PLATFORM_CONSTRAINTS caps there for
+# the same reason. It is those three and not the CAD kernel: cadquery-ocp
+# 7.9.3.1.1 does publish a cp314 Intel macOS wheel. That is worth knowing before
+# reaching for the obvious-looking fix of building and shipping a wheel of our own
+# for the gap, because one such wheel would move the failure from the first of the
+# three to the second, which is precisely what capping nlopt alone did.
+MAX_PYTHON_VERSION_CADQUERY_INTEL_MACOS = "3.13"
+MAX_PYTHON_VERSION_CADQUERY = MAX_PYTHON_VERSION_CADQUERY_INTEL_MACOS if is_intel_macos() else MAX_PYTHON_VERSION_CAD
+
+# What the factories that run CadQuery are given where no Python was asked for:
+# the newest it is built for on this machine. In a container as well, which on an
+# Intel Mac could be on 3.14: one answer for a machine, whichever sandbox it uses.
+DEFAULT_PYTHON_VERSION_CADQUERY = (
+    Default(MAX_PYTHON_VERSION_CADQUERY, maximum=MAX_PYTHON_VERSION_CADQUERY)
+    if MAX_PYTHON_VERSION_CADQUERY != DEFAULT_PYTHON_VERSION
+    else DEFAULT_PYTHON_VERSION
+)
 
 # The oldest Python these pins have a wheel for, which is ocp-tessellate's floor
 # (3.4.1 declares 3.10 and newer). Below it a sandbox is given none of the stack,
@@ -626,7 +659,8 @@ def resolve_python_version(asked: Optional[str], default: str = DEFAULT_PYTHON_V
     machine has, and never to one older than the 'minimum' it carries.
 
     A 'Default' resolved once is resolved again against another default, so that
-    what a package's is can be narrowed by a script that cannot run on it.
+    what a package's is can be narrowed by a script that cannot run on it (see
+    DEFAULT_PYTHON_VERSION_CADQUERY).
     """
     minimum = asked.minimum if isinstance(asked, Default) else None
     if asked is None or isinstance(asked, Default):
@@ -646,7 +680,7 @@ def resolve_python_version(asked: Optional[str], default: str = DEFAULT_PYTHON_V
             components = _parsed(version)
             minimum = ".".join(str(each) for each in (*components[:-1], components[-1] + 1))
     if minimum is None or is_at_least(default, minimum):
-        return Default(default, minimum=minimum)
+        return Default(default, minimum=minimum, maximum=getattr(default, "maximum", None))
     return Default(minimum, minimum=minimum)
 
 
@@ -919,17 +953,21 @@ def environment_cache_key(interpreter: str, version: str, requirements, image: O
     return key
 
 
-def unavailable(requirement: str, python_version: str) -> Optional[str]:
+def unavailable(requirement: str, python_version: str, here: bool = True) -> Optional[str]:
     """Why 'requirement' cannot be had on 'python_version', where it is a default of the CAD stack; None otherwise.
 
     Only a default, because only what PartCAD chose is known here: what somebody
-    asked for is pip's to find or not.
+    asked for is pip's to find or not. 'here' is whether that Python is one of this
+    machine's, and not a container's.
     """
     name = distribution_name(requirement)
     if not isinstance(requirement, Default) or name not in _DEFAULT_BY_DISTRIBUTION:
         return None
-    oldest = MIN_PYTHON_VERSION_CADQUERY if name == distribution_name(CADQUERY) else MIN_PYTHON_VERSION_CAD
-    newest = MAX_PYTHON_VERSION_CAD
+    oldest, newest = MIN_PYTHON_VERSION_CAD, MAX_PYTHON_VERSION_CAD
+    if name == distribution_name(CADQUERY):
+        oldest = MIN_PYTHON_VERSION_CADQUERY
+    if here and name in (distribution_name(CADQUERY), distribution_name(NLOPT)):
+        newest = MAX_PYTHON_VERSION_CADQUERY
     try:
         version = major_minor(python_version)
         if is_at_least(version, oldest) and is_at_least(newest, version):

@@ -100,6 +100,49 @@ def test_a_default_that_was_narrowed_is_kept(ctx):
     assert ctx.get_python_runtime(sandbox_versions.Default("3.10")).version == "3.10"
 
 
+@pytest.mark.parametrize("asked, expected", [(None, "3.13"), (">=3.12", "3.13"), ("3.14", "3.14"), ("3.12", "3.12")])
+def test_cadquery_runs_on_the_newest_python_it_is_built_for(tmp_path, asked, expected, monkeypatch):
+    """On an Intel Mac that is not the default everything else runs on; its shapes are cached as everybody's are."""
+    from partcad.part_factory_cadquery import PartFactoryCadquery
+    from partcad.sketch_factory_cadquery import SketchFactoryCadquery
+    from partcad.sketch_factory_dxf import SketchFactoryDxf
+
+    narrowed = sandbox_versions.Default("3.13", maximum="3.13")
+    for factory in (PartFactoryCadquery, SketchFactoryCadquery, SketchFactoryDxf):
+        assert factory.DEFAULT_PYTHON_VERSION is sandbox_versions.DEFAULT_PYTHON_VERSION_CADQUERY
+        monkeypatch.setattr(factory, "DEFAULT_PYTHON_VERSION", narrowed)
+    (tmp_path / "s.py").write_text("")
+    (tmp_path / "s.dxf").write_text("")
+    runs_on = []
+    get_python_runtime = pc.Context.get_python_runtime
+
+    def noted(self, version=None, *args, **kwargs):
+        made = get_python_runtime(self, version, *args, **kwargs)
+        runs_on.append(made.version)
+        return made
+
+    monkeypatch.setattr(pc.Context, "get_python_runtime", noted)
+    ctx = _context(tmp_path, "conda")
+    (tmp_path / "partcad.yaml").write_text(
+        ("pythonVersion: '%s'\n" % asked if asked else "")
+        + "parts:\n  cq: {type: cadquery, path: s.py}\n  b3d: {type: build123d, path: s.py}\n"
+        + "sketches:\n  drawn: {type: cadquery, path: s.py}\n  read: {type: dxf, path: s.dxf}\n"
+    )
+    ctx = pc.Context(str(tmp_path), search_root=False, user_config=ctx.user_config)
+    project = ctx.get_project(ctx.name)
+
+    def made(get, name):
+        runs_on.clear()
+        return get(name), runs_on[-1]
+
+    everybody = sandbox_versions.resolve_python_version(asked)
+    for get, name in ((project.get_part, "cq"), (project.get_sketch, "drawn"), (project.get_sketch, "read")):
+        shape, version = made(get, name)
+        assert version == expected
+        assert shape.environment_cache_key.startswith("python==%s;" % everybody)
+    assert made(project.get_part, "b3d")[1] == everybody
+
+
 @pytest.mark.parametrize("sandbox", ["none", "venv"])
 def test_a_default_is_the_python_the_host_has(tmp_path, sandbox, monkeypatch):
     """Where the sandbox runs one of the host's: it is of that one, and says so, in its directory's name too."""

@@ -77,9 +77,9 @@ machine. Anywhere else they use the machine's own GStreamer.
 
 ```shell
 docker build --target gstreamer \
-  --build-arg PYTHON_VERSION=3.11 \
+  --build-arg PYTHON_VERSION=3.14 \
   --build-arg PARTCAD_VERSION=0.8.58 \
-  -t partcad-container-python:3.11-gstreamer \
+  -t partcad-container-python:3.14-gstreamer \
   -f tools/containers/python/Dockerfile tools/containers
 ```
 
@@ -87,9 +87,9 @@ docker build --target gstreamer \
 
 ```shell
 docker build \
-  --build-arg PYTHON_VERSION=3.11 \
+  --build-arg PYTHON_VERSION=3.14 \
   --build-arg PARTCAD_VERSION=0.8.58 \
-  -t partcad-container-python:3.11 \
+  -t partcad-container-python:3.14 \
   -f tools/containers/python/Dockerfile tools/containers
 ```
 
