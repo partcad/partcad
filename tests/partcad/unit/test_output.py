@@ -1018,6 +1018,17 @@ def test_the_builtin_implementations_still_get_their_own_requirements(ctx):
     assert sandbox_versions.OCP in impl.python_requirements
 
 
+def test_an_implementation_on_cadquery_defaults_to_the_python_cadquery_is_built_for(ctx, monkeypatch):
+    """The 3MF exporter is one, and on an Intel Mac that is not the default of the rest."""
+    older = sandbox_versions.Default("3.13", maximum="3.13")
+    monkeypatch.setattr(sandbox_versions, "DEFAULT_PYTHON_VERSION_CADQUERY", older)
+    project, part = _part(ctx, "//produce_part_step", "bolt")
+    for file_type, expected in [("3mf", older), ("step", sandbox_versions.DEFAULT_PYTHON_VERSION)]:
+        impl, _ = part.output_getopts(ctx, file_type, project)
+        impl.project = ctx.get_project(output.BUILTIN_PACKAGES[output.EXPORT])
+        assert impl.python_version() == expected
+
+
 def test_no_file_type_chooses_how_it_is_handed_the_shape(ctx):
     """Every implementation is handed the shape both ways; none asks for one.
 

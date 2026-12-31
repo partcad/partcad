@@ -482,8 +482,8 @@ installed for a package's scripts, written as in ``requirements.txt``:
 .. code-block:: yaml
 
   pythonRequirements:
-    - bd_warehouse==0.3.0
-    - numpy==1.26.4
+    - bd_warehouse==0.4.0
+    - numpy==2.3.5
 
 Nothing has to be said for OCP, build123d, CadQuery and what they come with:
 PartCAD installs versions of its own choosing that are known to go together. A
@@ -494,8 +494,8 @@ package that names one of them, or a range of it, gets what it named.
 - Where it does not, the package's requirements are installed together into an
   environment of its own, and it is PartCAD's choices that give way:
   ``cadquery==2.7.0`` comes with the OCP that release is built for, and
-  ``numpy==1.26.4`` with the newest CadQuery that works with it. PartCAD says
-  which of its choices gave way.
+  ``build123d==0.15.0`` with the nanocct it is built on. PartCAD says which of
+  its choices gave way.
 - Requirements that cannot be met together are an error, with what ``pip`` said of
   them, and so is a version that does not exist.
 

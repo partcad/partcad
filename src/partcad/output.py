@@ -1558,14 +1558,23 @@ class Implementation:
         Where the implementing package says nothing, the answer is a fixed
         default rather than the interpreter PartCAD itself runs on: the latter
         would scatter the render sandbox across versions depending on how the
-        user installed PartCAD.
+        user installed PartCAD. One that asks for CadQuery gets the default that
+        CadQuery is built for (see 'sandbox_versions.DEFAULT_PYTHON_VERSION_CADQUERY').
         """
         declared = self._declared("pythonVersion")
         if not declared and self.proxied is not None:
             return self.proxied.python_version()
         # A range is one here too: "'>=3.12'" is the default where that will do.
+        with_cadquery = any(
+            sandbox_versions.distribution_name(requirement) == "cadquery" for requirement in self.python_requirements
+        )
         return sandbox_versions.resolve_python_version(
-            declared or getattr(self.project, "python_version_declared", None) or None
+            declared or getattr(self.project, "python_version_declared", None) or None,
+            default=(
+                sandbox_versions.DEFAULT_PYTHON_VERSION_CADQUERY
+                if with_cadquery
+                else sandbox_versions.DEFAULT_PYTHON_VERSION
+            ),
         )
 
     @property

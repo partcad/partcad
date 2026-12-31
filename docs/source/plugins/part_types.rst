@@ -65,7 +65,7 @@ Writing one
       kind: wrapper              # the default, and currently the only kind
       path: box_wrapper.py       # "<name>.py" if left out
       pythonRequirements:        # what this script's sandbox needs
-        - build123d==0.9.1
+        - build123d==0.12.0
 
   parts:
     demo:
