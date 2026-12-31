@@ -77,8 +77,9 @@ export interface Surface {
     dispose(): void;
     /**
      * Clip everything drawn to the side each plane's normal points to, or stop
-     * (none): the renderer's own planes, which only WebGL has. WebGPU clips by a
-     * group in the scene instead, and the painter does not clip at all.
+     * (none): the renderer's own planes, which only WebGL has - all but the
+     * scene's children marked UNCLIPPED. WebGPU clips by a group in the scene
+     * instead, and the painter does not clip at all.
      */
     setClippingPlanes?(planes: THREE.Plane[]): void;
     /**
@@ -195,11 +196,12 @@ function webglSurface(options: SurfaceOptions): Surface | undefined {
     renderer.setClearColor(0x000000, 0);
     renderer.toneMapping = options.toneMapping ?? THREE.NoToneMapping;
     renderer.outputColorSpace = THREE.SRGBColorSpace;
+    let clipping: THREE.Plane[] = [];
     return {
         backend: 'webgl',
         domElement: renderer.domElement,
         setSize: (width, height) => renderer.setSize(width, height, false),
-        render: (scene, camera) => renderer.render(scene, camera),
+        render: (scene, camera) => renderClipped(renderer, scene, camera, clipping),
         setAnimationLoop: (callback) => renderer.setAnimationLoop(callback),
         info: renderer.info,
         dispose: () => {
@@ -207,12 +209,59 @@ function webglSurface(options: SurfaceOptions): Surface | undefined {
             renderer.dispose();
         },
         setClippingPlanes: (planes) => {
-            renderer.clippingPlanes = planes;
+            clipping = planes;
         },
         // WebGL writes a clear colour as it is, in the canvas's colour space and
         // untouched by tone mapping, which it applies in each material's shader.
         setBackground: (rgb) => renderer.setClearColor(new THREE.Color(`rgb(${rgb.join(', ')})`), 1),
     };
+}
+
+/**
+ * Whether 'object', a child of a scene, is drawn whole while the rest is clipped:
+ * the grid and the axes, which a section cuts the model but not them.
+ */
+export const UNCLIPPED = 'unclipped';
+
+/**
+ * Draw 'scene' with WebGL clipped by 'planes': the renderer's planes clip all it
+ * draws, so the scene's children marked UNCLIPPED are drawn after the rest, in a
+ * second pass with no planes over the same depth - hidden by the model where it
+ * is in front of them, but not cut by the section.
+ */
+function renderClipped(
+    renderer: THREE.WebGLRenderer,
+    scene: THREE.Scene,
+    camera: THREE.Camera,
+    planes: THREE.Plane[],
+): void {
+    const whole =
+        planes.length === 0
+            ? []
+            : scene.children.filter((child) => child.visible && child.userData[UNCLIPPED] === true);
+    renderer.clippingPlanes = planes;
+    if (whole.length === 0) {
+        renderer.render(scene, camera);
+        return;
+    }
+    // Lights stay on in both passes, so that the lit materials keep their programs.
+    const rest = scene.children.filter(
+        (child) => child.visible && !whole.includes(child) && !(child as THREE.Light).isLight,
+    );
+    const autoClear = renderer.autoClear;
+    try {
+        whole.forEach((child) => (child.visible = false));
+        renderer.render(scene, camera);
+        whole.forEach((child) => (child.visible = true));
+        rest.forEach((child) => (child.visible = false));
+        renderer.clippingPlanes = [];
+        renderer.autoClear = false;
+        renderer.render(scene, camera);
+    } finally {
+        whole.forEach((child) => (child.visible = true));
+        rest.forEach((child) => (child.visible = true));
+        renderer.autoClear = autoClear;
+    }
 }
 
 /**

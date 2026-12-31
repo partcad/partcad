@@ -187,6 +187,7 @@ import {
     saveCam,
     editRequirement,
     saveChoices,
+    savePanelChoice,
     saveRendered,
     saveTo,
     sendMessage,
@@ -245,6 +246,8 @@ import {
     OpsReadMethod,
     OpsWriteMethod,
     OpsWrittenMessage,
+    PanelChoice,
+    PanelChoicesMessage,
     SectionShownMessage,
     ShowMessage,
     SimulationListData,
@@ -1470,6 +1473,9 @@ const sceneLoaded: Promise<Scene | undefined> = import(/* webpackMode: "eager" *
         scene.setAutoFit(view3d.autoFitting);
         // And the projection, should it have been chosen while this loaded.
         scene.setPerspective(view3d.projection === 'perspective');
+        // And the grid and the axes, should they have been ticked again while
+        // this loaded ('panelChoices').
+        applyPanelChoice();
         if (module.onCpu) {
             // Drawn by the CPU, the model does not turn on its own: a frame
             // every 16 ms is what the CPU cannot afford. The box
@@ -2343,10 +2349,28 @@ const view3d = new ViewPanel(
         onProjection: (projection) => scene?.setPerspective(projection === 'perspective'),
         onSection: (section) => onSectionChanged(section),
         onSectionPreview: (ranges) => previewSection(view3d, ranges),
-        onAnimate: (animate) => turn(animate),
-        onAutoFit: (autoFit) => scene?.setAutoFit(autoFit),
-        onOpacity: (opacity) => scene?.setOpacity(opacity),
+        onAnimate: (animate) => {
+            turn(animate);
+            keepPanelChoice('3d');
+            keepPanelChoice('cam');
+        },
+        onAutoFit: (autoFit) => {
+            scene?.setAutoFit(autoFit);
+            keepPanelChoice('3d');
+        },
+        onOpacity: (opacity) => {
+            scene?.setOpacity(opacity);
+            keepOpacity('3d');
+        },
         onExplode: (fraction, final) => explosion.slide(fraction, final),
+        onGrid: (planes) => {
+            scene?.setGrid(planes);
+            keepPanelChoice('3d');
+        },
+        onAxes: (on) => {
+            scene?.setAxes(on);
+            keepPanelChoice('3d');
+        },
         onExtraDetails: (on) => {
             extraDetails = on;
             redraw();
@@ -2359,6 +2383,7 @@ const view3d = new ViewPanel(
         autoFit: true,
         projection: 'perspective',
         extraDetails: true,
+        grid: true,
         ids: {
             animate: 'animate-checkbox',
             autoFit: 'autofit-checkbox',
@@ -2369,6 +2394,8 @@ const view3d = new ViewPanel(
             reset: 'view-reset-button',
             projection: 'projection-select',
             extraDetails: 'extra-details-checkbox',
+            grid: 'grid-',
+            axes: 'axes-checkbox',
         },
     },
 );
@@ -2411,13 +2438,118 @@ const viewCam = new ViewPanel(
         onProjection: (projection) => scene?.setPerspective(projection === 'perspective'),
         onSection: (section) => onSectionChanged(section),
         onSectionPreview: (ranges) => previewSection(viewCam, ranges),
-        onAnimate: (animate) => turn(animate),
-        onAutoFit: (autoFit) => scene?.setAutoFit(autoFit),
-        onOpacity: (opacity) => scene?.setOpacity(opacity),
+        onAnimate: (animate) => {
+            turn(animate);
+            keepPanelChoice('3d');
+            keepPanelChoice('cam');
+        },
+        onAutoFit: (autoFit) => {
+            scene?.setAutoFit(autoFit);
+            keepPanelChoice('cam');
+        },
+        onOpacity: (opacity) => {
+            scene?.setOpacity(opacity);
+            keepOpacity('cam');
+        },
+        onGrid: (planes) => {
+            scene?.setGrid(planes);
+            keepPanelChoice('cam');
+        },
+        onAxes: (on) => {
+            scene?.setAxes(on);
+            keepPanelChoice('cam');
+        },
     },
-    { target: true, animate: true, autoFit: true, projection: 'perspective' },
+    { target: true, animate: true, autoFit: true, projection: 'perspective', grid: true },
 );
 viewPanels.cam = viewCam;
+
+/** The tabs whose view panels' boxes are kept: the 3D view's two, and the Analysis tabs'. */
+type PanelTab = '3d' | 'cam' | SolvedTabId;
+
+/**
+ * Hand the host a panel's boxes, which it ticks again in the next Digital
+ * Thread: Grid and Axes; Animate, Auto-fit and Opacity on the 3D view's two; an
+ * analysis result's "Conditions and findings on the model" on an Analysis tab.
+ */
+function keepPanelChoice(tab: PanelTab): void {
+    const panel = viewPanels[tab];
+    if (panel === undefined) {
+        return;
+    }
+    const choice: PanelChoice = { planes: panel.gridPlanes, axes: panel.axesShown };
+    if (tab === '3d' || tab === 'cam') {
+        choice.animate = panel.animating;
+        choice.autoFit = panel.autoFitting;
+        choice.opacity = panel.opacityFraction;
+    } else {
+        choice.marks = caeResults[tab]?.marksOn ?? true;
+    }
+    savePanelChoice({ type: 'savePanelChoice', tab, choice });
+}
+
+/**
+ * Keep a tab's Opacity once its slider rests: it says every step it is dragged
+ * through, and each is not worth a write of the extension's state.
+ */
+const keepOpacity = (() => {
+    const waiting: Partial<Record<'3d' | 'cam', ReturnType<typeof setTimeout>>> = {};
+    return (tab: '3d' | 'cam'): void => {
+        clearTimeout(waiting[tab]);
+        waiting[tab] = setTimeout(() => {
+            waiting[tab] = undefined;
+            keepPanelChoice(tab);
+        }, 400);
+    };
+})();
+
+/** Tick the boxes as the host kept them, and draw what the panel on screen now says. */
+function onPanelChoices(choices: PanelChoicesMessage['choices']): void {
+    for (const tab of ['3d', 'cam', ...SOLVED_TABS] as PanelTab[]) {
+        const choice = choices[tab];
+        if (choice !== undefined) {
+            viewPanels[tab]?.setPanelChoice(choice);
+        }
+    }
+    // One view turns or does not, on whichever tab it is ('turn'): the 3D tab's
+    // box says it for both. Drawn by the CPU it starts still, whatever was left
+    // ticked on a machine that draws it otherwise.
+    const animate = (choices['3d']?.animate ?? view3d.animating) && scene?.onCpu !== true;
+    view3d.setAnimate(animate);
+    viewCam.setAnimate(animate);
+    applyPanelChoice();
+    // An analysis's result draws them on its mesh, and on every mesh after it.
+    for (const tab of SOLVED_TABS) {
+        const panel = viewPanels[tab];
+        if (panel !== undefined) {
+            caeResults[tab]?.setGrid(panel.gridPlanes);
+            caeResults[tab]?.setAxes(panel.axesShown);
+            panel.setGridSpacing(caeResults[tab]?.gridSpacing());
+            const marks = choices[tab]?.marks;
+            if (marks !== undefined) {
+                caeResults[tab]?.setMarks(marks);
+            }
+        }
+    }
+}
+
+/**
+ * Draw the view as the panel beside it says - its grid and axes, whether it
+ * turns, whether it fits and how see-through it is: the CAM tab's when that is where the view is, the
+ * 3D tab's otherwise. 'placeStage' does the same whenever the view moves
+ * between the two.
+ */
+function applyPanelChoice(): void {
+    const panel = drawnTab() === 'cam' ? viewCam : view3d;
+    if (scene !== undefined) {
+        scene.setGrid(panel.gridPlanes);
+        scene.setAxes(panel.axesShown);
+        panel.setGridSpacing(scene.gridSpacing());
+        scene.setAutoFit(panel.autoFitting);
+        scene.setOpacity(panel.opacityFraction);
+        scene.setAutoRotate(panel.animating && !scene.onCpu);
+    }
+}
 
 /**
  * Where the 2D tab's picture is to be looked at from, as its view panel set it;
@@ -2567,11 +2699,21 @@ for (const tab of SOLVED_TABS) {
             // clipped to the section until the cut arrives ('analysis.ts').
             onSection: (section) => caeViews[tab]?.setSection(section),
             onSectionPreview: (ranges) => previewAnalysisSection(tab, ranges),
+            onGrid: (planes) => {
+                result?.setGrid(planes);
+                viewPanels[tab]?.setGridSpacing(result?.gridSpacing());
+                keepPanelChoice(tab);
+            },
+            onAxes: (on) => {
+                result?.setAxes(on);
+                keepPanelChoice(tab);
+            },
         },
-        { target: true, projection: 'perspective' },
+        { target: true, projection: 'perspective', grid: true },
     );
     if (result !== undefined) {
         result.onViewChange = throttled(() => updateAnalysisPanel(tab));
+        result.onMarks = () => keepPanelChoice(tab);
     }
 }
 
@@ -2719,6 +2861,7 @@ function updateAnalysisPanel(tab: SolvedTabId): void {
         return;
     }
     panel.setCapabilities(capabilitiesOf(tab));
+    panel.setGridSpacing(result.gridSpacing());
     // What the sliders span: the whole result, which is the part - or, for CFD,
     // the fluid filling it. Only said again when it changed, since saying it
     // puts the sliders back where the section has them.
@@ -2802,6 +2945,8 @@ function capabilitiesOf(tab: TabId): ViewCapabilities {
             opacity: failed ?? true,
             explode,
             extraDetails: tab === '3d' ? extra : undefined,
+            // On what is shown, through its origin: nothing shown, no grid.
+            grid: viewing,
         };
     }
     if (tab === '2d') {
@@ -2854,6 +2999,8 @@ function capabilitiesOf(tab: TabId): ViewCapabilities {
             viewpoint: viewing,
             projection: viewing,
             section: cutting,
+            // Through PartCAD's origin, on a result drawn in its frame.
+            grid: viewing,
             animate: 'An analysis result holds still: its colours are the answer, to be read',
             opacity: 'An analysis result is drawn in the colours the solver gave it, which are the answer',
         };
@@ -3237,13 +3384,16 @@ function placeStage(tab: '3d' | 'cam'): void {
     }
     save3d.hidden = tab !== '3d';
     // The panel beside it is what the view does now: its projection, its
-    // fitting and its opacity, which the other tab's may have left otherwise.
+    // fitting, its opacity, its grid and its axes, which the other tab's may have left otherwise.
     // Not whether it turns, which the two boxes say together ('turn').
     const panel = viewPanels[tab];
     if (panel !== undefined && scene !== undefined) {
         scene.setPerspective(panel.projection === 'perspective');
         scene.setAutoFit(panel.autoFitting);
         scene.setOpacity(panel.opacityFraction);
+        scene.setGrid(panel.gridPlanes);
+        scene.setAxes(panel.axesShown);
+        panel.setGridSpacing(scene.gridSpacing());
         panel.setViewpoint(scene.viewpoint());
     }
 }
@@ -4061,6 +4211,9 @@ async function show(message: ShowMessage): Promise<void> {
         }
         view3d.setViewpoint(view.viewpoint());
         viewCam.setViewpoint(view.viewpoint());
+        // How big the grid's cells came out, for what just arrived.
+        view3d.setGridSpacing(view.gridSpacing());
+        viewCam.setGridSpacing(view.gridSpacing());
         // The same object again, drawn otherwise than the tab on screen says -
         // an edit saved shows it whole, as the box starts out - and the tab on
         // screen draws it: draw it as it says.
@@ -4254,6 +4407,8 @@ function clear(): void {
     awaiting.clear();
     requested.clear();
     scene?.clearGeometry();
+    view3d.setGridSpacing(undefined);
+    viewCam.setGridSpacing(undefined);
     objectTree.clear();
     for (const tab of RENDER_TABS) {
         renderTrees[tab]?.clear();
@@ -5683,6 +5838,8 @@ window.addEventListener('message', (event: MessageEvent<HostMessage>) => {
         } else if (message.button !== undefined) {
             spaceMouse.spacenavButton(message.button, message.pressed === true);
         }
+    } else if (message.type === 'panelChoices') {
+        onPanelChoices(message.choices);
     } else if (message.type === 'updateConfig') {
         (window as any).partcadConfig = message.config;
         // A setting of the look may be what changed: every pane looks again.

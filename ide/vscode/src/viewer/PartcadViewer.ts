@@ -36,6 +36,7 @@ import { linkedFile } from './links';
 import { NO_IDENTITY, OPS_COMMANDS, OPS_TABS, OpsRequest, gitIdentity, opsArgs, refusalOf } from './operations';
 import { detailsBytes, feedForPanel, filesAsBytes } from './payloads';
 import { GltfPayload, MSG_CLEAR, MSG_SHOW, ViewerMessage, ViewerNode, glbOf } from './protocol';
+import { readPanelChoices, rememberPanelChoice } from './panelChoices';
 import { SpacenavClient } from './spacenav';
 
 /**
@@ -508,7 +509,14 @@ export class PartcadViewer implements vscode.Disposable {
      */
     private readonly inFlight = new InFlight();
 
-    constructor(private readonly extensionUri: vscode.Uri) {
+    /**
+     * 'memento' is where the view panels' boxes are kept between windows: the
+     * extension's 'globalState'. Left out, they are not kept ('panelChoices.ts').
+     */
+    constructor(
+        private readonly extensionUri: vscode.Uri,
+        private readonly memento?: vscode.Memento,
+    ) {
         // What PartCAD is doing, drawn as the panel's banners whenever it changes.
         const stopActivity = activity.onChange(() => this.postActivitySoon());
         this.disposables.push(
@@ -2217,6 +2225,7 @@ export class PartcadViewer implements vscode.Disposable {
                     directory?: string | null;
                     within?: string[];
                     text?: string;
+                    choice?: unknown;
                 } & Partial<ViewerStateReply>,
             ) => {
                 if (message.type === 'state') {
@@ -2252,6 +2261,13 @@ export class PartcadViewer implements vscode.Disposable {
                     // posted to the one before it - or to it, before it listened.
                     this.ledger.clear();
                     this.postSpaceMouseState();
+                    // The view panels' boxes, as they were left in the last one.
+                    if (this.memento !== undefined) {
+                        void this.panel?.webview.postMessage({
+                            type: 'panelChoices',
+                            choices: readPanelChoices(this.memento),
+                        });
+                    }
                     // What it was reading into the 3D view is gone with the
                     // webview before it; what PartCAD is doing is sent afresh.
                     this.endWebviewWork();
@@ -2301,6 +2317,14 @@ export class PartcadViewer implements vscode.Disposable {
                 } else if (message.type === 'openSource') {
                     if (message.path) {
                         void this.openSource(message.path);
+                    }
+                } else if (message.type === 'savePanelChoice') {
+                    if (this.memento !== undefined) {
+                        void rememberPanelChoice(this.memento, message.tab, message.choice).then((kept) => {
+                            if (!kept) {
+                                traceVerbose(`Digital Thread: not a view panel choice for '${message.tab}'`);
+                            }
+                        });
                     }
                 } else if (message.type === 'saveChoices') {
                     if (message.object) {
