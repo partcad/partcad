@@ -339,7 +339,8 @@ def _edge_parameters(curve, length, step):
     count = max(2, int(math.ceil(length / step)) + 1)
     first, last = curve.FirstParameter(), curve.LastParameter()
     try:
-        uniform = GCPnts_UniformAbscissa(curve, count)
+        # By name: OCP 8 takes a number there for the length between two points.
+        uniform = GCPnts_UniformAbscissa(curve, theNbPoints=count)
         if uniform.IsDone() and uniform.NbPoints() >= 2:
             return [uniform.Parameter(i) for i in range(2, uniform.NbPoints())]
     except Exception:  # pylint: disable=broad-except

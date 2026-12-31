@@ -33,4 +33,6 @@ Which OpenCASCADE a wrapper finds itself with, and how it calls it. A note of [s
 
 - **What OCP 8 cannot say.** `BRepCheck_Result.Status()` raises a `TypeError` there: the list it returns has no type
   registered. `occt_compat.check_statuses` answers with the analyzer's verdict on the piece instead, so a defect is
-  found and is `CheckFail` rather than what it is.
+  found and is `CheckFail` rather than what it is. And it tells two overloads apart that take a number each by neither
+  being an `int`: `GCPnts_UniformAbscissa(curve, 61)` is 61 mm between two points there and 61 points in OCP 7. Name the
+  argument (`theNbPoints=61`), or the answer is another one and no error.

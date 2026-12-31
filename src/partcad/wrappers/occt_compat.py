@@ -164,7 +164,7 @@ def is_occt(value) -> bool:
     return type(value).__module__.split(".")[0] in BINDINGS
 
 
-# Which names were looked up, and are this module's own from then on.
+# Which names this module made, and holds from then on.
 _found: set = set()
 
 
@@ -173,20 +173,25 @@ def __getattr__(name: str) -> Any:
     # What Python itself asks a module for ('__path__'), and what is no name of OCCT's.
     if name.startswith("_"):
         raise AttributeError("module '%s' has no attribute '%s'" % (__name__, name))
-    value = _look_up(name)
-    globals()[name] = value
+    made = _made(name)
+    if made is None:
+        # Not kept: it is the binding's own to say what the name is.
+        return _of_its_package(name)
+    # Kept, so that there is one of it for whoever compares.
+    globals()[name] = made
     _found.add(name)
-    return value
+    return made
 
 
-def _look_up(name: str) -> Any:
+def _made(name: str) -> Any:
+    """What stands for 'name' here where the binding's own may not do; None for any other name."""
     if name == "TopoDS":
         return _casts()
     if name in _BOUNDS:
         return _box(name)
     if name in _IN_OCP_8:
         return _collection(name)
-    return _of_its_package(name)
+    return None
 
 
 def _of_its_package(name: str) -> Any:

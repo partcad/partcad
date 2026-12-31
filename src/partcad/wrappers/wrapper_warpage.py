@@ -430,7 +430,8 @@ def _edge(edge, index, spacing):
     if length <= 1e-6:
         return None
     count = min(max(int(math.ceil(length / spacing)) + 1, 5), 2000)
-    even = GCPnts_UniformAbscissa(curve, count)
+    # By name: OCP 8 takes a number there for the length between two points.
+    even = GCPnts_UniformAbscissa(curve, theNbPoints=count)
     if not even.IsDone():
         return None
     points, tangents = [], []

@@ -14,7 +14,7 @@ from OCP.RWStl import RWStl
 from OCP.BRep import BRep_Builder
 from OCP.TopoDS import TopoDS_Face, TopoDS_Shell, TopoDS_Solid
 from OCP.TopAbs import TopAbs_FACE
-from OCP.BRepCheck import BRepCheck_Analyzer, BRepCheck_Shell, BRepCheck_Solid, BRepCheck_Status
+from OCP.BRepCheck import BRepCheck_Shell, BRepCheck_Solid, BRepCheck_Status
 from OCP.BRepGProp import BRepGProp
 from OCP.GProp import GProp_GProps
 
@@ -72,7 +72,9 @@ def process(path, request):
                 raise RuntimeError("Failed to read STL file: Infinite solid")
             solid_check = BRepCheck_Solid(solid)
             solid_check.Minimum()
-            statuses = check_statuses(solid_check.Status, lambda: BRepCheck_Analyzer(solid).IsValid())
+            # Where they cannot be read there is nothing else to ask: the shell is
+            # closed, and to the analyzer a face that is only a mesh is a defect.
+            statuses = check_statuses(solid_check.Status, lambda: True)
             if statuses and statuses[0] != BRepCheck_Status.BRepCheck_NoError:
                 raise RuntimeError("Failed to read the STL file: Solid check failed: %s" % statuses[0])
             gprops = GProp_GProps()

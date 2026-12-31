@@ -264,3 +264,28 @@ def test_statuses_that_cannot_be_read_are_the_verdict_alone(compat):
     assert compat.check_statuses(lambda: iter(["one", "two"]), lambda: False) == ["one", "two"]
     assert compat.check_statuses(unreadable, lambda: True) == []
     assert compat.check_statuses(unreadable, lambda: False) == [BRepCheck_CheckFail]
+
+
+def test_how_many_points_are_asked_for_by_name():
+    """OCP 8 reads a bare number there as the length between two points, and answers with other points and no error."""
+    calls = [
+        ("%s:%d" % (path.relative_to(SOURCES), node.lineno), len(node.args), [each.arg for each in node.keywords])
+        for folder in ("wrappers", "builtin")
+        for path in sorted((SOURCES / folder).rglob("*.py"))
+        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8")))
+        if isinstance(node, ast.Call) and getattr(node.func, "id", None) == "GCPnts_UniformAbscissa"
+    ]
+    assert calls
+    assert not [where for where, positional, named in calls if positional != 1 or not named]
+
+
+def test_a_name_is_the_bindings_own_whenever_it_is_asked_for(monkeypatch):
+    """What is patched in the binding is seen by who asked before, and is not kept for who asks after."""
+    if occt_compat.is_nanocct():
+        pytest.skip("patched in OCP here")
+    package = occt_compat.package("BRepMesh")
+    own = occt_compat.BRepMesh_IncrementalMesh
+    with monkeypatch.context() as patched:
+        patched.setattr(package, "BRepMesh_IncrementalMesh", "another")
+        assert occt_compat.BRepMesh_IncrementalMesh == "another"
+    assert occt_compat.BRepMesh_IncrementalMesh is own
