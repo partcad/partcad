@@ -297,6 +297,17 @@ class Session:
                 for turn in [turn for turn, ctx in list(client.contexts.items()) if ctx is dropped]:
                     client.contexts.pop(turn, None)
 
+    def drop_contexts_beside(self, ctx) -> None:
+        """Let go of every other warm context of the workspace 'ctx' is of: one for each directory and configuration.
+
+        For what changed without a file of the workspace to say so, which is how
+        a warm context notices everything else ('Context.reload_changed_packages').
+        """
+        with self._contexts_lock:
+            beside = [i for i, each in self.contexts.items() if each is not ctx and each.root_path == ctx.root_path]
+            for context_id in beside:
+                self.drop_context(context_id)
+
     def drop_contexts(self) -> None:
         """Let go of every warm context there is, whoever had it made."""
         with self._contexts_lock:

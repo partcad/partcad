@@ -53,9 +53,18 @@ def _square(layout, x, y, size, layer="0"):
 def _declared(tmp_path, draw, drawn_in=ezdxf.units.MM, **declaration):
     """A package declaring the drawing 'draw' makes, saved in 'drawn_in' ($INSUNITS), and its context."""
     tmp_path.mkdir(parents=True, exist_ok=True)
-    document = ezdxf.new("R2010", units=drawn_in)
-    draw(document)
-    document.saveas(tmp_path / "drawing.dxf")
+    # Stamped with the clock and fresh GUIDs, as ezdxf does by default, so that
+    # no run finds the sketch in the cache: one that is there is not read again,
+    # and says nothing of what was wrong with the drawing. A test that ran
+    # 'render_dxf.py' in this process may have left the fixed stamps on.
+    before = ezdxf.options.write_fixed_meta_data_for_testing
+    ezdxf.options.write_fixed_meta_data_for_testing = False
+    try:
+        document = ezdxf.new("R2010", units=drawn_in)
+        draw(document)
+        document.saveas(tmp_path / "drawing.dxf")
+    finally:
+        ezdxf.options.write_fixed_meta_data_for_testing = before
     (tmp_path / "partcad.yaml").write_text(
         yaml.safe_dump({"name": "//test", "sketches": {"drawing": {"type": "dxf", **declaration}}})
     )

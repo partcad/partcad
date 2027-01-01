@@ -316,6 +316,11 @@ def _release(error: BaseException) -> None:
 # ends, however it ends, so a claim file nobody holds locked is one a process
 # that went away left behind, and is removed by whoever finds it.
 _CLAIMS_SUFFIX = ".claims"
+
+# The commit a branch was last followed to past its copy, which another context
+# claimed (see 'ProjectFactoryGit._followed_commit'), in '<copy>.followed'.
+_FOLLOWED_SUFFIX = ".followed"
+
 # The claims this process holds, so that finding one of them on disk is known
 # to be about another context here, which may be garbage not yet collected.
 _claims_here = weakref.WeakValueDictionary()
@@ -1026,6 +1031,14 @@ def cache_dir_name(repo_url, name) -> str:
     return repo_hash
 
 
+def copy_commit(cache_path) -> str | None:
+    """The commit the copy at 'cache_path' is at; None if there is no copy to read it from."""
+    try:
+        return str(pygit2.Repository(cache_path).head.target)
+    except GIT_ERRORS:
+        return None
+
+
 def overridden_url(user_config, url: str) -> str:
     """'url' as 'dependencies.overrides.url' in the user configuration rewrites it.
 
@@ -1305,6 +1318,9 @@ class ProjectFactoryGit(pf.ProjectFactory, GitImportConfiguration):
                 with telemetry.start_as_current_span("*ProjectFactoryGit._clone_or_update_repo.{Remote.fetch}"):
                     fetched = _fetch(repo, revision, user_config=self.ctx.user_config)
                     repo.reset(fetched, ResetMode.HARD)
+            if self._follows_branch():
+                # The copy is where the branch is again, whatever it was followed to past it.
+                self._forget_followed(cache_path)
         self.ctx.stats_git_ops += 1
 
         after = repo.head.target
@@ -1396,6 +1412,70 @@ class ProjectFactoryGit(pf.ProjectFactory, GitImportConfiguration):
         branch = self.import_revision or default_branch_of(heads)
         return branch_commit(heads, branch) if branch else None
 
+    def _follows_branch(self) -> bool:
+        """Whether this dependency is at the branch its copy is named after, and not at a pin: a commit, or a tag."""
+        return self.import_revision == self.import_cache_name and not looks_like_commit_id(self.import_revision or "")
+
+    def _followed_commit(self, branch_path):
+        """The commit this dependency's branch was last followed to past its copy, 'branch_path'; None if it was not.
+
+        A refresh of a branch whose copy another context claims leaves that copy
+        where it is and downloads the tip into one named after the commit. No
+        pin names that commit, so without this record the next load would go
+        back to the claimed copy, and the update would last only as long as the
+        context that ran it.
+
+        A copy that is not there is about to be downloaded at where the branch
+        is now, which whatever was recorded beside the one before it is not.
+
+        A dependency with a pin neither uses the record nor ends it: the copy it
+        shares with the branch is then at the pin, which may be older.
+        """
+        if not self._follows_branch():
+            return None
+        if not os.path.exists(os.path.join(branch_path, ".partcad.git.cloned")):
+            self._forget_followed(branch_path)
+            return None
+        try:
+            with open(branch_path + _FOLLOWED_SUFFIX, "r", encoding="utf-8") as f:
+                commit = f.read().strip()
+        except (OSError, UnicodeDecodeError):
+            return None
+        return commit if looks_like_commit_id(commit) else None
+
+    def _forget_followed(self, branch_path) -> None:
+        """Have later loads use the branch's own copy again."""
+        try:
+            os.remove(branch_path + _FOLLOWED_SUFFIX)
+        except FileNotFoundError:
+            pass
+        except OSError as e:
+            pc_logging.warning("Could not remove %s%s: %s" % (branch_path, _FOLLOWED_SUFFIX, e))
+
+    def _record_followed(self, branch_path, left_at, cache_path) -> None:
+        """Have later loads use the commit the branch was just followed to, if 'cache_path' did get to it.
+
+        'left_at' is the commit the branch's own copy was at when it could not be
+        moved. Let go of since, it may have been refreshed by another context,
+        to where the branch is or further than this one got: then that is what
+        later loads use. Read and written under the lock a refresh of it takes.
+        """
+        if not os.path.exists(os.path.join(cache_path, ".partcad.git.cloned")) or not self._at_revision(cache_path):
+            return
+        record_path = branch_path + _FOLLOWED_SUFFIX
+        written_path = "%s.%s" % (record_path, uuid.uuid4().hex)
+        with get_cache_lock(os.path.basename(branch_path)), FileLock(branch_path + ".lock"):
+            if copy_commit(branch_path) not in (left_at, self.import_revision):
+                return
+            try:
+                with open(written_path, "w", encoding="utf-8") as f:
+                    f.write(typing.cast(str, self.import_revision))
+                os.replace(written_path, record_path)
+            except OSError as e:
+                pc_logging.warning("Could not record where %s was updated to: %s" % (self.import_config_url, e))
+                with contextlib.suppress(OSError):
+                    os.remove(written_path)
+
     def _would_move(self, name, commit) -> bool:
         """Whether this dependency would move the copy named 'name' off 'commit', were it nobody else's."""
         if name != self.import_revision:
@@ -1443,7 +1523,9 @@ class ProjectFactoryGit(pf.ProjectFactory, GitImportConfiguration):
         commit's behind. The one exception is a copy another package is already
         built from at another commit - of this context, or of another one that
         claimed it (a daemon serving another workspace); that pin is then kept
-        in a copy named after the commit, the way every revision used to be.
+        in a copy named after the commit, the way every revision used to be. A
+        branch refreshed past such a copy has no pin to say where it got to, so
+        that is recorded beside the copy ('_followed_commit').
 
         Args:
           repo_url: URL of the Git repository to clone.
@@ -1457,18 +1539,32 @@ class ProjectFactoryGit(pf.ProjectFactory, GitImportConfiguration):
             cache_dir = os.path.join(self.ctx.user_config.internal_state_dir, "git")
         os.makedirs(cache_dir, exist_ok=True)
 
+        branch_path = os.path.join(cache_dir, cache_dir_name(repo_url, self.import_cache_name))
+        followed = self._followed_commit(branch_path)
+        if followed is not None and not (self._wants_refresh() and self.ctx.is_connected()):
+            # An update followed the branch past its copy: a pin on where it got
+            # to, as it was for the context that ran the update. The copy named
+            # after that commit is used if it is there, which needs no network.
+            self.import_revision = followed
+            if os.path.exists(os.path.join(cache_dir, cache_dir_name(repo_url, followed), ".partcad.git.cloned")):
+                self.import_cache_name = followed
+
         cache_path = self._prepare_copy(repo_url, cache_dir, self.import_cache_name)
         if cache_path is None and not looks_like_commit_id(self.import_revision or ""):
             # A branch to follow past a copy another context is built from: it
             # is followed as a pin on the commit the branch is at now - the copy
             # as it is if that is where it is, a copy named after the commit if
             # not - or, when where it is cannot be found out, not followed.
+            left_at = copy_commit(branch_path)
             tip = self._branch_tip(repo_url)
             if tip is None:
                 cache_path = self._prepare_copy(repo_url, cache_dir, self.import_cache_name, isolate=False)
             else:
                 self.import_revision = tip
                 cache_path = self._prepare_copy(repo_url, cache_dir, self.import_cache_name)
+                if cache_path is None:
+                    cache_path = self._prepare_copy(repo_url, cache_dir, tip)
+                self._record_followed(branch_path, left_at, cache_path)
         if cache_path is None:
             cache_path = self._prepare_copy(repo_url, cache_dir, self.import_revision)
 

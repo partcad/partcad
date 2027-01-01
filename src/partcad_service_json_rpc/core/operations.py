@@ -4498,6 +4498,9 @@ def update(session: "Session", params):
             # The files are read again after the pins are written, so a file
             # that does not parse is reported here as 'context.create' would.
             raise JsonRpcError(INVALID_CONFIG, "Invalid configuration file", data={"detail": str(e)}) from e
+        finally:
+            # See 'ops.deps_update'.
+            session.drop_contexts_beside(ctx)
     if ctx.stats_git_ops:
         session.emitter.info("Git operations: %s" % ctx.stats_git_ops)
     if stats["pinned"] or stats["current"]:

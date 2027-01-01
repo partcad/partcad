@@ -623,7 +623,15 @@ def deps_update(session: "Session", params):
             )
         package = project.name
     with pc.logging.Process("Update", package or "this"):
-        stats = pc.actions.package.update(ctx, package=package, names=names, recursive=recursive)
+        try:
+            stats = pc.actions.package.update(ctx, package=package, names=names, recursive=recursive)
+        finally:
+            # The other contexts of this workspace - a window's, a command's run
+            # in another directory of it - see a pin that moved in the
+            # 'partcad.yaml' it is in. A branch followed with no pin, or past it
+            # ('develIndex'), moves with no file to say so, and they would go on
+            # answering from what it was at.
+            session.drop_contexts_beside(ctx)
     if stats["pinned"] or stats["current"]:
         pc.logging.info(
             "Pinned %d tracked dependencies to the tip of their branch, %d were there already"

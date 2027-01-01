@@ -191,7 +191,14 @@ What a `partcad.yaml` declares and how it is read, checked and written, and how 
   load on its ordinary path, the check for an interrupted download included. `forceUpdate` stopped by a claim
   follows the branch as a pin on its tip for that load (`_branch_tip`, one `ls-remote`): the claimed copy if that
   is where the branch is, a commit-named copy if not, and — only when the tip cannot be found out, offline — the
-  claimed copy as it is, with a warning.
+  claimed copy as it is, with a warning. Where a refresh took a branch past a claimed copy is written to
+  `<copy>.followed`, and a load that follows the branch uses that commit: no `revision:` names it when the
+  dependency has none, or when `develIndex` replaced it, and the next load would otherwise go back to the claimed
+  copy, undoing the `pc update`. The next refresh of the copy itself to where the branch is, or a download of it
+  anew there, removes the record. A dependency with a pin, a commit or a tag, neither reads the record nor removes
+  it, although it may share the copy: what it leaves there is the pin, which may be older than the update.
+  The record is written under the lock of the branch's copy, and only while that copy is where the update found it:
+  one refreshed since may be further on.
   `develIndex` gets a copy of its own (`-devel`) so that toggling it never moves the `main` one.
 
   Removing a copy goes through `_remove_tree`, never a bare `shutil.rmtree(..., ignore_errors=True)`, because
