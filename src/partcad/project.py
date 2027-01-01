@@ -416,16 +416,35 @@ def _readme_cfg(render_cfg) -> dict:
     return cfg if isinstance(cfg, dict) else {}
 
 
-def _readme_picture_cfg(render_cfg) -> dict:
+def _readme_picture_cfg(render_cfg, *export_cfgs) -> dict:
     """An object's merged 'render:' configuration, with a file type for its picture in the package document.
 
     The one the configuration declares, and SVG where it declares none: a
     package that says nothing of pictures has not said that its document is to
-    list nothing. 'render_cfg' is the caller's own, and is not changed.
+    list nothing. That SVG is configured by 'export:' where it is declared there,
+    which is read for it as well and says where it is written ('prefix'):
+    'export_cfgs' are those sections, the package's and then the object's. None
+    of them is changed.
     """
     if any(image_format in render_cfg for image_format in ("svg", "png", "jpeg")):
         return render_cfg
-    return {**render_cfg, "svg": None}
+    export_cfg = {}
+    for cfg in export_cfgs:
+        if isinstance(cfg, dict) and "svg" in cfg:
+            export_cfg = render_cfg_merge(export_cfg, {"svg": copy.deepcopy(cfg["svg"])})
+    return {**render_cfg, "svg": export_cfg.get("svg")}
+
+
+def _readme_scratch_file(render_dir, test_path, number) -> str:
+    """Where in 'render_dir' a picture the document expects at 'test_path' is rendered: always inside it.
+
+    An absolute 'prefix', or one that leads out of the output directory, is not
+    followed: it says where 'pc design render' writes, and this is not its output.
+    """
+    path = os.path.normpath(test_path)
+    if os.path.isabs(path) or os.path.splitdrive(path)[0] or path.split(os.sep)[0] == os.pardir:
+        path = "picture-%d%s" % (number, os.path.splitext(path)[1])
+    return os.path.join(render_dir, path)
 
 
 def _readme_image_markup(src, name) -> str:
@@ -6390,18 +6409,18 @@ class Project(project_config.Configuration):
                     # added is what is missing, and rendering it says why.
                     pc_logging.debug("Could not prepare an object for the package document: %s" % outcome)
         passed_over = None
+        rendered = {}
         if render_missing:
             passed_over = await self._render_readme_pictures_async(
-                render_cfg, output_dir, scratch_dir, checkpoint=checkpoint
+                render_cfg, output_dir, scratch_dir, checkpoint=checkpoint, files=rendered
             )
 
         # The pictures of the page that is returned, and no others.
         images = {}
 
-        def located(src, test_path) -> bool:
-            for directory in (output_dir, scratch_dir):
-                file = os.path.join(directory, test_path)
-                if os.path.isfile(file):
+        def located(kind, name, src, test_path) -> bool:
+            for file in (os.path.join(output_dir, test_path), rendered.get((kind, name))):
+                if file is not None and os.path.isfile(file):
                     images[src] = file
                     return True
             return False
@@ -6411,7 +6430,7 @@ class Project(project_config.Configuration):
             render_cfg,
             output_dir,
             footer=False,
-            image_found=lambda kind, name, src, test_path: located(src, test_path),
+            image_found=located,
             packages=packages,
             passed_over=passed_over,
         )
@@ -6434,6 +6453,7 @@ class Project(project_config.Configuration):
         fast_only=True,
         render_opts=None,
         options_package=None,
+        files=None,
     ) -> set:
         """Render the pictures the package document needs and does not have yet, into 'render_dir'.
 
@@ -6461,11 +6481,16 @@ class Project(project_config.Configuration):
         'checkpoint' is called before each file type is rendered: where the
         daemon stops a request that is no longer wanted.
 
+        'files', a mapping, is for a reader that wants the pictures and not the
+        command's output: each is rendered to a file inside 'render_dir' whatever
+        its 'prefix' says, and the mapping is filled with that file, by
+        '(kind, name)'.
+
         Returns the objects with no picture that none was to be made of, each as
         '(kind, name)', so that the document passes over them without a warning.
         """
         # What is not there yet, by the file type that writes it and the kind of
-        # object: { format: { kind: [name, ...] } }.
+        # object, with where it is expected: { format: { kind: { name: path } } }.
         missing = {}
         directories = [output_dir or self.config_dir] + ([render_dir] if render_dir else [])
 
@@ -6473,7 +6498,7 @@ class Project(project_config.Configuration):
             if not any(os.path.isfile(os.path.join(directory, test_path)) for directory in directories):
                 fmt = self._README_IMAGE_FORMATS.get(os.path.splitext(test_path)[1].lower())
                 if fmt is not None:
-                    missing.setdefault(fmt, {}).setdefault(kind, []).append(name)
+                    missing.setdefault(fmt, {}).setdefault(kind, {})[name] = test_path
             return True
 
         # The lines are not used: this pass only finds out what is missing.
@@ -6487,6 +6512,12 @@ class Project(project_config.Configuration):
                 continue
             if checkpoint is not None:
                 checkpoint()
+            places = [{} for _ in shapes]
+            if files is not None:
+                for place, (kind, name, _shape) in zip(places, shapes):
+                    place["filepath"] = files[(kind, name)] = _readme_scratch_file(
+                        render_dir, by_kind[kind][name], len(files)
+                    )
             # Each the way 'render_async' writes one, and not through it: this
             # runs inside it for 'pc design render -t readme', whose package it is.
             await asyncio.gather(
@@ -6497,9 +6528,10 @@ class Project(project_config.Configuration):
                         project=self,
                         output_dir=render_dir,
                         options_package=options_package,
+                        **place,
                         **(render_opts or {}),
                     )
-                    for shape in shapes
+                    for place, (_kind, _name, shape) in zip(places, shapes)
                 )
             )
         return passed_over
@@ -6507,8 +6539,8 @@ class Project(project_config.Configuration):
     async def _readme_shapes_to_render_async(self, fmt, by_kind, fast_only=True, options_project=None) -> tuple:
         """Of the objects whose picture as 'fmt' is missing, which are rendered, and which are left out.
 
-        The shapes a run of 'pc design render -t <fmt>' over the package renders,
-        and the '(kind, name)' of each object it passes over.
+        What a run of 'pc design render -t <fmt>' over the package renders, each as
+        '(kind, name, shape)', and the '(kind, name)' of each object it passes over.
         """
         # A part on this loop: one an assembly materializes is built by its
         # asynchronous accessor (see 'get_part').
@@ -6534,7 +6566,7 @@ class Project(project_config.Configuration):
                 ):
                     left_out.add((kind, name))
                     continue
-                shapes.append(shape)
+                shapes.append((kind, name, shape))
         return shapes, left_out
 
     def readme_lines(
@@ -6756,7 +6788,7 @@ class Project(project_config.Configuration):
             # handed to every shape of the package below, so a shallow copy would
             # let one shape's settings leak into all the ones after it.
             render_cfg = render_cfg_merge(copy.deepcopy(render_cfg), config.get("render", None) or {})
-            render_cfg = _readme_picture_cfg(render_cfg)
+            render_cfg = _readme_picture_cfg(render_cfg, self.config_obj.get("export"), config.get("export"))
 
             path = None
             if "path" in config:

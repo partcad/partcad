@@ -136,9 +136,53 @@ def test_a_package_that_names_no_picture_type_is_pictured_as_svg(tmp_path, monke
 
     assert asked == [("plan", ["svg"])]
     assert "### plan" in page["lines"]
-    assert page["images"] == {"././plan.svg": os.path.join(str(scratch), ".", "plan.svg")}
+    assert page["images"] == {"././plan.svg": str(scratch / "plan.svg")}
     # What the package declares is not changed by asking.
     assert "svg" not in (project.config_obj.get("render") or {})
+
+
+@pytest.mark.parametrize("section", ["export", "render"])
+@pytest.mark.parametrize("prefix", ["pictures", "../pictures", "absolute"])
+def test_the_page_writes_its_pictures_nowhere_but_in_its_scratch_directory(tmp_path, monkeypatch, section, prefix):
+    """Whatever 'prefix' says, under 'render:' or under 'export:', which an SVG is configured by as well."""
+    if prefix == "absolute":
+        prefix = str(tmp_path / "pkg" / "pictures")
+    package, project = _package(
+        tmp_path,
+        "sketches:\n  plan:\n    type: basic\n    circle: 5\n%s:\n  svg:\n    prefix: %s\n" % (section, prefix),
+    )
+    scratch = tmp_path / "scratch" / "page"
+    scratch.mkdir(parents=True)
+
+    async def render_async(self, ctx, format_name, project=None, filepath=None, output_dir=None, **_):
+        # Where the real one writes it.
+        _, path = self.output_getopts(ctx, format_name[0], project, filepath, output_dir=output_dir)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w") as f:
+            f.write("<svg/>")
+
+    monkeypatch.setattr(Shape, "render_async", render_async)
+
+    page = _page(project, scratch)
+
+    assert "### plan" in page["lines"]
+    (file,) = page["images"].values()
+    assert os.path.realpath(file).startswith(os.path.realpath(scratch) + os.sep)
+    assert os.listdir(package) == ["partcad.yaml"]
+    assert sorted(os.listdir(tmp_path)) == ["pkg", "scratch"] and os.listdir(tmp_path / "scratch") == ["page"]
+
+
+def test_the_readme_links_the_picture_where_export_says_it_is_written(tmp_path):
+    """'pc design render -t readme' of a package whose SVG is configured under 'export:' alone."""
+    _, project = _package(
+        tmp_path, "sketches:\n  plan:\n    type: basic\n    circle: 5\nexport:\n  svg:\n    prefix: pictures\n"
+    )
+    asked = []
+
+    lines = project.readme_lines({}, None, image_found=lambda *found: asked.append(found) or True)
+
+    assert asked == [("sketch", "plan", "./pictures/plan.svg", os.path.join("pictures", "plan.svg"))]
+    assert "### plan" in lines
 
 
 def test_only_a_picture_that_should_have_been_there_is_warned_of(tmp_path, monkeypatch):
