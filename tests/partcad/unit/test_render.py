@@ -426,6 +426,8 @@ def test_a_parametrized_instance_is_not_a_section_of_its_own(tmp_path, monkeypat
 
     assert "plate;side=20" not in readme
     assert not [w for w in warnings if "plate;side=20" in w]
-    # The declared sketch is still reached - it is skipped here only because
-    # this package renders no images at all, which is what that warning is for.
-    assert [w for w in warnings if "Skipping rendering of plate:" in w]
+    # The declared sketch is listed, under the SVG a package that names no
+    # image file type is pictured as.
+    assert "### plate\n" in readme
+    assert "plate.svg" in readme
+    assert not [w for w in warnings if "Skipping rendering of plate:" in w]

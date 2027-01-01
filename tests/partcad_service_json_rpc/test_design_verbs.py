@@ -83,7 +83,7 @@ class Recorded:
             recorded.options.append(kwargs)
             return {}
 
-        def render_readme_async(project, render_cfg, output_dir):
+        def render_readme_async(project, render_cfg, output_dir, passed_over=None):
             recorded.readmes += 1
 
         def warning(message, *args):

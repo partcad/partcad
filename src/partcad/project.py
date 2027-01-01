@@ -416,6 +416,18 @@ def _readme_cfg(render_cfg) -> dict:
     return cfg if isinstance(cfg, dict) else {}
 
 
+def _readme_picture_cfg(render_cfg) -> dict:
+    """An object's merged 'render:' configuration, with a file type for its picture in the package document.
+
+    The one the configuration declares, and SVG where it declares none: a
+    package that says nothing of pictures has not said that its document is to
+    list nothing. 'render_cfg' is the caller's own, and is not changed.
+    """
+    if any(image_format in render_cfg for image_format in ("svg", "png", "jpeg")):
+        return render_cfg
+    return {**render_cfg, "svg": None}
+
+
 def _readme_image_markup(src, name) -> str:
     """The '<img>' markup for the projection of the shape called 'name', found at 'src'."""
     return '<img src="%s" alt="%s" style="%s">' % (src, name, pc_document.MARKDOWN_IMAGE_STYLE)
@@ -5634,12 +5646,13 @@ class Project(project_config.Configuration):
             if (documents and readmes) and (
                 (format == "readme" and not assemblies and not scenes) or (format is None and "readme" in render)
             ):
+                passed_over = None
                 if format == "readme":
                     # Asked for on its own, so nothing has rendered the pictures
                     # it lists its objects under: rendered on demand, where 'pc
                     # render' writes them. A run of every file type has just
                     # rendered them, and does not render twice what it could not.
-                    await self._render_readme_pictures_async(
+                    passed_over = await self._render_readme_pictures_async(
                         render,
                         output_dir,
                         output_dir,
@@ -5647,7 +5660,7 @@ class Project(project_config.Configuration):
                         render_opts=render_opts,
                         options_package=options_package,
                     )
-                self.render_readme_async(render, output_dir)
+                self.render_readme_async(render, output_dir, passed_over)
                 if tally is not None:
                     tally.documents += 1
                 if format == "readme":
@@ -6312,10 +6325,10 @@ class Project(project_config.Configuration):
             output_dir = self.config_dir
         return os.path.join(output_dir, _readme_cfg(render_cfg).get("path", "README.md"))
 
-    def render_readme_async(self, render_cfg, output_dir):
+    def render_readme_async(self, render_cfg, output_dir, passed_over=None):
         """Write the package document - what 'pc design render -t readme' writes - where 'render:' says."""
         path = self.readme_path(render_cfg, output_dir)
-        lines = self.readme_lines(render_cfg, output_dir)
+        lines = self.readme_lines(render_cfg, output_dir, passed_over=passed_over)
 
         lines = map(lambda s: s + "\n", lines)
 
@@ -6376,8 +6389,11 @@ class Project(project_config.Configuration):
                     # Listed as far as it can be: what preparing it would have
                     # added is what is missing, and rendering it says why.
                     pc_logging.debug("Could not prepare an object for the package document: %s" % outcome)
+        passed_over = None
         if render_missing:
-            await self._render_readme_pictures_async(render_cfg, output_dir, scratch_dir, checkpoint=checkpoint)
+            passed_over = await self._render_readme_pictures_async(
+                render_cfg, output_dir, scratch_dir, checkpoint=checkpoint
+            )
 
         # The pictures of the page that is returned, and no others.
         images = {}
@@ -6397,6 +6413,7 @@ class Project(project_config.Configuration):
             footer=False,
             image_found=lambda kind, name, src, test_path: located(src, test_path),
             packages=packages,
+            passed_over=passed_over,
         )
         # And the pictures the document links to itself, which no render makes:
         # one a 'desc:' or 'docs: intro:' shows, and an object's input 'images:'.
@@ -6417,14 +6434,15 @@ class Project(project_config.Configuration):
         fast_only=True,
         render_opts=None,
         options_package=None,
-    ) -> None:
+    ) -> set:
         """Render the pictures the package document needs and does not have yet, into 'render_dir'.
 
         The document lists an object only under a picture of it, which is where
         'pc design render' writes it ('readme_image_path', relative to 'output_dir', or
         to the package when that is None). One that is not in 'output_dir' or
         'render_dir' is rendered into 'render_dir' with the file type the
-        document asks for, exactly as 'pc design render' would render it - what 'pc
+        document asks for (SVG where the package declares none, see
+        '_readme_picture_cfg'), exactly as 'pc design render' would render it - what 'pc
         render -t readme' does before it writes the document, so that it lists
         every object rather than only those rendered by an earlier run, and the
         Contents tab before it shows the document, into a scratch directory.
@@ -6442,6 +6460,9 @@ class Project(project_config.Configuration):
         objects a file type is written for and how.
         'checkpoint' is called before each file type is rendered: where the
         daemon stops a request that is no longer wanted.
+
+        Returns the objects with no picture that none was to be made of, each as
+        '(kind, name)', so that the document passes over them without a warning.
         """
         # What is not there yet, by the file type that writes it and the kind of
         # object: { format: { kind: [name, ...] } }.
@@ -6457,9 +6478,11 @@ class Project(project_config.Configuration):
 
         # The lines are not used: this pass only finds out what is missing.
         self.readme_lines(render_cfg, output_dir, footer=False, image_found=found_or_missing)
+        passed_over = set()
         for fmt, by_kind in missing.items():
             options_project = self.ctx.get_project(options_package) if options_package else None
-            shapes = await self._readme_shapes_to_render_async(fmt, by_kind, fast_only, options_project)
+            shapes, left_out = await self._readme_shapes_to_render_async(fmt, by_kind, fast_only, options_project)
+            passed_over |= left_out
             if not shapes:
                 continue
             if checkpoint is not None:
@@ -6479,32 +6502,44 @@ class Project(project_config.Configuration):
                     for shape in shapes
                 )
             )
+        return passed_over
 
-    async def _readme_shapes_to_render_async(self, fmt, by_kind, fast_only=True, options_project=None) -> list:
-        """Of the objects whose picture as 'fmt' is missing, the ones a run of 'pc design render' over the package renders."""
+    async def _readme_shapes_to_render_async(self, fmt, by_kind, fast_only=True, options_project=None) -> tuple:
+        """Of the objects whose picture as 'fmt' is missing, which are rendered, and which are left out.
+
+        The shapes a run of 'pc design render -t <fmt>' over the package renders,
+        and the '(kind, name)' of each object it passes over.
+        """
         # A part on this loop: one an assembly materializes is built by its
         # asynchronous accessor (see 'get_part').
         getters = {"sketch": self.get_sketch, "assembly": self.get_assembly, "scene": self.get_scene}
         shapes = []
+        left_out = set()
         for kind, names in by_kind.items():
             # An interface is a set of ports, which no file type is written of:
             # its picture is there or it is not listed.
             if kind != "part" and kind not in getters:
+                left_out.update((kind, name) for name in names)
                 continue
             for name in names:
                 shape = await self.get_part_async(name) if kind == "part" else getters[kind](name)
                 if shape is None:
                     continue
-                if not self._should_render_format(fmt, self._output_cfg(shape, options_project), None, kind):
-                    continue
-                if self._excludes(shape, fmt, options_project):
-                    continue
-                if _unfinalized_reason(shape) is not None or (fast_only and fast_only_mod.leaves_out(shape)):
+                # Not asked whether the package declares 'fmt': the document
+                # asks for it, declared or not (see '_readme_picture_cfg').
+                if (
+                    self._excludes(shape, fmt, options_project)
+                    or _unfinalized_reason(shape) is not None
+                    or (fast_only and fast_only_mod.leaves_out(shape))
+                ):
+                    left_out.add((kind, name))
                     continue
                 shapes.append(shape)
-        return shapes
+        return shapes, left_out
 
-    def readme_lines(self, render_cfg, output_dir, footer=True, image_found=None, packages=None) -> list:
+    def readme_lines(
+        self, render_cfg, output_dir, footer=True, image_found=None, packages=None, passed_over=None
+    ) -> list:
         """The package document, as the lines of markdown 'render_readme_async' writes.
 
         Written of what the package declares, each object listed with the
@@ -6521,7 +6556,9 @@ class Project(project_config.Configuration):
         mapping, is filled with the link each local sub-package is listed under
         and the package it names, for the same reader: a link to a README.md
         is how a document on disk reaches another package, and not how
-        anything else does.
+        anything else does. 'passed_over' is what no picture was to be made of,
+        as '_render_readme_pictures_async' returns it: one of those with no
+        picture is passed over without the warning.
         """
         if output_dir is None:
             output_dir = self.config_dir
@@ -6684,11 +6721,22 @@ class Project(project_config.Configuration):
             the package so it can be asked for by name, and what is there
             depends on which checks ran in this process before the README was
             written ('Shape.artifact').
+
+            An instance of an enrich says its own name as its 'orig_name', once
+            it is made ('enrich.py'), so one is told by its name as well: it is
+            named with its parameters, after an object that is here too.
             """
+
+            def instance(name) -> bool:
+                base, _ = parse_parameterized_name(name)
+                return base != name and base in objects
+
             return sorted(
                 name
                 for name in objects
-                if objects[name].config.get("orig_name", name) == name and not getattr(objects[name], "artifact", False)
+                if objects[name].config.get("orig_name", name) == name
+                and not instance(name)
+                and not getattr(objects[name], "artifact", False)
             )
 
         def add_section(kind, name, display_name, shape, render_cfg):
@@ -6708,6 +6756,7 @@ class Project(project_config.Configuration):
             # handed to every shape of the package below, so a shallow copy would
             # let one shape's settings leak into all the ones after it.
             render_cfg = render_cfg_merge(copy.deepcopy(render_cfg), config.get("render", None) or {})
+            render_cfg = _readme_picture_cfg(render_cfg)
 
             path = None
             if "path" in config:
@@ -6733,7 +6782,9 @@ class Project(project_config.Configuration):
             src, test_image_path = self.readme_image_path(name, render_cfg, return_path, config)
 
             if src is None or not image_found(kind, name, src, test_image_path):
-                pc_logging.warn("Skipping rendering of %s: no image found at %s" % (name, test_image_path))
+                # Nothing is wrong where no picture was to be made of it.
+                say = pc_logging.debug if (kind, name) in (passed_over or ()) else pc_logging.warn
+                say("Skipping rendering of %s: no image found at %s" % (name, test_image_path))
                 return []
             img_text = _readme_image_markup(src, name)
 
@@ -6811,17 +6862,13 @@ class Project(project_config.Configuration):
             lines += [""]
             return lines
 
-        # The heading only where the package declares an assembly: a check
-        # registers the ones it leaves behind in the package too (an artifact,
-        # see 'declared'), so 'self.assemblies' is not empty after one has run on
-        # a package that declares none, and the README would come out with a
-        # heading or without one by what ran before it in the process.
-        assembly_names = declared(self.assemblies) if "assemblies" not in exclude else []
-        if assembly_names:
-            lines += ["## Assemblies"]
-            lines += [""]
-            shape_names = assembly_names
-            for name in shape_names:
+        # Built first, like the sections below, and the heading only emitted if
+        # anything came of it: an assembly that says it is slow may have no
+        # picture, and a check registers the assemblies it leaves behind in the
+        # package too (an artifact, see 'declared').
+        if "assemblies" not in exclude:
+            assembly_lines = []
+            for name in declared(self.assemblies):
                 shape = self.assemblies[name]
                 if shape.config["type"] == "alias":
                     source_path = self.normalize(shape.config["source_resolved"])
@@ -6829,7 +6876,10 @@ class Project(project_config.Configuration):
                     display_name = name + " (alias to " + shape.name + ")"
                 else:
                     display_name = name
-                lines += add_section("assembly", name, display_name, shape, render_cfg)
+                assembly_lines += add_section("assembly", name, display_name, shape, render_cfg)
+            if assembly_lines:
+                lines += ["## Assemblies", ""]
+                lines += assembly_lines
 
         if self.scenes and "scenes" not in exclude:
             # Listed as assemblies are, and only where something came of it, as
