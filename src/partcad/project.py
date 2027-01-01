@@ -435,18 +435,6 @@ def _readme_picture_cfg(render_cfg, *export_cfgs) -> dict:
     return {**render_cfg, "svg": export_cfg.get("svg")}
 
 
-def _readme_scratch_file(render_dir, test_path, number) -> str:
-    """Where in 'render_dir' a picture the document expects at 'test_path' is rendered: always inside it.
-
-    An absolute 'prefix', or one that leads out of the output directory, is not
-    followed: it says where 'pc design render' writes, and this is not its output.
-    """
-    path = os.path.normpath(test_path)
-    if os.path.isabs(path) or os.path.splitdrive(path)[0] or path.split(os.sep)[0] == os.pardir:
-        path = "picture-%d%s" % (number, os.path.splitext(path)[1])
-    return os.path.join(render_dir, path)
-
-
 def _readme_image_markup(src, name) -> str:
     """The '<img>' markup for the projection of the shape called 'name', found at 'src'."""
     return '<img src="%s" alt="%s" style="%s">' % (src, name, pc_document.MARKDOWN_IMAGE_STYLE)
@@ -6482,9 +6470,10 @@ class Project(project_config.Configuration):
         daemon stops a request that is no longer wanted.
 
         'files', a mapping, is for a reader that wants the pictures and not the
-        command's output: each is rendered to a file inside 'render_dir' whatever
-        its 'prefix' says, and the mapping is filled with that file, by
-        '(kind, name)'.
+        command's output: each is rendered to a numbered file of its own in
+        'render_dir', whatever its 'prefix' says (it may be absolute, or lead out
+        of the directory), and the mapping is filled with that file, by
+        '(kind, name)'. What is in 'render_dir' already is then nothing to it.
 
         Returns the objects with no picture that none was to be made of, each as
         '(kind, name)', so that the document passes over them without a warning.
@@ -6492,7 +6481,7 @@ class Project(project_config.Configuration):
         # What is not there yet, by the file type that writes it and the kind of
         # object, with where it is expected: { format: { kind: { name: path } } }.
         missing = {}
-        directories = [output_dir or self.config_dir] + ([render_dir] if render_dir else [])
+        directories = [output_dir or self.config_dir] + ([render_dir] if render_dir and files is None else [])
 
         def found_or_missing(kind, name, src, test_path) -> bool:
             if not any(os.path.isfile(os.path.join(directory, test_path)) for directory in directories):
@@ -6515,9 +6504,8 @@ class Project(project_config.Configuration):
             places = [{} for _ in shapes]
             if files is not None:
                 for place, (kind, name, _shape) in zip(places, shapes):
-                    place["filepath"] = files[(kind, name)] = _readme_scratch_file(
-                        render_dir, by_kind[kind][name], len(files)
-                    )
+                    file_name = "picture-%d%s" % (len(files), os.path.splitext(by_kind[kind][name])[1])
+                    place["filepath"] = files[(kind, name)] = os.path.join(render_dir, file_name)
             # Each the way 'render_async' writes one, and not through it: this
             # runs inside it for 'pc design render -t readme', whose package it is.
             await asyncio.gather(

@@ -36,9 +36,12 @@ def rendered(monkeypatch):
     """Each picture a shape is asked to render, as '(name, file types, output directory)'; an SVG is written."""
     calls = []
 
-    async def render_async(self, ctx, format_name, project=None, output_dir=None, **_):
+    async def render_async(self, ctx, format_name, project=None, filepath=None, output_dir=None, **_):
         calls.append((self.name, list(format_name), output_dir))
-        if output_dir is not None and "svg" in format_name:
+        if filepath is not None:
+            with open(filepath, "w") as f:
+                f.write("<svg>%s</svg>" % self.name)
+        elif output_dir is not None and "svg" in format_name:
             os.makedirs(os.path.join(output_dir, "images"), exist_ok=True)
             with open(os.path.join(output_dir, "images", self.name + ".svg"), "w") as f:
                 f.write("<svg/>")
@@ -95,7 +98,7 @@ def test_a_missing_picture_is_rendered_for_the_page_where_pc_render_would_render
     assert rendered == [("plan", ["svg"], str(scratch))]
     assert "### plan" in page["lines"] and "### hidden" not in page["lines"]
     assert "## Interfaces" not in page["lines"]
-    assert page["images"] == {"./images/plan.svg": str(scratch / "images" / "plan.svg")}
+    assert page["images"] == {"./images/plan.svg": str(scratch / "picture-0.svg")}
     assert sorted(os.listdir(package)) == ["partcad.yaml"]
 
 
@@ -125,9 +128,9 @@ def test_a_package_that_names_no_picture_type_is_pictured_as_svg(tmp_path, monke
     scratch.mkdir()
     asked = []
 
-    async def render_async(self, ctx, format_name, project=None, output_dir=None, **_):
+    async def render_async(self, ctx, format_name, project=None, filepath=None, **_):
         asked.append((self.name, list(format_name)))
-        with open(os.path.join(output_dir, self.name + ".svg"), "w") as f:
+        with open(filepath, "w") as f:
             f.write("<svg/>")
 
     monkeypatch.setattr(Shape, "render_async", render_async)
@@ -136,7 +139,7 @@ def test_a_package_that_names_no_picture_type_is_pictured_as_svg(tmp_path, monke
 
     assert asked == [("plan", ["svg"])]
     assert "### plan" in page["lines"]
-    assert page["images"] == {"././plan.svg": str(scratch / "plan.svg")}
+    assert page["images"] == {"././plan.svg": str(scratch / "picture-0.svg")}
     # What the package declares is not changed by asking.
     assert "svg" not in (project.config_obj.get("render") or {})
 
@@ -170,6 +173,28 @@ def test_the_page_writes_its_pictures_nowhere_but_in_its_scratch_directory(tmp_p
     assert os.path.realpath(file).startswith(os.path.realpath(scratch) + os.sep)
     assert os.listdir(package) == ["partcad.yaml"]
     assert sorted(os.listdir(tmp_path)) == ["pkg", "scratch"] and os.listdir(tmp_path / "scratch") == ["page"]
+
+
+def test_each_picture_of_the_page_is_its_own_whatever_the_objects_are_called_and_asked_again(tmp_path, rendered):
+    """A picture whose 'prefix' is not followed, and an object named as the file one is rendered to."""
+    _, project = _package(
+        tmp_path,
+        "sketches:\n"
+        "  alpha:\n    type: basic\n    circle: 5\n    render:\n      svg:\n        prefix: ../pictures\n"
+        "  picture-0:\n    type: basic\n    circle: 6\n",
+    )
+    scratch = tmp_path / "scratch"
+    scratch.mkdir()
+
+    for _ in range(2):
+        page = _page(project, scratch)
+
+        drawn = []
+        for file in page["images"].values():
+            with open(file) as f:
+                drawn.append(f.read())
+        assert drawn == ["<svg>alpha</svg>", "<svg>picture-0</svg>"]
+        assert "### alpha" in page["lines"] and "### picture-0" in page["lines"]
 
 
 def test_the_readme_links_the_picture_where_export_says_it_is_written(tmp_path):
