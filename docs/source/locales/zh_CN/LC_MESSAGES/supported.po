@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version:  PartCAD\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-25 16:45+0000\n"
+"POT-Creation-Date: 2026-12-31 07:51+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: zh_CN\n"
@@ -74,8 +74,10 @@ msgid "In a memcached server shared by a team or a CI fleet (``cacheRemote``)"
 msgstr "在由团队或 CI 集群共享的 memcached 服务器中（ ``cacheRemote`` ）"
 
 #: ../../source/supported.rst:26
-msgid "In an S3 bucket that outlives both (``cacheS3``)"
-msgstr "在比两者都长寿的 S3 存储桶中（ ``cacheS3`` ）"
+msgid ""
+"In a bucket that outlives both, in S3, Google Cloud Storage or Azure Blob"
+" Storage (``cacheBucket``)"
+msgstr ""
 
 #: ../../source/supported.rst:28
 msgid "See :ref:`caching`."
@@ -165,27 +167,27 @@ msgstr "`SDF`_"
 msgid "Using CAD files:"
 msgstr "使用 CAD 文件："
 
-#: ../../source/supported.rst:63 ../../source/supported.rst:281
+#: ../../source/supported.rst:63 ../../source/supported.rst:282
 msgid "STEP"
 msgstr "STEP"
 
-#: ../../source/supported.rst:64 ../../source/supported.rst:282
+#: ../../source/supported.rst:64 ../../source/supported.rst:283
 msgid "BREP"
 msgstr "BREP"
 
-#: ../../source/supported.rst:65 ../../source/supported.rst:287
+#: ../../source/supported.rst:65 ../../source/supported.rst:288
 msgid "IGES"
 msgstr "IGES"
 
-#: ../../source/supported.rst:66 ../../source/supported.rst:283
+#: ../../source/supported.rst:66 ../../source/supported.rst:284
 msgid "STL"
 msgstr "STL"
 
-#: ../../source/supported.rst:67 ../../source/supported.rst:284
+#: ../../source/supported.rst:67 ../../source/supported.rst:285
 msgid "3MF"
 msgstr "3MF"
 
-#: ../../source/supported.rst:68 ../../source/supported.rst:286
+#: ../../source/supported.rst:68 ../../source/supported.rst:287
 msgid "OBJ"
 msgstr "OBJ"
 
@@ -302,11 +304,11 @@ msgstr "零件与接口蓝图（2D）"
 msgid "Using file formats:"
 msgstr "使用文件格式："
 
-#: ../../source/supported.rst:108 ../../source/supported.rst:272
+#: ../../source/supported.rst:108 ../../source/supported.rst:273
 msgid "DXF"
 msgstr "DXF"
 
-#: ../../source/supported.rst:109 ../../source/supported.rst:269
+#: ../../source/supported.rst:109 ../../source/supported.rst:270
 msgid "SVG"
 msgstr "SVG"
 
@@ -707,20 +709,23 @@ msgstr "以面向对象编程的方式来维护零件接口和配合信息"
 
 #: ../../source/supported.rst:249
 msgid ""
-"Live preview of 3D models while working in Visual Studio Code, with the "
-"requirements an object declares and whether ``pc qual test`` finds them "
-"met, 2D renders, dimensioned drawings, engineering analysis, the build-"
-"or-buy decision, the bill of materials, the assembly instructions and "
-"supplier quotes on tabs beside the 3D view, and a software fallback that "
-"still draws the model in a window with no WebGL, such as a virtual "
-"machine or a remote desktop (see :doc:`/tools_vscode`)"
+"Live preview of 3D models while working in Visual Studio Code, under a "
+"header that says what the object is, where its parameters are set and "
+"what ``pc info`` says of it, with the requirements an object declares and"
+" whether ``pc qual test`` finds them met, its description and the images "
+"it was modeled from, 2D renders, dimensioned drawings, engineering "
+"analysis, the build-or-buy decision, the bill of materials, the assembly "
+"instructions and supplier quotes on tabs beside the 3D view, and a "
+"software fallback that still draws the model in a window with no WebGL, "
+"such as a virtual machine or a remote desktop (see :doc:`/tools_vscode`)"
 msgstr ""
-"在 Visual Studio Code 中工作时实时预览 3D 模型，并在 3D 视图旁边的各个标签页上显示对象所声明的需求以及 ``pc "
-"qual test`` 是否认为它们已被满足、2D "
-"渲染图、带尺寸的图纸、工程分析、自制还是采购的决定、物料清单、装配说明和供应商报价；还有一套软件回退方案，即使在没有 WebGL "
-"的环境里（比如虚拟机或远程桌面）也仍然能在窗口中绘制模型（参见 :doc:`/tools_vscode` ）"
+"在 Visual Studio Code 中工作时实时预览 3D 模型：上方的标题栏说明对象是什么，参数在那里设置，并显示 ``pc info``"
+" 对它的描述；3D 视图旁边的各个标签页上有对象声明的需求以及 ``pc qual test`` "
+"是否认定它们已满足、对象的描述和建模时所依据的图片、2D "
+"渲染图、带尺寸标注的图纸、工程分析、自制或外购决策、物料清单、装配说明书和供应商报价；还有一个软件回退方案，在没有 WebGL "
+"的窗口（例如虚拟机或远程桌面）中仍能绘制模型（参见 :doc:`/tools_vscode` ）"
 
-#: ../../source/supported.rst:254
+#: ../../source/supported.rst:255
 msgid ""
 "Open an object in the application that made it (``pc ide open``): "
 "FreeCAD, Blender, KiCad, and Gazebo or MuJoCo from the plugin package for"
@@ -733,75 +738,75 @@ msgstr ""
 "Gazebo 或 MuJoCo，还有来自其插件包的 "
 "SolidCraft。本地装有就用本地的，没有就在容器中运行；应用程序读不了的对象会在交付途中被转换，而在那里所做的编辑会在它关闭时被带回对象自己的文件里"
 
-#: ../../source/supported.rst:258
+#: ../../source/supported.rst:259
 msgid ""
 "Ask the IDE what it is showing (``pc ide state``): the Explorer's "
-"selection, the Inspector's parameters, and the Digital Thread's tab, "
-"filters and a screenshot, for an AI agent working beside you to look at "
-"what you see"
+"selection, the object on screen with its parameters, and the Digital "
+"Thread's tab, filters and a screenshot, for an AI agent working beside "
+"you to look at what you see"
 msgstr ""
-"询问 IDE 当前在显示什么（ ``pc ide state`` ）：Explorer 的选中项、Inspector 的参数，以及 Digital"
-" Thread 的标签页、过滤条件和一张截图，供在你旁边工作的 AI 智能体看到你所看到的东西"
+"询问 IDE 正在显示什么（ ``pc ide state`` ）：Explorer 中的选中项、屏幕上的对象及其参数，以及 Digital "
+"Thread 的标签页、筛选条件和一张截图，供在你身边工作的 AI 智能体查看你所看到的内容"
 
-#: ../../source/supported.rst:264
+#: ../../source/supported.rst:265
 msgid "Outputs"
 msgstr "输出"
 
-#: ../../source/supported.rst:266
+#: ../../source/supported.rst:267
 msgid ""
 "2D projections, from any viewing angle (``--view``, or an arbitrary one),"
 " with the connection ports and interfaces drawn on top if asked:"
 msgstr "2D 投影，可从任意观察角度（ ``--view`` ，或者任意指定的角度）生成，并可按要求在上面画出连接端口和接口："
 
-#: ../../source/supported.rst:270
+#: ../../source/supported.rst:271
 msgid "PNG"
 msgstr "PNG"
 
-#: ../../source/supported.rst:271
+#: ../../source/supported.rst:272
 msgid "JPEG"
 msgstr "JPEG"
 
-#: ../../source/supported.rst:274
+#: ../../source/supported.rst:275
 msgid "Documents:"
 msgstr "文档："
 
-#: ../../source/supported.rst:276
+#: ../../source/supported.rst:277
 msgid "Markdown package and assembly documents"
 msgstr "Markdown 格式的包文档和装配体文档"
 
-#: ../../source/supported.rst:277
+#: ../../source/supported.rst:278
 msgid "PDF and HTML assembly instruction books"
 msgstr "PDF 和 HTML 格式的装配说明书"
 
-#: ../../source/supported.rst:279
+#: ../../source/supported.rst:280
 msgid "3D models exported to CAD files:"
 msgstr "导出为 CAD 文件的 3D 模型："
 
-#: ../../source/supported.rst:285
+#: ../../source/supported.rst:286
 msgid "ThreeJS"
 msgstr "ThreeJS"
 
-#: ../../source/supported.rst:288
+#: ../../source/supported.rst:289
 msgid "glTF"
 msgstr "glTF"
 
-#: ../../source/supported.rst:289
+#: ../../source/supported.rst:290
 msgid "URDF"
 msgstr "URDF"
 
-#: ../../source/supported.rst:290
+#: ../../source/supported.rst:291
 msgid ""
 "Gazebo world (SDFormat) and MJCF (MuJoCo), from the plugin package for "
 "that engine"
 msgstr "Gazebo 世界（SDFormat）和 MJCF（MuJoCo），来自相应引擎的插件包"
 
-#: ../../source/supported.rst:291
+#: ../../source/supported.rst:292
 msgid ""
 "`SolidCraft`_ designs (``.solidcraft``), from the SolidCraft plugin "
 "package"
 msgstr "`SolidCraft`_ 设计（ ``.solidcraft`` ），来自 SolidCraft 插件包"
 
-#: ../../source/supported.rst:293
+#: ../../source/supported.rst:294
 msgid ""
 "Output types a package implements itself, for both ``render:`` and "
 "``export:``. See :doc:`/config_output`."
@@ -821,3 +826,6 @@ msgstr "包自行实现的输出类型，``render:`` 和 ``export:`` 都适用�
 
 #~ msgid "Using a STEP file that stays the source"
 #~ msgstr "使用一个始终作为源头的 STEP 文件"
+
+#~ msgid "In an S3 bucket that outlives both (``cacheS3``)"
+#~ msgstr "在比两者都长寿的 S3 存储桶中（ ``cacheS3`` ）"

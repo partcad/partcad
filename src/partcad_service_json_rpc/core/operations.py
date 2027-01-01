@@ -7089,10 +7089,7 @@ def describe_edit(session: "Session", params):
                 # Nothing was declared, so nothing is left behind, whatever stopped it:
                 # a file nobody names in the package is one nobody knows to remove.
                 for path in written:
-                    try:
-                        os.remove(path)
-                    except OSError:
-                        pass
+                    _detach_image(path)
                 raise
     except ValueError as e:
         raise JsonRpcError(USAGE_ERROR, str(e)) from e
@@ -7156,6 +7153,28 @@ def _attach_image(directory, name: str, content: str) -> tuple:
     finally:
         if handle is not None:
             os.close(handle)
+
+
+def _detach_image(path: str) -> None:
+    """Take back a file '_attach_image' wrote, where it wrote it and nowhere else.
+
+    Through the directory itself, opened without following a link, as the file
+    was made: a directory swapped for a link since is not the one the file is
+    in, and a file of that name wherever the link leads is not this one. Where
+    the system has no such handle (Windows), the path is what there is.
+    """
+    folder, name = os.path.split(path)
+    try:
+        if os.open in os.supports_dir_fd and os.unlink in os.supports_dir_fd:
+            handle = os.open(folder, os.O_RDONLY | getattr(os, "O_DIRECTORY", 0) | getattr(os, "O_NOFOLLOW", 0))
+            try:
+                os.unlink(name, dir_fd=handle)
+            finally:
+                os.close(handle)
+        else:
+            os.remove(path)
+    except OSError:
+        pass
 
 
 def _attach_into(folder: str, handle, base: str, data: bytes) -> tuple:

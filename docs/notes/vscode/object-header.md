@@ -129,7 +129,7 @@ or with a number after it where that name is taken by other bytes; the same byte
 host decides which it is (`withinPackage`): a file picked inside the package is added by its path, and anything
 else, a file dropped on the tile included, is sent as bytes.
 The copy is made **inside the edit, under the lock that writes the list**, so two attaches at once both land, and
-a link in `images/` is never written through. A copy whose edit failed is removed again, **still under that
+a link in `images/` is never written through. A copy whose edit failed is removed again, through the directory and not a path, **still under that
 lock** (`describe_edit` takes `Project._editing()` around the edit and its cleanup), so a request on another context
 never declares a file that is about to be taken back.
 

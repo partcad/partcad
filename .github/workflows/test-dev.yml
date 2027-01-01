@@ -471,7 +471,7 @@ jobs:
     name: "Run: behave"
     runs-on: ubuntu-24.04
 
-    # 60 -> 90 -> 120: this job runs the *whole* behave suite in one process,
+    # 60 -> 90 -> 120 -> 150: this job runs the *whole* behave suite in one process,
     # where the "Behave" jobs in "test.yml" shard the same suite
     # BEHAVE_SHARDS ways -- so it is the one place where the suite's total
     # growth lands on a single budget, and the only thing that ever gives it
@@ -494,7 +494,15 @@ jobs:
     # "timeout-minutes" is cancelled with its log ending mid-sentence, which
     # is why "test.yml" wraps its long commands in "dev-tools/ci/bounded.sh".
     # Nothing wraps this one, so the budget is the whole of the margin.
-    timeout-minutes: 120
+    #
+    # 120 -> 150: measured again on 2026-12-30, the whole job took 102m30s on
+    # devel (the run started 18:17 UTC) and 106m20s on the head of
+    # #1149 -- and the run of that same head before it was cancelled at 120
+    # with the suite inside "features/system/", a few features from its end
+    # and with no step failed. Eighteen minutes of margin is inside the spread
+    # between two runners, so a pull request that changed nothing slow was
+    # held up by it.
+    timeout-minutes: 150
 
     # The KiCad image as well, on the same rule as "test.yml": no test job
     # starts before every container it might run in has been published.
