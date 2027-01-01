@@ -2741,7 +2741,7 @@ Object commands
   package configuration, by declaring ``readme`` in its ``render`` section.
 
   The package document lists an object only under a picture of it, rendered with the image file type its
-  ``render:`` section declares (``svg``, ``png`` or ``jpeg``). A picture that is not there yet is rendered on
+  ``render:`` section declares (``svg``, ``png`` or ``jpeg``), or as ``svg`` where it declares none. A picture that is not there yet is rendered on
   demand, where ``pc design render`` writes it, so ``pc design render -t readme`` on a package nobody rendered before lists
   every object it would picture. One that file type excludes, one that is not finalized and one declaring
   ``timeout:`` under ``--fast-only`` stay unlisted until a picture of them is there.

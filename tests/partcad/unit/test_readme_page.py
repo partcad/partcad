@@ -36,9 +36,12 @@ def rendered(monkeypatch):
     """Each picture a shape is asked to render, as '(name, file types, output directory)'; an SVG is written."""
     calls = []
 
-    async def render_async(self, ctx, format_name, project=None, output_dir=None, **_):
+    async def render_async(self, ctx, format_name, project=None, filepath=None, output_dir=None, **_):
         calls.append((self.name, list(format_name), output_dir))
-        if output_dir is not None and "svg" in format_name:
+        if filepath is not None:
+            with open(filepath, "w") as f:
+                f.write("<svg>%s</svg>" % self.name)
+        elif output_dir is not None and "svg" in format_name:
             os.makedirs(os.path.join(output_dir, "images"), exist_ok=True)
             with open(os.path.join(output_dir, "images", self.name + ".svg"), "w") as f:
                 f.write("<svg/>")
@@ -95,7 +98,7 @@ def test_a_missing_picture_is_rendered_for_the_page_where_pc_render_would_render
     assert rendered == [("plan", ["svg"], str(scratch))]
     assert "### plan" in page["lines"] and "### hidden" not in page["lines"]
     assert "## Interfaces" not in page["lines"]
-    assert page["images"] == {"./images/plan.svg": str(scratch / "images" / "plan.svg")}
+    assert page["images"] == {"./images/plan.svg": str(scratch / "picture-0.svg")}
     assert sorted(os.listdir(package)) == ["partcad.yaml"]
 
 
@@ -117,14 +120,135 @@ def test_rendering_nothing_lists_only_what_is_pictured_already(tmp_path, rendere
     assert "### plan" not in page["lines"] and page["images"] == {}
 
 
-def test_a_package_that_pictures_nothing_is_listed_as_its_render_section_says(tmp_path, rendered):
-    """No image file type under 'render:', and the document lists no object: nothing is rendered for it."""
-    _, project = _package(tmp_path, "desc: Plain\nsketches:\n  plan:\n    type: basic\n    circle: 5\n")
+@pytest.mark.parametrize("render", ["", "render:\n  readme:\n"])
+def test_a_package_that_names_no_picture_type_is_pictured_as_svg(tmp_path, monkeypatch, render):
+    """No image file type under 'render:', or no 'render:' at all, and the document lists its objects all the same."""
+    _, project = _package(tmp_path, "desc: Plain\nsketches:\n  plan:\n    type: basic\n    circle: 5\n" + render)
+    scratch = tmp_path / "scratch"
+    scratch.mkdir()
+    asked = []
+
+    async def render_async(self, ctx, format_name, project=None, filepath=None, **_):
+        asked.append((self.name, list(format_name)))
+        with open(filepath, "w") as f:
+            f.write("<svg/>")
+
+    monkeypatch.setattr(Shape, "render_async", render_async)
+
+    page = _page(project, scratch)
+
+    assert asked == [("plan", ["svg"])]
+    assert "### plan" in page["lines"]
+    assert page["images"] == {"././plan.svg": str(scratch / "picture-0.svg")}
+    # What the package declares is not changed by asking.
+    assert "svg" not in (project.config_obj.get("render") or {})
+
+
+@pytest.mark.parametrize("section", ["export", "render"])
+@pytest.mark.parametrize("prefix", ["pictures", "../pictures", "absolute"])
+def test_the_page_writes_its_pictures_nowhere_but_in_its_scratch_directory(tmp_path, monkeypatch, section, prefix):
+    """Whatever 'prefix' says, under 'render:' or under 'export:', which an SVG is configured by as well."""
+    if prefix == "absolute":
+        prefix = str(tmp_path / "pkg" / "pictures")
+    package, project = _package(
+        tmp_path,
+        "sketches:\n  plan:\n    type: basic\n    circle: 5\n%s:\n  svg:\n    prefix: %s\n" % (section, prefix),
+    )
+    scratch = tmp_path / "scratch" / "page"
+    scratch.mkdir(parents=True)
+
+    async def render_async(self, ctx, format_name, project=None, filepath=None, output_dir=None, **_):
+        # Where the real one writes it.
+        _, path = self.output_getopts(ctx, format_name[0], project, filepath, output_dir=output_dir)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w") as f:
+            f.write("<svg/>")
+
+    monkeypatch.setattr(Shape, "render_async", render_async)
+
+    page = _page(project, scratch)
+
+    assert "### plan" in page["lines"]
+    (file,) = page["images"].values()
+    assert os.path.realpath(file).startswith(os.path.realpath(scratch) + os.sep)
+    assert os.listdir(package) == ["partcad.yaml"]
+    assert sorted(os.listdir(tmp_path)) == ["pkg", "scratch"] and os.listdir(tmp_path / "scratch") == ["page"]
+
+
+def test_each_picture_of_the_page_is_its_own_whatever_the_objects_are_called_and_asked_again(tmp_path, rendered):
+    """A picture whose 'prefix' is not followed, and an object named as the file one is rendered to."""
+    _, project = _package(
+        tmp_path,
+        "sketches:\n"
+        "  alpha:\n    type: basic\n    circle: 5\n    render:\n      svg:\n        prefix: ../pictures\n"
+        "  picture-0:\n    type: basic\n    circle: 6\n",
+    )
+    scratch = tmp_path / "scratch"
+    scratch.mkdir()
+
+    for _ in range(2):
+        page = _page(project, scratch)
+
+        drawn = []
+        for file in page["images"].values():
+            with open(file) as f:
+                drawn.append(f.read())
+        assert drawn == ["<svg>alpha</svg>", "<svg>picture-0</svg>"]
+        assert "### alpha" in page["lines"] and "### picture-0" in page["lines"]
+
+
+def test_the_readme_links_the_picture_where_export_says_it_is_written(tmp_path):
+    """'pc design render -t readme' of a package whose SVG is configured under 'export:' alone."""
+    _, project = _package(
+        tmp_path, "sketches:\n  plan:\n    type: basic\n    circle: 5\nexport:\n  svg:\n    prefix: pictures\n"
+    )
+    asked = []
+
+    lines = project.readme_lines({}, None, image_found=lambda *found: asked.append(found) or True)
+
+    assert asked == [("sketch", "plan", "./pictures/plan.svg", os.path.join("pictures", "plan.svg"))]
+    assert "### plan" in lines
+
+
+def test_only_a_picture_that_should_have_been_there_is_warned_of(tmp_path, monkeypatch):
+    """Not an interface, an object its file type excludes or a slow one: no picture was to be made of those."""
+    package, project = _package(
+        tmp_path,
+        SKETCHES.replace(
+            "render:\n  svg:\n    prefix",
+            "assemblies:\n  set:\n    type: assy\n    timeout: 600\n" "render:\n  svg:\n    prefix",
+        ),
+    )
+    (package / "set.assy").write_text("links: []\n")
+    warned = []
+
+    async def renders_nothing(self, **_):
+        pass
+
+    monkeypatch.setattr(Shape, "render_async", renders_nothing)
+    monkeypatch.setattr("partcad.project.pc_logging.warn", warned.append)
+
     page = _page(project, tmp_path)
 
-    assert rendered == []
-    assert page["lines"][:3] == ["# //", "", "Plain"]
-    assert "## Sketches" not in page["lines"]
+    assert [message.split(":")[0] for message in warned] == ["Skipping rendering of plan"]
+    assert not any(line.startswith("##") for line in page["lines"])
+
+
+def test_an_instance_of_an_enrich_is_not_listed(tmp_path):
+    """Made when something refers to the enrich with parameters, and named by them: not a declaration."""
+    _, project = _package(
+        tmp_path,
+        "sketches:\n"
+        "  plan:\n    type: basic\n    circle: 5\n    parameters:\n      size:\n        type: float\n        default: 1\n"
+        "  copy:\n    type: enrich\n    source: :plan\n",
+    )
+    instance = project.get_sketch("copy;size=2")
+    asyncio.run(instance.prepare_async())
+    assert "copy;size=2" in project.sketches
+
+    lines = project.readme_lines({}, None, image_found=lambda *_: True)
+
+    assert [line for line in lines if line.startswith("### ")] == ["### copy", "### plan"]
 
 
 def test_what_the_readme_leaves_out_is_left_out_of_the_page(tmp_path):

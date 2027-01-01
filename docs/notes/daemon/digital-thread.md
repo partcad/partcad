@@ -27,7 +27,8 @@ What answers each tab of the IDE's viewer. The rest of the methods are in [metho
   picture `pc design render` has not written yet is rendered for it with a temporary output directory
   (`Project._render_readme_pictures_async`, what `pc design render -t readme` does into its own), as `pc design render` would
   render it, its `prefix` included (the file type's `exclude`, an object that is not finalized and one declaring `timeout:` are
-  passed over, and listed only where their picture is there already), and `cancellation.check` runs before each
+  passed over, and listed only where their picture is there already; a package whose `render:` names no image file
+  type is pictured as SVG, and one passed over for a reason is not warned of), and `cancellation.check` runs before each
   file type is rendered.
 
   `filter.object` is `pc filter`: a second object made of some of the links of the first. It is a daemon

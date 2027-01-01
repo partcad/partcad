@@ -44,6 +44,10 @@ scenes:
       subject_kind:
         type: string
         default: part
+    # Nothing is on it until an analysis puts something there, so there is nothing to draw.
+    render:
+      svg:
+        exclude: [scenes]
 
 materials:
   light:
