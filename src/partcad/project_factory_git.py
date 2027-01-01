@@ -1310,8 +1310,9 @@ class ProjectFactoryGit(pf.ProjectFactory, GitImportConfiguration):
                 with telemetry.start_as_current_span("*ProjectFactoryGit._clone_or_update_repo.{Remote.fetch}"):
                     fetched = _fetch(repo, revision, user_config=self.ctx.user_config)
                     repo.reset(fetched, ResetMode.HARD)
-            # The copy is where the branch is again, whatever it was followed to past it.
-            self._forget_followed(cache_path)
+            if self._follows_branch():
+                # The copy is where the branch is again, whatever it was followed to past it.
+                self._forget_followed(cache_path)
         self.ctx.stats_git_ops += 1
 
         after = repo.head.target
@@ -1403,6 +1404,10 @@ class ProjectFactoryGit(pf.ProjectFactory, GitImportConfiguration):
         branch = self.import_revision or default_branch_of(heads)
         return branch_commit(heads, branch) if branch else None
 
+    def _follows_branch(self) -> bool:
+        """Whether this dependency is at the branch its copy is named after, and not at a pin: a commit, or a tag."""
+        return self.import_revision == self.import_cache_name and not looks_like_commit_id(self.import_revision or "")
+
     def _followed_commit(self, branch_path):
         """The commit this dependency's branch was last followed to past its copy, 'branch_path'; None if it was not.
 
@@ -1414,8 +1419,11 @@ class ProjectFactoryGit(pf.ProjectFactory, GitImportConfiguration):
 
         A copy that is not there is about to be downloaded at where the branch
         is now, which whatever was recorded beside the one before it is not.
+
+        A dependency with a pin neither uses the record nor ends it: the copy it
+        shares with the branch is then at the pin, which may be older.
         """
-        if looks_like_commit_id(self.import_revision or ""):
+        if not self._follows_branch():
             return None
         if not os.path.exists(os.path.join(branch_path, ".partcad.git.cloned")):
             self._forget_followed(branch_path)

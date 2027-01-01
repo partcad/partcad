@@ -22,7 +22,6 @@ transport, and the tests that are cover it over HTTP.
 import gc
 import itertools
 import os
-import shutil
 import subprocess
 import sys
 import threading
@@ -1036,7 +1035,7 @@ def test_an_update_past_a_claimed_copy_is_downloaded_again_if_it_is_gone(tmp_pat
     tip = upstream.commit("B")
     run_update(tmp_path / "one", user_config)
     gc.collect()
-    shutil.rmtree(Path(user_config.internal_state_dir) / "git" / cache_dir_name(upstream.url, tip))
+    rfg._remove_tree(Path(user_config.internal_state_dir) / "git" / cache_dir_name(upstream.url, tip))
 
     assert load_version(tmp_path / "one", user_config) == "B"
     assert (Path(one.get_project("//dep").config_dir) / "version.txt").read_text() == "A"
@@ -1049,7 +1048,7 @@ def test_a_copy_downloaded_anew_is_not_taken_back_to_an_earlier_update(tmp_path,
     run_update(tmp_path / "one", user_config)
     del one
     gc.collect()
-    shutil.rmtree(Path(user_config.internal_state_dir) / "git" / cache_dir_name(upstream.url, "main"))
+    rfg._remove_tree(Path(user_config.internal_state_dir) / "git" / cache_dir_name(upstream.url, "main"))
     upstream.commit("C")
 
     assert load_version(tmp_path / "one", user_config) == "C"
@@ -1066,6 +1065,106 @@ def test_an_update_past_a_claimed_copy_leaves_a_pin_alone(tmp_path, upstream, us
     two = pinned_context(tmp_path / "two", upstream, user_config, first)
     assert (Path(two.get_project("//dep").config_dir) / "version.txt").read_text() == "A"
     assert one.get_project("//dep").config_dir == two.get_project("//dep").config_dir
+
+
+def test_an_update_past_a_claimed_copy_leaves_a_tag_alone(tmp_path, upstream, user_config):
+    """A tag named by a package that tracks the branch shares the branch's copy, and not what the branch was followed to."""
+    upstream.repo.references.create("refs/tags/v1.0", upstream.repo.head.target)
+    one = following_context(tmp_path / "one", upstream, user_config)
+    upstream.commit("B")
+    run_update(tmp_path / "one", user_config)
+
+    write_package(tmp_path / "two", dependency(upstream, track="main", revision="v1.0"))
+    assert load_version(tmp_path / "two", user_config) == "A"
+    assert load_version(tmp_path / "one", user_config) == "B"
+    assert (Path(one.get_project("//dep").config_dir) / "version.txt").read_text() == "A"
+
+
+def test_a_refresh_of_the_copy_to_a_tag_does_not_end_what_an_update_left(tmp_path, upstream, user_config):
+    """The copy is at the tag then, which is not where the branch is."""
+    upstream.repo.references.create("refs/tags/v1.0", upstream.repo.head.target)
+    one = following_context(tmp_path / "one", upstream, user_config)
+    upstream.commit("B")
+    run_update(tmp_path / "one", user_config)
+    del one
+    gc.collect()
+
+    # What an update does to a dependency of a package it imported, whose pin is not its to move.
+    write_package(tmp_path / "two", dependency(upstream, track="main", revision="v1.0"))
+    two = pc.Context(str(tmp_path / "two"), search_root=False, user_config=user_config)
+    two.refresh_imports = True
+    assert (Path(two.get_project("//dep").config_dir) / "version.txt").read_text() == "A"
+
+    assert load_version(tmp_path / "one", user_config) == "B"
+
+
+def test_a_copy_downloaded_anew_for_a_pin_does_not_end_what_an_update_left(tmp_path, upstream, user_config):
+    """It is at the pin, which may be older than the update: the branch's followers are not taken back to it."""
+    first = upstream.head()
+    one = following_context(tmp_path / "one", upstream, user_config)
+    upstream.commit("B")
+    run_update(tmp_path / "one", user_config)
+    del one
+    gc.collect()
+    rfg._remove_tree(Path(user_config.internal_state_dir) / "git" / cache_dir_name(upstream.url, "main"))
+
+    two = pinned_context(tmp_path / "two", upstream, user_config, first)
+    assert Path(two.get_project("//dep").config_dir).name == cache_dir_name(upstream.url, "main")
+    assert load_version(tmp_path / "one", user_config) == "B"
+
+
+def block_the_record(user_config, upstream) -> Path:
+    """Put a directory where the record goes, which can be neither written nor removed as a file, on any system."""
+    record = Path(user_config.internal_state_dir) / "git" / (cache_dir_name(upstream.url, "main") + ".followed")
+    record.mkdir()
+    return record
+
+
+def test_an_update_past_a_claimed_copy_that_cannot_be_recorded_says_so(tmp_path, upstream, user_config, caplog):
+    """The update is good for the context that ran it, and nothing half written is left."""
+    one = following_context(tmp_path / "one", upstream, user_config)
+    record = block_the_record(user_config, upstream)
+    upstream.commit("B")
+
+    with caplog.at_level("WARNING"):
+        ctx, _ = run_update(tmp_path / "one", user_config)
+    assert (Path(ctx.get_project("//dep").config_dir) / "version.txt").read_text() == "B"
+    assert "Could not record" in caplog.text
+    assert [path.name for path in record.parent.glob("*.followed*")] == [record.name]
+    # A record that cannot be read is none: the claimed copy, as it is.
+    assert load_version(tmp_path / "one", user_config) == "A"
+    assert one.get_project("//dep") is not None
+
+
+def test_a_record_that_cannot_be_removed_is_said_and_stops_no_update(tmp_path, upstream, user_config, caplog):
+    one = following_context(tmp_path / "one", upstream, user_config)
+    del one
+    gc.collect()
+    block_the_record(user_config, upstream)
+    upstream.commit("B")
+
+    with caplog.at_level("WARNING"):
+        run_update(tmp_path / "one", user_config)
+    assert "Could not remove" in caplog.text
+    assert load_version(tmp_path / "one", user_config) == "B"
+
+
+def test_an_update_past_a_claimed_copy_that_was_not_downloaded_is_not_recorded(
+    tmp_path, upstream, user_config, monkeypatch
+):
+    """Later loads use what there is, and are not sent after a commit that never arrived."""
+    one = following_context(tmp_path / "one", upstream, user_config)
+    upstream.commit("B")
+
+    with monkeypatch.context() as patched:
+        patched.setattr(rfg.ProjectFactoryGit, "_download_or_refresh", lambda *_args: None)
+        ctx = pc.Context(str(tmp_path / "one"), search_root=False, user_config=user_config)
+        ctx.refresh_imports = True
+        ctx.get_project("//dep")
+
+    assert not list((Path(user_config.internal_state_dir) / "git").glob("*.followed*"))
+    assert load_version(tmp_path / "one", user_config) == "A"
+    assert one.get_project("//dep") is not None
 
 
 def test_an_update_reaches_the_devel_index_past_a_claimed_copy(tmp_path, upstream, user_config, monkeypatch):
