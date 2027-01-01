@@ -7,7 +7,9 @@ The daemon owns two things its clients do not, and both decide what belongs on w
 1. **A warm PartCAD context** — the loaded package graph, so a client does not pay `import partcad` (~1.6s) and
    a package reload per command. It also means the daemon's copy of a package is the *authoritative* one: a
    package-mutating command (`add`, `import`) must be a daemon client and evict the context it changed
-   (`_invalidate_context`). A file edited by hand is caught on the way in instead: `_ctx`, which every operation on
+   (`_invalidate_context`). `pc update` drops every context of its workspace (`Session.drop_contexts_beside`; there
+   is one for each directory a command was run in, and the editor's): a branch followed with no pin, or past it by
+   `develIndex`, moves with no file changing, which is all the others would notice. A file edited by hand is caught on the way in instead: `_ctx`, which every operation on
    a context goes through, calls `Context.reload_changed_packages()` for the packages the request is about
    (`_config_check_targets`) and everything they declare as dependencies, transitively. A package is reloaded with
    the packages underneath it -- not the whole context -- when its `partcad.yaml` changed, or when an object it has

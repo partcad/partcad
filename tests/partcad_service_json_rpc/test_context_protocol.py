@@ -117,6 +117,7 @@ class FakeContext:
 
     def __init__(self, path, user_config):
         self.path = path
+        self.root_path = str(path)
         self.user_config = user_config
         self.stats_git_ops = 0
         self.packages = ["//", "//sub"]

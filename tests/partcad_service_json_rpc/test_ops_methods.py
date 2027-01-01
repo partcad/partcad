@@ -22,7 +22,7 @@ import yaml
 
 import partcad as pc
 from partcad import working_copy
-from partcad_service_json_rpc.core import ops
+from partcad_service_json_rpc.core import operations, ops
 from partcad_service_json_rpc.core.events import EventEmitter
 from partcad_service_json_rpc.core.operations import USAGE_ERROR
 from partcad_service_json_rpc.core.session import Session
@@ -225,6 +225,38 @@ def test_updating_a_package_with_nothing_tracked_moves_nothing(session):
     answer = ops.deps_update(session, {"package": "//"})
 
     assert (answer["pinned"], answer["failed"]) == (0, 0) and answer["package"] == "//"
+
+
+@pytest.mark.parametrize("method", [ops.deps_update, operations.update])
+def test_an_update_reaches_the_workspace_s_other_warm_contexts(session, tmp_path, monkeypatch, method):
+    """A followed branch moves with no 'partcad.yaml' to say so: a command run in a sub-folder went on with the old one."""
+    monkeypatch.setattr(pc.Context, "is_connected", lambda self: True)
+    upstream = tmp_path / "upstream"
+    pygit2.init_repository(str(upstream), initial_head="main")
+    _write(upstream / "partcad.yaml", {"desc": "before"})
+    _commit(upstream, "before")
+    config = yaml.safe_load((session.root / "partcad.yaml").read_text())
+    config["dependencies"] = {"dep": {"type": "git", "url": upstream.as_posix(), "revision": "main"}}
+    _write(session.root / "partcad.yaml", config)
+    _write(tmp_path / "unrelated" / "partcad.yaml", {"desc": "another workspace"})
+
+    def created(path):
+        return operations.context_create(session, {"url": path.as_uri()})["context"]
+
+    def described(context):
+        return operations._ctx(session, {"context": context}).get_project("//dep").config_obj["desc"]
+
+    unrelated = created(tmp_path / "unrelated")
+    beside, own = created(session.root / "lib"), created(session.root)
+    assert beside != own and described(beside) == described(own) == "before"
+    kept = session.contexts[unrelated]
+    _write(upstream / "partcad.yaml", {"desc": "after"})
+    _commit(upstream, "after")
+
+    method(session, {"context": own, "all": True})
+
+    assert described(own) == described(beside) == "after"
+    assert session.contexts[unrelated] is kept
 
 
 def test_used_by_a_package_names_the_packages_that_depend_on_it(session):
