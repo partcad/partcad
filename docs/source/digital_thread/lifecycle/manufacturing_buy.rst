@@ -20,6 +20,10 @@ A line per thing bought, and under each the suppliers that carry it with what
 each one quoted. A line nobody carries says so, which is the same finding the
 ``manufacturability`` check reports from the command line.
 
+Under the lines is what buying each from the cheapest comes to. A supplier that is asked for several lines at once can
+give one price for them, with one postage. Where some of those are cheaper elsewhere, the total says *about*: what the
+supplier wants for only the rest is for it to say, and ``pc supply quote --provider`` with only those lines asks it.
+
 .. image:: /images/dt-manufacturing-buy.png
   :width: 100%
   :align: center

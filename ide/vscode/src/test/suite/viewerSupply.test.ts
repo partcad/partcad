@@ -197,6 +197,28 @@ suite('Viewer Buy tab', () => {
         assert.strictEqual(at(), last);
     });
 
+    test('a total that some of a quote is taken for says that it is an estimate, and where to have it said', () => {
+        const total = (...totals: SupplyData['totals']) => {
+            const list = shown({ ...data(SHOP), totals }, 'assembly');
+            return list.all((one) => one.className === 'total' || one.className === 'placeholder');
+        };
+        assert.deepStrictEqual(
+            total({ currency: 'USD', price: 2 }).map((one) => one.textContent),
+            ['Cheapest of each: $2.00'],
+        );
+        const [sum, ...why] = total(
+            { currency: 'EUR', price: 3 },
+            { currency: 'USD', price: 13, estimated: ['//:shop', '//:other'] },
+        ).map((one) => one.textContent);
+        assert.strictEqual(sum, 'Cheapest of each: €3.00 + about $13.00');
+        assert.strictEqual(why.length, 2);
+        assert.match(why[0] ?? '', /^This is an estimate: \/\/:shop gave .+ 'pc supply quote --provider \/\/:shop'\.$/);
+        assert.match(
+            why[1] ?? '',
+            /^This is an estimate: \/\/:other gave .+ 'pc supply quote --provider \/\/:other'\.$/,
+        );
+    });
+
     test('an offer that is part of a quote for more says what all of it comes to', () => {
         const together = { price: 18, items: ['//:screw', '//:plate', '//:knob'] };
         const root = shown(data({ ...SHOP, together }), 'part');

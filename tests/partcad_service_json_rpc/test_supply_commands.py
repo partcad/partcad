@@ -553,16 +553,17 @@ def test_quote_of_a_provider_that_has_some_of_a_line_is_of_what_it_has(caplog):
 
 
 @pytest.mark.parametrize(
-    "choice, line, prices, total",
+    "choice, line, prices, total, estimated",
     [
         # Two brackets at $12.50, and one of them on the shelf.
-        ("buy", "bracket", {SHELF + " + " + PROVIDER: 12.5, PROVIDER: 25.0}, 12.5),
+        ("buy", "bracket", {SHELF + " + " + PROVIDER: 12.5, PROVIDER: 25.0}, 12.5, {}),
         # Built, ten screws are two bags, and so are the six that are not on the
-        # shelf: at one price, one order comes before two.
-        ("build", "screw", {PROVIDER: 2.0, SHELF + " + " + PROVIDER: 2.0}, 2.0),
+        # shelf: at one price, one order comes before two. The store was asked for the beam and the
+        # plates as well, which are on the shelf: what it wants for only the screws, it has not said.
+        ("build", "screw", {PROVIDER: 2.0, SHELF + " + " + PROVIDER: 2.0}, 2.0, {"estimated": [PROVIDER]}),
     ],
 )
-def test_the_buy_tab_offers_a_shared_line_at_what_it_costs(choice, line, prices, total):
+def test_the_buy_tab_offers_a_shared_line_at_what_it_costs(choice, line, prices, total, estimated):
     session = _session(SHARED)
     asked = {
         "package": SHELF.partition(":")[0],
@@ -576,7 +577,7 @@ def test_the_buy_tab_offers_a_shared_line_at_what_it_costs(choice, line, prices,
     assert [one["name"] for one in split["split"]] == [SHELF, PROVIDER]
     assert sum(one["count"] for one in split["split"]) == items[line]["count"]
     assert not any("split" in one for one in items["beam"]["suppliers"])
-    assert said["totals"] == [{"currency": "USD", "price": total}]
+    assert said["totals"] == [{"currency": "USD", "price": total, **estimated}]
 
 
 #

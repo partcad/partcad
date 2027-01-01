@@ -154,7 +154,25 @@ def test_the_total_is_what_the_orders_come_to(total, each, elsewhere, comes_to):
     first = _asked_together(share, total, each)
     options = [first] if elsewhere is None else [{"name": OTHER, "price": elsewhere, "currency": "USD"}, first]
     items = [_line("//:a", *options), _line("//:b", _asked_together(share, total, each))]
-    assert supply_quote.totals(items) == [{"currency": "USD", "price": comes_to}]
+    # What the one that is left costs by itself is for its supplier to say.
+    estimated = {} if elsewhere is None else {"estimated": [SHOP]}
+    assert supply_quote.totals(items) == [{"currency": "USD", "price": comes_to, **estimated}]
+    # And a 'price:' requirement is held to the same.
+    whom = [SHOP] if elsewhere is None else sorted([SHOP, OTHER])
+    assert supply_quote.total_in(items, "USD") == (comes_to, whom)
+
+
+def test_a_total_is_an_estimate_in_the_currency_it_is_one_in():
+    euros = {"name": OTHER, "price": 3.0, "currency": "EUR"}
+    items = [
+        _line("//:a", {"name": OTHER, "price": 2.0, "currency": "USD"}, _asked_together(6.0, 12.0, [1.0, 1.0])),
+        _line("//:b", _asked_together(6.0, 12.0, [1.0, 1.0])),
+        _line("//:c", euros),
+    ]
+    assert supply_quote.totals(items) == [
+        {"currency": "EUR", "price": 3.0},
+        {"currency": "USD", "price": 13.0, "estimated": [SHOP]},
+    ]
 
 
 @pytest.mark.parametrize(

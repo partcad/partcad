@@ -333,7 +333,8 @@ The `manufacturing:` section, what is bought and what is made, and the routes of
   remembered (`Provider.prices_each`) and asked line by line. So are a set's items, a line that repeats a SKU, and what is
   beyond the supplier's stock: no price in a joint quote is theirs alone. A share holds only while every line of the joint
   quote is bought there: `totals()` charges what is left of one that is not for all the postage and fees, and gives it none
-  of the discount. What `--cheapest` and a split compare is
+  of the discount. That is an estimate, and its `estimated` names the supplier: only a quote for what is left
+  (`pc supply quote --provider`) says the price. `total_in()`, which a `price:` requirement is held to, adds up the same. What `--cheapest` and a split compare is
   different carts, and stays one question each.
 - **A supplier is never waited for here**, because a script is stopped after three minutes and a context serves one request
   at a time. A script answers at once with a status (`completed`, `pending`, `connecting`, `failed`) and the `state` it

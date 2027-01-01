@@ -177,7 +177,7 @@ export class SupplyView {
         table.appendChild(body);
         this.root.appendChild(table);
 
-        this.root.appendChild(this.renderTotals(data));
+        this.renderTotals(data);
         this.sayWhatIsToCome();
     }
 
@@ -238,14 +238,28 @@ export class SupplyView {
         return row;
     }
 
-    private renderTotals(data: SupplyData): HTMLElement {
+    private renderTotals(data: SupplyData): void {
         if (data.totals.length === 0) {
-            return el('p', 'placeholder', 'No supplier quoted a price for any of these.');
+            this.root.appendChild(el('p', 'placeholder', 'No supplier quoted a price for any of these.'));
+            return;
         }
         // One line per currency: two suppliers quoting in different ones cannot
         // be added up, and PartCAD has no exchange rate to do it with.
-        const totals = data.totals.map((total) => formatPrice(total.price, total.currency)).join(' + ');
-        return el('p', 'total', `Cheapest of each: ${totals}`);
+        const totals = data.totals
+            .map((total) => `${total.estimated ? 'about ' : ''}${formatPrice(total.price, total.currency)}`)
+            .join(' + ');
+        this.root.appendChild(el('p', 'total', `Cheapest of each: ${totals}`));
+        for (const supplier of new Set(data.totals.flatMap((total) => total.estimated ?? []))) {
+            this.root.appendChild(
+                el(
+                    'p',
+                    'placeholder',
+                    `This is an estimate: ${supplier} gave one price for several items, and some of them are cheaper ` +
+                        `elsewhere. For the exact price, ask it for only the items to buy from it, ` +
+                        `with 'pc supply quote --provider ${supplier}'.`,
+                ),
+            );
+        }
     }
 
     private showItem(item: SupplyItem | undefined): void {
