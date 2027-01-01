@@ -531,7 +531,9 @@ scenes:
 @pytest.fixture
 def dynamic(tmp_path, monkeypatch):
     session = _simulating(tmp_path, monkeypatch, MULTIBODY_PACKAGE, {"placed.assy": "links:\n  - part: block\n"})
-    monkeypatch.setattr(session.partcad_ctx.user_config, "cae_implementation", lambda _kind: "//sim:stub")
+    # The option, not the method that reads it: the configuration is this process's own, and undoing a method patched on
+    # an instance leaves it bound there, where it hides what a later test patches on the class.
+    monkeypatch.setattr(session.partcad_ctx.user_config, "cae_multibody_implementation", "//sim:stub")
     return session
 
 

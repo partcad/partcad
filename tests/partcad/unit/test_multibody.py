@@ -155,7 +155,7 @@ def test_a_scenario_that_names_no_engine_is_the_configured_one_s(monkeypatch, tm
     ctx = _package(tmp_path, BLOCK + "    multibody: {stands: {validation: 'True'}}\n")
     (scenario,) = simulation.of_shape(ctx.get_part("//p:block"))
     assert simulation.engine_of(ctx, scenario)[0] == cae_kinds.BY_NAME["multibody"].implementation
-    monkeypatch.setattr(type(ctx.user_config), "cae_implementation", lambda _self, kind: "//mine:" + kind)
+    monkeypatch.setattr(ctx.user_config, "cae_multibody_implementation", "//mine:multibody")
     assert simulation.engine_of(ctx, scenario)[0] == "//mine:multibody"
     (named,) = simulation.declared(NEW)
     assert simulation.engine_of(ctx, named)[0] == "//e:x"

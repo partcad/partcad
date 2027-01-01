@@ -53,6 +53,10 @@ GROWTH = 48 << 20
 # over a cached run of half a million points hid inside the bound above, the first file having grown it most).
 COLD_GROWTH = 32 << 20
 
+# What a cached run of half a million points may grow it by past what one of nine hundred does: the pieces the files
+# are copied in. An entry is 30 MB, so one held whole, once, is past it.
+CACHED_GROWTH = 24 << 20
+
 # What the daemon may read over a request past what it copies for a drawing process, a renderer or a client to
 # read: the package's configuration, the record's manifest, the processes' answers - some forty kilobytes, and
 # nothing of the size of a result or a model (review N7: each of these files is megabytes).
@@ -177,9 +181,15 @@ def test_what_the_file_cache_packs_and_puts_back_is_never_held_by_the_daemon(tmp
     from 91 MB cold to 221 MB - the record packed into a buffer as large as the entry and copied out of it again, put
     back from the whole entry read into memory, and a render's 85 MB model compressed whole to find whether it fitted.
     An entry is packed into a file and put back from one, a piece at a time, and an answer whose files are over the
-    entry limit is known to be before a byte of it is packed: from cold, the daemon grows by the modules its first
-    requests import (12 MB where it was measured), however many times the record is put back."""
+    entry limit is known to be before a byte of it is packed: however many times the record is put back, the daemon
+    grows by what it does over a result of nine hundred points, and a few megabytes.
+
+    Measured against that one and not against cold alone: what the requests themselves cost is the platform's. Linux
+    grows by 10 MB over the small result and 15 over this one, macOS by 32 over this one, and a bound with room for
+    that has room, on Linux, for an entry held whole."""
     asked = ("analyze", "render", "render", "glb", "analyze", "render", "glb")
+    (tmp_path / "small").mkdir()
+    small, _, small_cold = _peaks(tmp_path / "small", [("noisy-900", crafted._made(30, True))], asked, cache=True)
     requests, lines, cold = _peaks(tmp_path, [("noisy-500k", crafted._made(707, True))], asked, cache=True)
     assert [line["request"] for line in requests] == [
         "analyze",
@@ -191,8 +201,12 @@ def test_what_the_file_cache_packs_and_puts_back_is_never_held_by_the_daemon(tmp
         "glb#2",
     ]
     assert set(lines[0]["outcomes"].values()) == {"ok"}, lines[0]["outcomes"]
-    for line in requests:
-        assert line["high_water"] - cold["cold"] <= COLD_GROWTH, (line["request"], _grown(line, cold))
+    for line, least in zip(requests, small, strict=True):
+        assert least["outcome"] == "ok", least
+        grown = line["high_water"] - cold["cold"]
+        usual = least["high_water"] - small_cold["cold"]
+        said = (line["request"], _grown(line, cold), "over nine hundred points: " + _grown(least, small_cold))
+        assert grown - usual <= CACHED_GROWTH, said
     # The record was stored and put back: solved once, by the first request.
     cached = os.listdir(tmp_path / "workspace" / ".state" / "cache" / "artifacts")
     assert any(name.endswith(".artifact") for name in cached), cached
