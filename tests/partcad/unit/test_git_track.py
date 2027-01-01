@@ -1167,6 +1167,32 @@ def test_an_update_past_a_claimed_copy_that_was_not_downloaded_is_not_recorded(
     assert one.get_project("//dep") is not None
 
 
+def test_an_update_that_finishes_late_does_not_undo_a_newer_one(tmp_path, upstream, user_config, monkeypatch):
+    """The copy it was kept off was let go of and refreshed further before it could record where it got to."""
+    held = [following_context(tmp_path / "one", upstream, user_config)]
+    upstream.commit("B")
+    # By another name: two actions on one name are not open at once in a process ('no_overlapping_actions').
+    write_package(tmp_path / "two", dependency(upstream, revision="main").replace("dep:", "newer:", 1))
+    record = rfg.ProjectFactoryGit._record_followed
+    refreshed = []
+
+    def record_late(self, *args):
+        monkeypatch.setattr(rfg.ProjectFactoryGit, "_record_followed", record)
+        held.clear()
+        gc.collect()
+        upstream.commit("C")
+        two = pc.Context(str(tmp_path / "two"), search_root=False, user_config=user_config)
+        two.refresh_imports = True
+        refreshed.append(Path(two.get_project("//newer").config_dir).name)
+        return record(self, *args)
+
+    monkeypatch.setattr(rfg.ProjectFactoryGit, "_record_followed", record_late)
+    run_update(tmp_path / "one", user_config)
+
+    assert refreshed == [cache_dir_name(upstream.url, "main")]
+    assert load_version(tmp_path / "one", user_config) == "C"
+
+
 def test_an_update_reaches_the_devel_index_past_a_claimed_copy(tmp_path, upstream, user_config, monkeypatch):
     """The index under 'develIndex', whose pin is replaced by the branch: a pin moved by the update is not read."""
     monkeypatch.setattr(rfg, "is_pub_index_url", lambda url: url == upstream.url)

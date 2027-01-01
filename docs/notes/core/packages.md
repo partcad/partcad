@@ -197,6 +197,8 @@ What a `partcad.yaml` declares and how it is read, checked and written, and how 
   copy, undoing the `pc update`. The next refresh of the copy itself to where the branch is, or a download of it
   anew there, removes the record. A dependency with a pin, a commit or a tag, neither reads the record nor removes
   it, although it may share the copy: what it leaves there is the pin, which may be older than the update.
+  The record is written under the lock of the branch's copy, and only while that copy is where the update found it:
+  one refreshed since may be further on.
   `develIndex` gets a copy of its own (`-devel`) so that toggling it never moves the `main` one.
 
   Removing a copy goes through `_remove_tree`, never a bare `shutil.rmtree(..., ignore_errors=True)`, because

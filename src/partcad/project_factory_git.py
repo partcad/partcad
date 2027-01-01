@@ -1031,6 +1031,14 @@ def cache_dir_name(repo_url, name) -> str:
     return repo_hash
 
 
+def copy_commit(cache_path) -> str | None:
+    """The commit the copy at 'cache_path' is at; None if there is no copy to read it from."""
+    try:
+        return str(pygit2.Repository(cache_path).head.target)
+    except GIT_ERRORS:
+        return None
+
+
 def overridden_url(user_config, url: str) -> str:
     """'url' as 'dependencies.overrides.url' in the user configuration rewrites it.
 
@@ -1444,20 +1452,29 @@ class ProjectFactoryGit(pf.ProjectFactory, GitImportConfiguration):
         except OSError as e:
             pc_logging.warning("Could not remove %s%s: %s" % (branch_path, _FOLLOWED_SUFFIX, e))
 
-    def _record_followed(self, branch_path, cache_path) -> None:
-        """Have later loads use the commit the branch was just followed to, if 'cache_path' did get to it."""
+    def _record_followed(self, branch_path, left_at, cache_path) -> None:
+        """Have later loads use the commit the branch was just followed to, if 'cache_path' did get to it.
+
+        'left_at' is the commit the branch's own copy was at when it could not be
+        moved. Let go of since, it may have been refreshed by another context,
+        to where the branch is or further than this one got: then that is what
+        later loads use. Read and written under the lock a refresh of it takes.
+        """
         if not os.path.exists(os.path.join(cache_path, ".partcad.git.cloned")) or not self._at_revision(cache_path):
             return
         record_path = branch_path + _FOLLOWED_SUFFIX
         written_path = "%s.%s" % (record_path, uuid.uuid4().hex)
-        try:
-            with open(written_path, "w", encoding="utf-8") as f:
-                f.write(typing.cast(str, self.import_revision))
-            os.replace(written_path, record_path)
-        except OSError as e:
-            pc_logging.warning("Could not record where %s was updated to: %s" % (self.import_config_url, e))
-            with contextlib.suppress(OSError):
-                os.remove(written_path)
+        with get_cache_lock(os.path.basename(branch_path)), FileLock(branch_path + ".lock"):
+            if copy_commit(branch_path) not in (left_at, self.import_revision):
+                return
+            try:
+                with open(written_path, "w", encoding="utf-8") as f:
+                    f.write(typing.cast(str, self.import_revision))
+                os.replace(written_path, record_path)
+            except OSError as e:
+                pc_logging.warning("Could not record where %s was updated to: %s" % (self.import_config_url, e))
+                with contextlib.suppress(OSError):
+                    os.remove(written_path)
 
     def _would_move(self, name, commit) -> bool:
         """Whether this dependency would move the copy named 'name' off 'commit', were it nobody else's."""
@@ -1538,6 +1555,7 @@ class ProjectFactoryGit(pf.ProjectFactory, GitImportConfiguration):
             # is followed as a pin on the commit the branch is at now - the copy
             # as it is if that is where it is, a copy named after the commit if
             # not - or, when where it is cannot be found out, not followed.
+            left_at = copy_commit(branch_path)
             tip = self._branch_tip(repo_url)
             if tip is None:
                 cache_path = self._prepare_copy(repo_url, cache_dir, self.import_cache_name, isolate=False)
@@ -1546,7 +1564,7 @@ class ProjectFactoryGit(pf.ProjectFactory, GitImportConfiguration):
                 cache_path = self._prepare_copy(repo_url, cache_dir, self.import_cache_name)
                 if cache_path is None:
                     cache_path = self._prepare_copy(repo_url, cache_dir, tip)
-                self._record_followed(branch_path, cache_path)
+                self._record_followed(branch_path, left_at, cache_path)
         if cache_path is None:
             cache_path = self._prepare_copy(repo_url, cache_dir, self.import_revision)
 
