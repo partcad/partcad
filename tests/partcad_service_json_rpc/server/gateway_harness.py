@@ -266,6 +266,11 @@ class User:
         return result.stdout
 
     def daemons(self):
+        """The directories of this user's daemons, one that is still starting included.
+
+        'pc daemon start' names a socket as soon as it is bound, and the daemon answers on it once it has built its
+        session: past the second a probe waits by default, on a busy machine. One that is gone refuses at once.
+        """
         from partcad_client import daemon
 
-        return daemon.live_daemon_dirs(state_dir=self.state_dir)
+        return daemon.live_daemon_dirs(liveness_timeout=60, state_dir=self.state_dir)

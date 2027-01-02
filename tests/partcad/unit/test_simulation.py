@@ -486,7 +486,6 @@ def test_a_declaration_that_names_no_engine_asks_the_configured_one_by_name(pack
     assert "'dependencies:'" in result.error
 
     monkeypatch.setattr(context.user_config, "cae_multibody_implementation", "")
-    monkeypatch.setattr(type(context.user_config), "cae_implementation", lambda _self, _analysis: "")
     result = asyncio.run(simulation.run_async(context, part, "part", entry))
     assert "names no engine to run it ('implementation:')" in result.error
     assert "caeMultibodyImplementation" in result.error
